@@ -27,7 +27,9 @@ TIMEOUT_SECONDS=300
 # Crée .env depuis le modèle, avec un mot de passe de base tiré au hasard.
 create_env_file() {
   local password
-  password="$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 32)"
+  # Une source finie : avec pipefail, « tr </dev/urandom | head » échoue (tube coupé).
+  password="$(head -c 48 /dev/urandom | base64 | LC_ALL=C tr -dc 'A-Za-z0-9')"
+  password="${password:0:32}"
   sed "s/^SONAR_DB_PASSWORD=.*/SONAR_DB_PASSWORD=$password/" "$SONAR_DIR/.env.example" >"$ENV_FILE"
   echo "Fichier .env créé avec un mot de passe aléatoire."
 }

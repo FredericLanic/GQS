@@ -27,6 +27,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D10 | Connexion au site web | Comptes GQS : mot de passe (empreinte Argon2) + **TOTP obligatoire**, codes de secours ; passkeys peut-être plus tard |
 | D11 | Licence | **AGPL v3** : qui fait tourner une version modifiée de GQS en service web doit en publier le code. En-tête dans chaque fichier de code, texte complet dans `LICENSE` |
 | D12 | Dépôt | GitHub **public** `FredericLanic/GQS`, branche par défaut `develop` : Actions, SonarCloud et CodeQL gratuits |
+| D13 | Documentation | Chaque PR contient sa documentation, dans un commit `[Doc]` : README, fiche `doc/etapes/Gx.md` (objectif, ce qui a été fait, vérifications, décisions) et dashboard à jour |
 
 ## Pile technique
 
