@@ -15,6 +15,7 @@
 
 # Images des étapes de build d'un projet Maven, une par Java : gqs-maven:17, gqs-maven:21 et gqs-maven:25.
 # Construction (JDK : 17, 21 ou 25) : docker build --build-arg JDK=21 -t gqs-maven:21 infra/sandbox
+# Seulement des Java LTS (D26). Pas suivies par Dependabot : empreintes à mettre à jour à la main.
 ARG JDK=21
 
 FROM maven:3.9-eclipse-temurin-17@sha256:1a352420f7aba21f5ad08df31bab55f74c013fb491f1ae8ab1dd7ff9ed698584 AS jdk17
