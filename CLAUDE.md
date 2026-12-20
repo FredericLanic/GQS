@@ -24,6 +24,7 @@ le mode d'emploi est dans `README.md`.
   bac à sable.
 
 ## Poste
+- Seulement des Java LTS (17, 21, 25 ; 29 à sa sortie) : dans GQS, dans les images du bac à sable et dans les mises à jour de Dependabot (D26).
 - Java 25 : `JAVA_HOME` sur `C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot`.
 - Construire : `.\mvnw.cmd verify` (PowerShell). Docker doit tourner pour les tests du bac à sable.
 - Python : `py`.
