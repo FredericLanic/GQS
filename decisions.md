@@ -1,0 +1,58 @@
+# Décisions de GQS
+
+Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug (`audit/ladybug-audit.md`).
+
+## Vision
+
+- On donne l'URL d'un dépôt GitHub. GQS clone un commit figé (SHA), lance le build et tous les tests
+  dans un bac à sable, fait analyser le code par SonarQube et les autres scanners, puis rend un verdict JSON.
+- D'abord en ligne de commande sur un poste avec Docker, puis **accessible par le web**.
+- Une **file d'attente** de projets, traités **un par un**, sans urgence.
+- Sonar n'est qu'une brique : il analyse le code et rassemble la couverture, mais ne lance ni les tests,
+  ni l'application. Les autres contrôles (dépendances, images, application en marche) viennent en plus.
+
+## Décisions
+
+| # | Sujet | Décision |
+|---|---|---|
+| D1 | Hébergement de Sonar | SonarQube Community Build, en Docker local, avec PostgreSQL |
+| D2 | Seuils | Sur **tout le code** : notes A en fiabilité et en sécurité, moins de 3 % de lignes dupliquées, couverture ≥ 70 % pour commencer (à revoir après l'essai sur Ladybug) |
+| D3 | Points sensibles (« hotspots ») | Avertissements dans le rapport, non bloquants |
+| D4 | Langage | Java 21 : un cœur « verdict » indépendant de Sonar, Sonar branché comme adaptateur |
+| D5 | Règles de travail | Celles de Ladybug (une branche par étape, diff avant commit, couverture ≥ 80 %), sauf PR et Sonar par PR tant qu'il n'y a pas de dépôt distant |
+| D6 | Dépôts analysés | Publics d'abord ; privés plus tard (jeton GitHub) |
+| D7 | Configuration du projet analysé | Conventions par défaut, plus un fichier `gqs.yml` facultatif (commande de test, démarrage, port) |
+| D8 | Où tourne l'outil | Sur le PC, avec Docker, pour commencer |
+| D9 | Passage au web | Seulement quand G1 à G9 sont solides |
+| D10 | Connexion au site web | Comptes GQS : mot de passe (empreinte Argon2) + **TOTP obligatoire**, codes de secours ; passkeys peut-être plus tard |
+| D11 | Licence | **AGPL v3** : qui fait tourner une version modifiée de GQS en service web doit en publier le code. En-tête dans chaque fichier de code, texte complet dans `LICENSE` |
+
+## Pile technique
+
+| Besoin | Choix |
+|---|---|
+| Langage et build | Java 21, Maven, modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
+| Ligne de commande | picocli |
+| Clone | JGit, sans sous-modules |
+| Bac à sable | Docker via la commande `docker`, derrière une interface `Sandbox` ; gVisor pour le web |
+| Analyse | SonarQube Community Build + sonar-scanner CLI, dans un conteneur de confiance (le jeton n'entre jamais dans le bac à sable) |
+| API Sonar | `HttpClient` du JDK + Jackson |
+| File d'attente | SQLite puis PostgreSQL, schéma géré par Flyway |
+| Tests | JUnit 5, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
+| Web | Spring Boot, Spring Security, Thymeleaf |
+| Scanners suivants | Trivy, OWASP ZAP, Playwright |
+
+## Étapes
+
+| Étape | Contenu |
+|---|---|
+| G1 | Sonar local en Docker |
+| G2 | Barrière « GQS » créée par un script (API Sonar) |
+| G3 | Essai à la main sur Ladybug ; point d'arrêt pour décider |
+| G4 | Entrée par URL : `gqs analyse <url>`, clone, SHA figé |
+| G5 | Bac à sable : conteneur jetable, non-root, limites, réseau coupé pendant build et tests |
+| G6 | Détection du projet (langage, commande de test, `gqs.yml`) |
+| G7 | Analyse Sonar dans le conteneur de confiance |
+| G8 | Verdict JSON |
+| G9 | File d'attente : `gqs ajoute <url>`, `gqs traite` |
+| W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |

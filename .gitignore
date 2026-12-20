@@ -1,0 +1,10 @@
+# Secrets locaux
+.env
+
+# Build Java (à venir)
+target/
+
+# IDE
+.idea/
+*.iml
+.vscode/
