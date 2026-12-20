@@ -22,7 +22,8 @@ name: gqs-sonar
 
 services:
   sonarqube:
-    image: sonarqube:${SONARQUBE_VERSION:?Renseigner SONARQUBE_VERSION dans .env}
+    # Version figée en G1 ; Dependabot propose les montées de version.
+    image: sonarqube:26.12.0.136340-community
     container_name: gqs-sonarqube
     depends_on:
       db:
@@ -54,7 +55,8 @@ services:
       - sonarnet
 
   db:
-    image: postgres:${POSTGRES_VERSION:?Renseigner POSTGRES_VERSION dans .env}
+    # PostgreSQL 15 à 18 pris en charge par SonarQube Community Build.
+    image: postgres:18
     container_name: gqs-sonar-db
     environment:
       POSTGRES_USER: sonar
