@@ -28,6 +28,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D11 | Licence | **AGPL v3** : qui fait tourner une version modifiée de GQS en service web doit en publier le code. En-tête dans chaque fichier de code, texte complet dans `LICENSE` |
 | D12 | Dépôt | GitHub **public** `FredericLanic/GQS`, branche par défaut `develop` : Actions, SonarCloud et CodeQL gratuits |
 | D13 | Documentation | Chaque PR contient sa documentation, dans un commit `[Doc]` : README, fiche `doc/etapes/Gx.md` (objectif, ce qui a été fait, vérifications, décisions) et dashboard à jour |
+| D14 | Contrôles d'un projet analysé | SonarQube Community (qualité, duplication, couverture), **SpotBugs + Find Security Bugs** (sécurité Java), **Trivy** (bibliothèques), **Gitleaks** (jetons et clés connus). Semgrep écarté pour l'instant (essai G3) |
 
 ## Pile technique
 
@@ -42,7 +43,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | File d'attente | SQLite puis PostgreSQL, schéma géré par Flyway |
 | Tests | JUnit 5, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
 | Web | Spring Boot, Spring Security, Thymeleaf |
-| Scanners suivants | Trivy, OWASP ZAP, Playwright |
+| Contrôles en plus de Sonar | SpotBugs + Find Security Bugs, Trivy, Gitleaks (D14) ; plus tard OWASP ZAP, Playwright |
 | CI (GitHub Actions) | `scripts.yml` (ShellCheck, PSScriptAnalyzer, Compose), `secrets.yml` (Gitleaks), `codeql.yml`, Dependabot ; avec G4 : `build.yml` (Maven, JaCoCo, SonarCloud), `mutation.yml` (PIT) |
 
 ## Étapes
@@ -57,6 +58,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G5 | Bac à sable : conteneur jetable, non-root, limites, réseau coupé pendant build et tests |
 | G6 | Détection du projet (langage, commande de test, `gqs.yml`) |
 | G7 | Analyse Sonar dans le conteneur de confiance |
+| G7b | Contrôles de sécurité en plus de Sonar (D14), un `QualityCheck` chacun |
 | G8 | Verdict JSON |
 | G9 | File d'attente : `gqs ajoute <url>`, `gqs traite` |
 | W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |

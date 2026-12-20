@@ -38,6 +38,17 @@ notes A en fiabilité, sécurité et maintenabilité, au plus 3 % de lignes dupl
 
 Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell) montre les actions sans les faire.
 
+## Ce que GQS contrôlera
+
+| Contrôle | Outil |
+|---|---|
+| Qualité, duplication, couverture | SonarQube Community |
+| Sécurité du code Java | SpotBugs avec Find Security Bugs |
+| Bibliothèques vulnérables | Trivy |
+| Jetons et clés dans le dépôt | Gitleaks |
+
+SonarQube Community ne suffit pas pour la sécurité : voir l'[essai G3](doc/etapes/G3.md).
+
 ## Documentation
 
 Chaque étape a sa fiche dans [doc/etapes/](doc/etapes/).
