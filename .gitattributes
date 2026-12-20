@@ -1,3 +1,6 @@
 # Les scripts shell gardent des fins de ligne Unix, même extraits sous Windows.
 *.sh text eol=lf
 mvnw text eol=lf
+
+# Les hooks Git sont des scripts shell : fins de ligne Unix, même extraits sous Windows.
+.githooks/* text eol=lf

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Après chaque fusion (donc chaque git pull) : nettoyage des branches fusionnées. Voir nettoyer-branches.sh.
+exec "$(git rev-parse --show-toplevel)/.githooks/nettoyer-branches.sh"
