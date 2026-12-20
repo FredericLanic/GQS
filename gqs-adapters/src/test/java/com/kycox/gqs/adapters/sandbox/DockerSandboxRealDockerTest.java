@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
@@ -49,7 +50,8 @@ class DockerSandboxRealDockerTest {
   static void openOneSandboxForAllTests() throws IOException {
     assumeTrue(RealDocker.runsLinuxContainers(), "Docker absent : protections non essayées");
     Files.writeString(sources.resolve("hello.txt"), "bonjour");
-    session = new DockerSandbox("alpine:3", new ResourceLimits("256m", 1, 64), WARNINGS::add).open(sources);
+    session = new DockerSandbox(new ProcessDockerCli(List.of("docker")), java -> "alpine:3",
+        new ResourceLimits("256m", 1, 64), WARNINGS::add).open(sources, JavaRuntime.JAVA_21);
   }
 
   @AfterAll

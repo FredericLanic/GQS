@@ -22,5 +22,5 @@ package com.kycox.gqs.core;
 @FunctionalInterface
 public interface BuildRecipe {
 
-  BuildResult build(SandboxSession session);
+  BuildResult build(SandboxSession session, ProjectDescription project);
 }

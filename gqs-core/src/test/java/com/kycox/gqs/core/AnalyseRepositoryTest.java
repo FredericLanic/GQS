@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class AnalyseRepositoryTest {
@@ -27,14 +29,42 @@ class AnalyseRepositoryTest {
   private static final RepositoryUrl URL = RepositoryUrl.parse("https://github.com/owner/repo");
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
   private static final Path DIRECTORY = Path.of("work");
+  private static final ProjectDescription PROJECT =
+      new ProjectDescription(JavaRuntime.JAVA_17, DetectionSource.POM, List.of());
+  private static final ProjectDetector DETECTOR = sources -> PROJECT;
 
   @Test
-  void returnsTheExactCommitThatWillBeJudged() {
+  void returnsTheExactCommitThatWillBeJudgedAndTheProjectItHolds() {
     SourceRepository source = (url, ref, directory) -> new ClonedRepository(url, COMMIT, directory);
 
-    ClonedRepository cloned = new AnalyseRepository(source).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY);
+    FetchedProject fetched = new AnalyseRepository(source, DETECTOR).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY);
 
-    assertThat(cloned).isEqualTo(new ClonedRepository(URL, COMMIT, DIRECTORY));
+    assertThat(fetched).isEqualTo(new FetchedProject(new ClonedRepository(URL, COMMIT, DIRECTORY), PROJECT));
+  }
+
+  @Test
+  void detectsTheProjectInTheClonedDirectory() {
+    List<Path> detected = new ArrayList<>();
+    SourceRepository source = (url, ref, directory) -> new ClonedRepository(url, COMMIT, directory.resolve("clone"));
+
+    new AnalyseRepository(source, sources -> {
+      detected.add(sources);
+      return PROJECT;
+    }).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY);
+
+    assertThat(detected).containsExactly(DIRECTORY.resolve("clone"));
+  }
+
+  @Test
+  void letsTheCallerKnowThatTheProjectIsNotSupported() {
+    SourceRepository source = (url, ref, directory) -> new ClonedRepository(url, COMMIT, directory);
+    ProjectDetector detector = sources -> {
+      throw new UnsupportedProjectException("Pas de pom.xml.");
+    };
+
+    assertThatThrownBy(() -> new AnalyseRepository(source, detector).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY))
+        .isInstanceOf(ProjectDetectionException.class)
+        .hasMessage("Pas de pom.xml.");
   }
 
   @Test
@@ -43,7 +73,7 @@ class AnalyseRepositoryTest {
       throw new RepositoryNotFoundException(url, new IllegalStateException("404"));
     };
 
-    assertThatThrownBy(() -> new AnalyseRepository(source).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY))
+    assertThatThrownBy(() -> new AnalyseRepository(source, DETECTOR).analyse(URL, GitRef.DEFAULT_BRANCH, DIRECTORY))
         .isInstanceOf(RepositoryFetchException.class)
         .hasMessageContaining("owner/repo")
         .hasCauseInstanceOf(IllegalStateException.class);
@@ -55,7 +85,7 @@ class AnalyseRepositoryTest {
       throw new UnknownRefException(url, ref);
     };
 
-    assertThatThrownBy(() -> new AnalyseRepository(source).analyse(URL, new GitRef("nowhere"), DIRECTORY))
+    assertThatThrownBy(() -> new AnalyseRepository(source, DETECTOR).analyse(URL, new GitRef("nowhere"), DIRECTORY))
         .isInstanceOf(RepositoryFetchException.class)
         .hasMessageContaining("nowhere");
   }

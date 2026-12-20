@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
@@ -44,11 +45,11 @@ class DockerSandboxTest {
     String command = String.join(" ", arguments);
     commands.add(command);
     return answers.apply(command);
-  }, "tools", ResourceLimits.DEFAULTS, warnings::add);
+  }, java -> "tools:" + java.version(), ResourceLimits.DEFAULTS, warnings::add);
 
   @Test
   void createsNothingBeforeTheFirstStep() {
-    sandbox.open(Path.of("sources")).close();
+    sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21).close();
 
     assertThat(commands).isEmpty();
   }
@@ -64,13 +65,21 @@ class DockerSandboxTest {
   }
 
   @Test
+  void runsTheStepsInTheImageOfTheJavaOfTheProject() {
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_17);
+    session.run(step());
+
+    assertThat(commands.getLast()).endsWith("--entrypoint mvn tools:17");
+  }
+
+  @Test
   void runsAStepWithoutNetworkNorPrivileges() {
     run(NetworkAccess.NONE);
 
     assertThat(commands.getLast())
         .contains("--network none", "--user 1000:1000", "--cap-drop ALL", "no-new-privileges", "--read-only")
         .contains("--memory 4g", "--cpus 4", "--pids-limit 1024")
-        .endsWith("--entrypoint mvn tools -B verify")
+        .endsWith("--entrypoint mvn tools:21 -B verify")
         .doesNotContain("PROXY");
   }
 
@@ -107,7 +116,7 @@ class DockerSandboxTest {
     answers = command -> command.startsWith("cp") ? new StepResult(1, false, "disk full") : OK;
 
     assertThatThrownBy(() -> {
-      try (SandboxSession session = sandbox.open(Path.of("sources"))) {
+      try (SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21)) {
         session.run(step());
       }
     })
@@ -118,7 +127,7 @@ class DockerSandboxTest {
 
   @Test
   void onlyWarnsWhenSomethingCannotBeRemoved() {
-    SandboxSession session = sandbox.open(Path.of("sources"));
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
     session.run(step());
     answers = command -> command.startsWith("volume rm") ? new StepResult(1, false, "in use") : OK;
 
@@ -129,7 +138,7 @@ class DockerSandboxTest {
 
   @Test
   void runsNothingOnceDestroyed() {
-    SandboxSession session = sandbox.open(Path.of("sources"));
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
     session.close();
     BuildStep step = step();
 
@@ -139,7 +148,7 @@ class DockerSandboxTest {
 
   @Test
   void createsNothingMoreWhenDestroyedDuringThePreparation() {
-    SandboxSession session = sandbox.open(Path.of("sources"));
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
     answers = command -> {
       if (command.startsWith("cp")) {
         session.close();
@@ -154,7 +163,7 @@ class DockerSandboxTest {
   }
 
   private StepResult run(NetworkAccess network) {
-    SandboxSession session = sandbox.open(Path.of("sources"));
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
     return session.run(new BuildStep(List.of("mvn", "-B", "verify"), network, Duration.ofMinutes(1)));
   }
 

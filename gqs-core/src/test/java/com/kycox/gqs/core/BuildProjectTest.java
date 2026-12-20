@@ -33,8 +33,11 @@ class BuildProjectTest {
 
   private final List<String> events = new ArrayList<>();
 
-  private final Sandbox sandbox = sources -> {
-    events.add("open " + sources);
+  private static final ProjectDescription PROJECT =
+      new ProjectDescription(JavaRuntime.JAVA_25, DetectionSource.POM, List.of());
+
+  private final Sandbox sandbox = (sources, java) -> {
+    events.add("open " + sources + " " + java);
     return new SandboxSession() {
       @Override
       public StepResult run(BuildStep step) {
@@ -51,22 +54,22 @@ class BuildProjectTest {
 
   @Test
   void buildsInASandboxThatIsThenDestroyed() {
-    BuildRecipe recipe = session -> new BuildResult(BuildStatus.SUCCEEDED, session.run(VERIFY).output());
+    BuildRecipe recipe = (session, project) -> new BuildResult(BuildStatus.SUCCEEDED, session.run(VERIFY).output());
 
-    BuildResult result = new BuildProject(sandbox, recipe).build(SOURCES);
+    BuildResult result = new BuildProject(sandbox, recipe).build(SOURCES, PROJECT);
 
     assertThat(result).isEqualTo(new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS"));
-    assertThat(events).containsExactly("open work", "run mvn verify", "close");
+    assertThat(events).containsExactly("open work JAVA_25", "run mvn verify", "close");
   }
 
   @Test
   void destroysTheSandboxEvenWhenTheRecipeFails() {
-    BuildRecipe recipe = session -> {
+    BuildRecipe recipe = (session, project) -> {
       throw new SandboxException("Docker ne répond pas.", new IllegalStateException());
     };
-    BuildProject project = new BuildProject(sandbox, recipe);
+    BuildProject builder = new BuildProject(sandbox, recipe);
 
-    assertThatThrownBy(() -> project.build(SOURCES)).isInstanceOf(SandboxException.class);
-    assertThat(events).containsExactly("open work", "close");
+    assertThatThrownBy(() -> builder.build(SOURCES, PROJECT)).isInstanceOf(SandboxException.class);
+    assertThat(events).containsExactly("open work JAVA_25", "close");
   }
 }
