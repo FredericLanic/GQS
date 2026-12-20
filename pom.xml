@@ -41,6 +41,10 @@
     <archunit.version>1.5.1</archunit.version>
     <!-- Couverture minimale de chaque classe (lignes) -->
     <coverage.minimum>0.80</coverage.minimum>
+    <!-- Analyse SonarQube Cloud, lancée par build.yml -->
+    <sonar.organization>fredericlanic</sonar.organization>
+    <sonar.projectKey>FredericLanic_GQS</sonar.projectKey>
+    <sonar.host.url>https://sonarcloud.io</sonar.host.url>
   </properties>
 
   <dependencyManagement>
@@ -92,6 +96,11 @@
   <build>
     <pluginManagement>
       <plugins>
+        <plugin>
+          <groupId>org.sonarsource.scanner.maven</groupId>
+          <artifactId>sonar-maven-plugin</artifactId>
+          <version>5.9.0.7382</version>
+        </plugin>
         <plugin>
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-compiler-plugin</artifactId>

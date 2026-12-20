@@ -13,7 +13,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Compile, teste et vérifie la couverture (80 % par classe) et les règles d'architecture.
+# Compile, teste et vérifie la couverture (80 % par classe) et les règles d'architecture,
+# puis envoie l'analyse à SonarQube Cloud et échoue si sa barrière qualité est refusée.
 name: Build
 
 on:
@@ -37,6 +38,7 @@ jobs:
     - uses: actions/checkout@v7
       with:
         persist-credentials: false
+        fetch-depth: 0   # SonarQube Cloud a besoin de tout l'historique
 
     - uses: actions/setup-java@v6
       with:
@@ -46,3 +48,12 @@ jobs:
 
     - name: Compiler et vérifier
       run: ./mvnw -B verify
+
+    # Les pull requests de Dependabot et des forks n'ont pas accès au secret : pas d'analyse pour elles.
+    - name: Analyser avec SonarQube Cloud
+      if: >-
+        github.actor != 'dependabot[bot]' &&
+        (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      run: ./mvnw -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.qualitygate.wait=true
