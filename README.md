@@ -20,12 +20,15 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 
 Le build échoue si une classe est couverte à moins de 80 % ou si le cœur (`gqs-core`) dépend d'autre chose que du JDK.
 
-## Construire l'image des analyses
+## Construire les images des analyses
 
-Une fois, puis après chaque changement dans `infra/sandbox` :
+Une image par version de Java (17, 21 et 25). Une fois, puis après chaque changement dans `infra/sandbox`,
+au moins pour les versions dont vous avez besoin :
 
 ```
-docker build -t gqs-maven:21 infra/sandbox
+docker build --build-arg JDK=17 -t gqs-maven:17 infra/sandbox
+docker build --build-arg JDK=21 -t gqs-maven:21 infra/sandbox
+docker build --build-arg JDK=25 -t gqs-maven:25 infra/sandbox
 ```
 
 ## Utiliser
@@ -38,12 +41,24 @@ Après la construction, avec `JAVA_HOME` sur le JDK 25 (un Java plus ancien refu
 
 L'adresse a la forme `https://github.com/auteur/depot`.
 
-La commande clone le dépôt, annonce le commit jugé, puis le construit et le teste dans un bac à sable Docker :
+La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par exemple
+`Projet  : Maven, Java 21 (lu dans pom.xml)`), puis le construit et le teste dans un bac à sable Docker :
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
 Comptez quelques minutes (environ 5 pour Ladybug). Les contrôles de qualité et le verdict viendront ensuite.
 
-Pour l'instant, seuls les projets **Maven en Java 21** sont pris en charge. Ctrl+C arrête l'analyse et détruit
-le bac à sable.
+Seuls les projets **Maven** sont pris en charge (un `pom.xml` à la racine). Le Java est choisi parmi 17, 21 et 25 :
+GQS lit la version demandée par le `gqs.yml`, sinon par le `pom.xml`, sinon prend Java 21, puis choisit la première
+image qui suffit. Ctrl+C arrête l'analyse et détruit le bac à sable.
+
+### Le fichier `gqs.yml` (facultatif, à la racine du dépôt analysé)
+
+```yaml
+java: 21          # version de Java ; remplace ce que dit le pom.xml
+maven:
+  profiles: [ci]  # profils Maven à activer
+```
+
+Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS lance toujours `mvn verify`.
 
 | Option | Effet |
 |---|---|
@@ -54,7 +69,7 @@ le bac à sable.
 | Code de sortie | Sens |
 |---|---|
 | 0 | Build et tests réussis |
-| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, préparation, build ou tests en échec, durée dépassée, Docker ou image absente |
+| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
 

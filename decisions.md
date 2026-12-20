@@ -21,7 +21,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D4 | Langage | Java 25 (LTS, choisi le 20/12 à la place de Java 21) : un cœur « verdict » indépendant de Sonar, Sonar branché comme adaptateur |
 | D5 | Règles de travail | Celles de Ladybug : une branche par étape depuis `develop`, diff avant commit, PR vers `develop` en merge commit, couverture ≥ 80 % par classe modifiée, Sonar sur chaque PR (à partir de G4) |
 | D6 | Dépôts analysés | Publics d'abord ; privés plus tard (jeton GitHub) |
-| D7 | Configuration du projet analysé | Conventions par défaut, plus un fichier `gqs.yml` facultatif (commande de test, démarrage, port) |
+| D7 | Configuration du projet analysé | Conventions par défaut, plus un fichier `gqs.yml` facultatif (précisé par D24) |
 | D8 | Où tourne l'outil | Sur le PC, avec Docker, pour commencer |
 | D9 | Passage au web | Seulement quand G1 à G9 sont solides |
 | D10 | Connexion au site web | Comptes GQS : mot de passe (empreinte Argon2) + **TOTP obligatoire**, codes de secours ; passkeys peut-être plus tard |
@@ -32,10 +32,14 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D15 | Codes de sortie | 0 réussite, 1 échec de l'analyse, 2 commande mal écrite (adresse refusée comprise) |
 | D16 | Tests de mutation (PIT) | Sortis de G4 : à ajouter dans une petite étape à part |
 | D17 | Réseau du bac à sable | Préparation sur un réseau fermé, avec pour seule sortie un proxy (Squid) limité à Maven Central, au registre npm et à nodejs.org ; build et tests sans réseau |
-| D18 | Java des projets analysés | Java 21 seul pour G5 ; G6 choisira selon le projet |
+| D18 | Java des projets analysés | Java 21 seul pour G5 ; G6 choisit selon le projet (D22) |
 | D19 | Cache Maven | Aucun cache partagé entre deux analyses : un dépôt piégé pourrait fausser le verdict suivant |
 | D20 | Limites d'une étape | 4 Go, 4 processeurs, 1 024 processus, 20 minutes |
 | D21 | Build ou tests en échec | Code de sortie 1, avec les 40 dernières lignes du journal |
+| D22 | Java du projet analysé | Trois images, Java 17, 21 et 25 (versions à support long). Le projet est construit avec la première qui suffit : 17 ou moins → 17, 18 à 21 → 21, 22 à 25 → 25 ; au-delà de 25, refus. Ordre : `gqs.yml`, puis `pom.xml` (le plus haut des modules), puis 21 par défaut |
+| D23 | Détection du projet | Seulement par lecture de fichiers, sans rien exécuter. Seul Maven est pris en charge (Gradle et Node : refus, code 1). Limites : un parent hors du dépôt et les profils Maven ne sont pas lus ; `gqs.yml` corrige |
+| D24 | `gqs.yml` (précise D7) | Deux réglages : `java` et `maven.profiles`. **Pas de commande de test libre** : un dépôt jugé pourrait écrire `true` et « réussir ». Toute autre clé est refusée. Démarrage et port : quand un contrôle de l'application en marche en aura besoin |
+| D25 | Lecture des fichiers du dépôt | `pom.xml` et `gqs.yml` viennent d'un inconnu : pas de lien symbolique, pas de chemin hors du clone, 1 Mio au plus, XML sans déclaration de type, YAML sans alias, messages sans recopie du fichier |
 
 ## Limites connues
 - **Place disque d'un bac à sable** : pas limitée.
@@ -60,12 +64,17 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - `dependency:get` ignore le proxy de `settings.xml` ; `dependency:resolve` sur un `pom.xml` jetable le suit.
 - Le Node que télécharge un build demande `libatomic1`, absent de l'image Maven.
 
+- Un `pom.xml` ou un `gqs.yml` peut être un lien symbolique vers un fichier du poste : la lecture refuse les liens.
+- SnakeYAML Engine lit `java: 1.8` comme un nombre décimal, et `java: "1.8"` comme du texte : les deux sont acceptés.
+- Un projet Maven sans test (ou dont le `pom.xml` saute les tests) « réussit » : seul le seuil de couverture (G7, G8) le verra.
+
 ## Pile technique
 
 | Besoin | Choix |
 |---|---|
 | Langage et build | Java 25, Maven (wrapper), modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
 | Ligne de commande | picocli |
+| Fichier `gqs.yml` | SnakeYAML Engine (ne crée aucun objet à partir du fichier) |
 | Clone | JGit, sans sous-modules |
 | Bac à sable | Docker via la commande `docker`, derrière une interface `Sandbox`, réseau filtré par Squid ; gVisor pour le web |
 | Analyse | SonarQube Community Build + sonar-scanner CLI, dans un conteneur de confiance (le jeton n'entre jamais dans le bac à sable) |
@@ -86,7 +95,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G3 | Essai à la main sur Ladybug ; point d'arrêt pour décider |
 | G4 | Entrée par URL : `gqs analyse <url>`, clone, SHA figé |
 | G5 | Bac à sable : conteneur jetable, non-root, limites, réseau coupé pendant build et tests |
-| G6 | Détection du projet (langage, commande de test, `gqs.yml`) |
+| G6 | Détection du projet : Maven, version de Java, `gqs.yml` (D22 à D25) |
 | G7 | Analyse Sonar dans le conteneur de confiance |
 | G7b | Contrôles de sécurité en plus de Sonar (D14), un `QualityCheck` chacun |
 | G8 | Verdict JSON |
