@@ -37,8 +37,8 @@ wait_sonar_up() {
   local elapsed=0 status
   while [ "$elapsed" -lt "$TIMEOUT_SECONDS" ]; do
     status="$(curl -sf "$STATUS_URL" || true)"
-    if printf '%s' "$status" | grep -q '"status":"UP"'; then
-      printf '%s' "$status" | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'
+    if grep -q '"status":"UP"' <<<"$status"; then
+      sed -n 's/.*"version":"\([^"]*\)".*/\1/p' <<<"$status"
       return 0
     fi
     sleep 5

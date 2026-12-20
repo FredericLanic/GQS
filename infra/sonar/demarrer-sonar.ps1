@@ -1,4 +1,4 @@
-# Copyright (C) 2026  Frédéric Lanic
+﻿# Copyright (C) 2026  Frédéric Lanic
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU Affero General Public License as published
@@ -24,12 +24,17 @@ $TimeoutSeconds = 300
 
 # Crée .env depuis le modèle, avec un mot de passe de base tiré au hasard.
 function New-EnvFile {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    if (-not $PSCmdlet.ShouldProcess($EnvFile, 'Créer le fichier .env')) {
+        return
+    }
     $bytes = New-Object byte[] 32
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
     $password = [Convert]::ToBase64String($bytes) -replace '[+/=]', ''
     (Get-Content (Join-Path $SonarDir '.env.example')) -replace '^SONAR_DB_PASSWORD=.*', "SONAR_DB_PASSWORD=$password" |
         Set-Content -Path $EnvFile -Encoding utf8
-    Write-Host "Fichier .env créé avec un mot de passe aléatoire."
+    Write-Output "Fichier .env créé avec un mot de passe aléatoire."
 }
 
 # Renvoie l'état du serveur (UP, STARTING…), ou $null s'il ne répond pas encore.
@@ -66,6 +71,6 @@ if ($LASTEXITCODE -ne 0) {
     throw 'docker compose up a échoué.'
 }
 
-Write-Host 'Attente du démarrage de SonarQube (1 à 3 minutes)…'
+Write-Output 'Attente du démarrage de SonarQube (1 à 3 minutes)…'
 $status = Wait-SonarUp
-Write-Host "SonarQube $($status.version) est prêt : http://localhost:9000"
+Write-Output "SonarQube $($status.version) est prêt : http://localhost:9000"
