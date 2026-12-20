@@ -29,6 +29,9 @@ import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SourceRepository;
+import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.nio.charset.Charset;
 import java.time.Duration;
 import java.util.function.Function;
 import picocli.CommandLine;
@@ -60,7 +63,17 @@ public final class GqsCommand {
   }
 
   public static void main(String[] args) {
-    System.exit(assembled().execute(args));
+    System.exit(assembled()
+        .setOut(consoleWriter(System.out, System.getProperty("stdout.encoding")))
+        .setErr(consoleWriter(System.err, System.getProperty("stderr.encoding")))
+        .execute(args));
+  }
+
+  /**
+   * picocli écrit en UTF-8 depuis Java 19, que le terminal ne lit pas forcément : les accents seraient illisibles.
+   */
+  static PrintWriter consoleWriter(OutputStream console, String encoding) {
+    return new PrintWriter(console, true, Charset.forName(encoding));
   }
 
   /** La commande avec ses vrais adaptateurs. */

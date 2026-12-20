@@ -33,6 +33,7 @@ import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.UnknownRefException;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -249,6 +250,15 @@ class GqsCommandTest {
 
     assertThat(command.execute("analyse", "--help")).isZero();
     assertThat(out.toString()).contains("bac à sable");
+  }
+
+  @Test
+  void writesInTheEncodingOfTheTerminal() {
+    ByteArrayOutputStream console = new ByteArrayOutputStream();
+
+    GqsCommand.consoleWriter(console, "IBM850").println("é");
+
+    assertThat(console.toByteArray()).startsWith((byte) 0x82);
   }
 
   @Test
