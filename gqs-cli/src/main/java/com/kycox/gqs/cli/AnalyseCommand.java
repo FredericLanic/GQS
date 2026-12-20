@@ -88,7 +88,7 @@ final class AnalyseCommand implements Callable<Integer> {
       directories.delete(directory);
     } catch (IOException e) {
       spec.commandLine().getErr()
-          .println("Avertissement : dossier temporaire non supprimé : " + directory + " (" + e + ")");
+          .println("Avertissement : dossier de travail non supprimé : " + directory + " (" + e + ")");
     }
   }
 }

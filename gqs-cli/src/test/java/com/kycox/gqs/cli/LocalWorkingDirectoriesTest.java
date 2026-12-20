@@ -23,11 +23,36 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-class TemporaryDirectoriesTest {
+class LocalWorkingDirectoriesTest {
 
-  private final TemporaryDirectories directories = new TemporaryDirectories();
+  @TempDir
+  private Path home;
+
+  private LocalWorkingDirectories directories;
+
+  @BeforeEach
+  void useAWorkFolderThatDoesNotExistYet() {
+    directories = new LocalWorkingDirectories(home.resolve(".gqs/work"));
+  }
+
+  @Test
+  void createsEachDirectoryUnderItsOwnParent() throws IOException {
+    Path first = directories.create();
+    Path second = directories.create();
+
+    assertThat(first).isDirectory().hasParent(home.resolve(".gqs/work"));
+    assertThat(second).isDirectory().isNotEqualTo(first);
+  }
+
+  @Test
+  void worksInTheUserHomeByDefault() {
+    assertThat(LocalWorkingDirectories.defaultParent())
+        .isEqualTo(Path.of(System.getProperty("user.home"), ".gqs", "work"));
+  }
 
   @Test
   void removesAWholeTreeIncludingReadOnlyFiles() throws IOException {

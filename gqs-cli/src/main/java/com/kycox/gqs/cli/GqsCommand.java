@@ -51,7 +51,7 @@ public final class GqsCommand {
 
   public static void main(String[] args) {
     SourceRepository source = new JGitSourceRepository(MAXIMUM_CLONE_DURATION);
-    System.exit(commandLine(source, new TemporaryDirectories()).execute(args));
+    System.exit(commandLine(source, new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent())).execute(args));
   }
 
   static CommandLine commandLine(SourceRepository source, WorkingDirectories directories) {

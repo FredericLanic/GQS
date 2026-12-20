@@ -25,12 +25,27 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.DosFileAttributes;
 
-/** Dossiers de travail dans le dossier temporaire du système. */
-final class TemporaryDirectories implements WorkingDirectories {
+/**
+ * Dossiers de travail sous un dossier propre à GQS, et non dans le dossier temporaire du système,
+ * que d'autres comptes peuvent écrire.
+ */
+final class LocalWorkingDirectories implements WorkingDirectories {
+
+  private final Path parent;
+
+  LocalWorkingDirectories(Path parent) {
+    this.parent = parent;
+  }
+
+  /** {@code ~/.gqs/work}, dans le dossier personnel. */
+  static Path defaultParent() {
+    return Path.of(System.getProperty("user.home"), ".gqs", "work");
+  }
 
   @Override
   public Path create() throws IOException {
-    return Files.createTempDirectory("gqs-");
+    Files.createDirectories(parent);
+    return Files.createTempDirectory(parent, "gqs-");
   }
 
   /** Les liens symboliques sont supprimés sans être suivis. */

@@ -35,7 +35,7 @@ Aujourd'hui, la commande clone le dépôt et annonce le commit qui sera jugé ; 
 | Option | Effet |
 |---|---|
 | `--ref=<ref>` | Branche, étiquette ou commit complet, au lieu de la branche par défaut |
-| `--keep` | Garde le dossier du clone et affiche son chemin |
+| `--keep` | Garde le dossier du clone (sous `~/.gqs/work`) et affiche son chemin |
 | `-h`, `--help` | Affiche l'aide |
 
 | Code de sortie | Sens |

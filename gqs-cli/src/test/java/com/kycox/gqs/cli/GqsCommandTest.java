@@ -32,12 +32,16 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 class GqsCommandTest {
 
   private static final String URL = "https://github.com/owner/repo";
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
+
+  @TempDir
+  private Path parent;
 
   private final StringWriter out = new StringWriter();
   private final StringWriter err = new StringWriter();
@@ -156,7 +160,7 @@ class GqsCommandTest {
 
   @Test
   void onlyWarnsWhenTheCloneCannotBeRemoved() throws IOException {
-    TemporaryDirectories real = new TemporaryDirectories();
+    LocalWorkingDirectories real = new LocalWorkingDirectories(parent);
     WorkingDirectories stubborn = new WorkingDirectories() {
       @Override
       public Path create() throws IOException {
@@ -177,7 +181,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, String... arguments) {
-    return run(source, new TemporaryDirectories(), arguments);
+    return run(source, new LocalWorkingDirectories(parent), arguments);
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
