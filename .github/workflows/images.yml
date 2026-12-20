@@ -1,0 +1,39 @@
+# Copyright (C) 2026  Frédéric Lanic
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# Rappel hebdomadaire : une nouvelle empreinte existe-t-elle pour les images de base du bac à sable (Java LTS 17, 21, 25) ?
+# Dependabot ne les suit pas (D26). Si une empreinte a changé, ou si la vérification est impossible, l'exécution
+# échoue : GitHub prévient alors par courriel. Aucune image n'est modifiée.
+name: Images du bac à sable
+
+on:
+  schedule:
+    - cron: '0 7 * * 1'   # chaque lundi à 7 h UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  empreintes:
+    name: Empreintes des images
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Comparer les empreintes du Dockerfile à celles publiées
+      run: ./infra/sandbox/verifier-images.sh
