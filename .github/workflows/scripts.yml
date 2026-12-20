@@ -1,0 +1,74 @@
+# Copyright (C) 2026  Frédéric Lanic
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# Vérifie les scripts (bash et PowerShell) et la configuration Docker Compose.
+name: Scripts
+
+on:
+  pull_request:
+  push:
+    branches: [ develop ]
+
+permissions:
+  contents: read
+
+# Un nouveau commit sur la même pull request annule la vérification en cours
+concurrency:
+  group: scripts-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  shellcheck:
+    name: ShellCheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Analyser les scripts bash
+      run: git ls-files -z '*.sh' | xargs -0 --no-run-if-empty shellcheck
+
+  psscriptanalyzer:
+    name: PSScriptAnalyzer
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Analyser les scripts PowerShell
+      shell: pwsh
+      run: |
+        # Une erreur de l'analyseur lui-même doit faire échouer le job, pas passer pour « aucun défaut »
+        $ErrorActionPreference = 'Stop'
+        Install-Module PSScriptAnalyzer -RequiredVersion 1.25.0 -Scope CurrentUser -Force
+        $findings = Invoke-ScriptAnalyzer -Path . -Recurse -Severity Warning, Error
+        $findings | Format-Table -AutoSize
+        if ($findings) { exit 1 }
+
+  compose:
+    name: Docker Compose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Valider docker-compose.yml
+      run: docker compose --project-directory infra/sonar --env-file infra/sonar/.env.example config --quiet
