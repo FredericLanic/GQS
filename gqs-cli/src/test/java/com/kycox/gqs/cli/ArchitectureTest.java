@@ -26,7 +26,6 @@ import com.tngtech.archunit.lang.ArchRule;
 
 /**
  * Règles d'architecture de GQS. Vérifiées depuis gqs-cli, qui voit tous les modules.
- * {@code allowEmptyShould} : les modules n'ont pas encore de classe ; à retirer avec le premier code (G4c).
  */
 @AnalyzeClasses(packages = "com.kycox.gqs", importOptions = DoNotIncludeTests.class)
 class ArchitectureTest {
@@ -35,10 +34,9 @@ class ArchitectureTest {
   static final ArchRule CORE_DEPENDS_ONLY_ON_THE_JDK =
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.core..")
-          .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..")
-          .allowEmptyShould(true);
+          .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..");
 
   @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =
-      slices().matching("com.kycox.gqs.(*)..").should().beFreeOfCycles().allowEmptyShould(true);
+      slices().matching("com.kycox.gqs.(*)..").should().beFreeOfCycles();
 }
