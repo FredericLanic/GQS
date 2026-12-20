@@ -1,0 +1,72 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class BuildProjectTest {
+
+  private static final Path SOURCES = Path.of("work");
+  private static final BuildStep VERIFY =
+      new BuildStep(List.of("mvn", "verify"), NetworkAccess.NONE, Duration.ofMinutes(1));
+
+  private final List<String> events = new ArrayList<>();
+
+  private final Sandbox sandbox = sources -> {
+    events.add("open " + sources);
+    return new SandboxSession() {
+      @Override
+      public StepResult run(BuildStep step) {
+        events.add("run " + String.join(" ", step.command()));
+        return new StepResult(0, false, "BUILD SUCCESS");
+      }
+
+      @Override
+      public void close() {
+        events.add("close");
+      }
+    };
+  };
+
+  @Test
+  void buildsInASandboxThatIsThenDestroyed() {
+    BuildRecipe recipe = session -> new BuildResult(BuildStatus.SUCCEEDED, session.run(VERIFY).output());
+
+    BuildResult result = new BuildProject(sandbox, recipe).build(SOURCES);
+
+    assertThat(result).isEqualTo(new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS"));
+    assertThat(events).containsExactly("open work", "run mvn verify", "close");
+  }
+
+  @Test
+  void destroysTheSandboxEvenWhenTheRecipeFails() {
+    BuildRecipe recipe = session -> {
+      throw new SandboxException("Docker ne répond pas.", new IllegalStateException());
+    };
+    BuildProject project = new BuildProject(sandbox, recipe);
+
+    assertThatThrownBy(() -> project.build(SOURCES)).isInstanceOf(SandboxException.class);
+    assertThat(events).containsExactly("open work", "close");
+  }
+}

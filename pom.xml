@@ -40,9 +40,9 @@
     <assertj.version>3.27.7</assertj.version>
     <archunit.version>1.5.1</archunit.version>
     <jgit.version>8.0.0.202612020050-r</jgit.version>
-    <!-- Couverture minimale de chaque classe (lignes) -->
     <picocli.version>4.7.7</picocli.version>
     <slf4j.version>2.0.20</slf4j.version>
+    <!-- Couverture minimale de chaque classe (lignes) -->
     <coverage.minimum>0.80</coverage.minimum>
     <!-- Analyse SonarQube Cloud, lancée par build.yml -->
     <sonar.organization>fredericlanic</sonar.organization>

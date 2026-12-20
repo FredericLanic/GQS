@@ -17,13 +17,21 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.AnalyseRepository;
+import com.kycox.gqs.core.BuildProject;
+import com.kycox.gqs.core.BuildResult;
+import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.SandboxException;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.function.Function;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -33,11 +41,19 @@ import picocli.CommandLine.Spec;
 
 /** {@code gqs analyse <url>} : lit les arguments, appelle le cas d'usage et affiche le résultat. */
 @Command(name = "analyse",
-    description = "Clone un dépôt GitHub public et annonce le commit qui sera jugé.")
+    description = "Clone un dépôt GitHub public, puis le construit et le teste dans un bac à sable.")
 final class AnalyseCommand implements Callable<Integer> {
 
+  /** Ce qui suffit en général à comprendre un échec. */
+  private static final int SHOWN_LINES = 40;
+  /** Après Ctrl+C, Git ou Docker peuvent encore tenir un fichier un court instant. */
+  private static final int DELETE_ATTEMPTS = 10;
+  private static final Duration DELETE_PAUSE = Duration.ofMillis(300);
+
   private final AnalyseRepository analyseRepository;
+  private final BuildProject buildProject;
   private final WorkingDirectories directories;
+  private final Function<Runnable, Interruption> interruptions;
 
   @Parameters(paramLabel = "<url>", description = "Adresse du dépôt : https://github.com/auteur/depot")
   private RepositoryUrl url;
@@ -52,26 +68,73 @@ final class AnalyseCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  AnalyseCommand(AnalyseRepository analyseRepository, WorkingDirectories directories) {
+  AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject,
+      WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
     this.analyseRepository = analyseRepository;
+    this.buildProject = buildProject;
     this.directories = directories;
+    this.interruptions = interruptions;
   }
 
   @Override
   public Integer call() throws IOException {
     Path directory = directories.create();
-    try {
-      announce(analyseRepository.analyse(url, ref, directory));
-    } finally {
-      release(directory);
+    try (var _ = Cleanup.onExit(() -> release(directory))) {
+      ClonedRepository repository = analyseRepository.analyse(url, ref, directory);
+      announce(repository);
+      return buildAndReport(repository);
     }
-    return CommandLine.ExitCode.OK;
+  }
+
+  private int buildAndReport(ClonedRepository repository) {
+    PrintWriter err = spec.commandLine().getErr();
+    try (Interruption interruption =
+        interruptions.apply(() -> err.println("Analyse interrompue : nettoyage en cours."))) {
+      try {
+        BuildResult result = buildProject.build(repository.directory());
+        if (result.status() != BuildStatus.SUCCEEDED && interruption.happened()) {
+          return CommandLine.ExitCode.SOFTWARE;
+        }
+        return report(result);
+      } catch (SandboxException e) {
+        if (interruption.happened()) {
+          return CommandLine.ExitCode.SOFTWARE;
+        }
+        throw e;
+      }
+    }
   }
 
   private void announce(ClonedRepository repository) {
     PrintWriter out = spec.commandLine().getOut();
     out.println("Dépôt   : " + repository.url());
     out.println("Commit  : " + repository.commit().value());
+    out.println("Build et tests en cours dans le bac à sable : plusieurs minutes.");
+  }
+
+  private int report(BuildResult result) {
+    if (result.status() == BuildStatus.SUCCEEDED) {
+      spec.commandLine().getOut().println("Build   : réussi, tests compris");
+      return CommandLine.ExitCode.OK;
+    }
+    PrintWriter err = spec.commandLine().getErr();
+    lastLines(result.output()).forEach(err::println);
+    err.println("Build   : " + explain(result.status()));
+    return CommandLine.ExitCode.SOFTWARE;
+  }
+
+  private static List<String> lastLines(String output) {
+    List<String> lines = output.lines().toList();
+    return lines.subList(Math.max(0, lines.size() - SHOWN_LINES), lines.size());
+  }
+
+  private static String explain(BuildStatus failure) {
+    return switch (failure) {
+      case DEPENDENCIES_FAILED -> "préparation impossible (dépendances ou compilation)";
+      case BUILD_FAILED -> "échec du build ou des tests";
+      case TIMED_OUT -> "durée maximale dépassée";
+      case SUCCEEDED -> "réussi";
+    };
   }
 
   private void release(Path directory) {
@@ -84,11 +147,27 @@ final class AnalyseCommand implements Callable<Integer> {
 
   /** Un dossier resté sur le disque ne change pas le résultat de l'analyse : un avertissement suffit. */
   private void delete(Path directory) {
+    IOException failure = null;
+    for (int attempt = 0; attempt < DELETE_ATTEMPTS; attempt++) {
+      try {
+        directories.delete(directory);
+        return;
+      } catch (NoSuchFileException e) {
+        return;
+      } catch (IOException e) {
+        failure = e;
+        pause();
+      }
+    }
+    spec.commandLine().getErr()
+        .println("Avertissement : dossier de travail non supprimé : " + directory + " (" + failure + ")");
+  }
+
+  private static void pause() {
     try {
-      directories.delete(directory);
-    } catch (IOException e) {
-      spec.commandLine().getErr()
-          .println("Avertissement : dossier de travail non supprimé : " + directory + " (" + e + ")");
+      Thread.sleep(DELETE_PAUSE);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
     }
   }
 }
