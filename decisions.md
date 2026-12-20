@@ -29,6 +29,8 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D12 | Dépôt | GitHub **public** `FredericLanic/GQS`, branche par défaut `develop` : Actions, SonarCloud et CodeQL gratuits |
 | D13 | Documentation | Chaque PR contient sa documentation, dans un commit `[Doc]` : README, fiche `doc/etapes/Gx.md` (objectif, ce qui a été fait, vérifications, décisions) et dashboard à jour |
 | D14 | Contrôles d'un projet analysé | SonarQube Community (qualité, duplication, couverture), **SpotBugs + Find Security Bugs** (sécurité Java), **Trivy** (bibliothèques), **Gitleaks** (jetons et clés connus). Semgrep écarté pour l'instant (essai G3) |
+| D15 | Codes de sortie | 0 réussite, 1 échec de l'analyse, 2 commande mal écrite (adresse refusée comprise) |
+| D16 | Tests de mutation (PIT) | Sortis de G4 : à ajouter dans une petite étape à part |
 
 ## Limites connues
 - **Taille d'un dépôt cloné** : pas limitée. Le clone a lieu avant et hors du bac à sable ; à traiter avec la file d'attente (G9), avant toute ouverture sur le web.
@@ -36,6 +38,10 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 ## Leçons
 - JGit : un 401 sans en-tête `WWW-Authenticate` donne « authentication not supported » et non « Authentication is required ». Un faux serveur de test doit envoyer cet en-tête, comme GitHub.
 - JGit : `resolve("x^{commit}")` sur une étiquette qui désigne un arbre lève une exception, au lieu de renvoyer `null`.
+- Le jar de JGit est signé : dans un jar unique, ses signatures sont à retirer, sinon `java -jar` échoue alors que
+  `mvn verify` réussit. Le jar produit se vérifie en le lançant.
+- Windows refuse de supprimer un fichier en lecture seule (les fichiers de Git), Linux non : le code propre à Windows
+  doit rester couvert à 80 % sur la CI, qui tourne sous Linux.
 
 ## Pile technique
 
@@ -48,10 +54,10 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | Analyse | SonarQube Community Build + sonar-scanner CLI, dans un conteneur de confiance (le jeton n'entre jamais dans le bac à sable) |
 | API Sonar | `HttpClient` du JDK + Jackson |
 | File d'attente | SQLite puis PostgreSQL, schéma géré par Flyway |
-| Tests | JUnit 5, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
+| Tests | JUnit 6, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
 | Web | Spring Boot, Spring Security, Thymeleaf |
 | Contrôles en plus de Sonar | SpotBugs + Find Security Bugs, Trivy, Gitleaks (D14) ; plus tard OWASP ZAP, Playwright |
-| CI (GitHub Actions) | `scripts.yml` (ShellCheck, PSScriptAnalyzer, Compose), `secrets.yml` (Gitleaks), `codeql.yml`, Dependabot ; avec G4 : `build.yml` (Maven, JaCoCo, SonarCloud), `mutation.yml` (PIT) |
+| CI (GitHub Actions) | `scripts.yml` (ShellCheck, PSScriptAnalyzer, Compose), `secrets.yml` (Gitleaks), `codeql.yml`, Dependabot ; depuis G4 : `build.yml` (Maven, JaCoCo, SonarCloud) ; plus tard `mutation.yml` (PIT, D16) |
 
 ## Étapes
 

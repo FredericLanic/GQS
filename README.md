@@ -8,7 +8,7 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 
 ## Prérequis
 
-- JDK 25 (Eclipse Temurin), pour construire GQS.
+- JDK 25 (Eclipse Temurin), pour construire et lancer GQS.
 - Docker (Docker Desktop sur PC et Mac).
 - Sous Linux seulement : `sudo sysctl -w vm.max_map_count=524288` (demandé par SonarQube).
 
@@ -19,6 +19,30 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 | `.\mvnw.cmd verify` | `./mvnw verify` |
 
 Le build échoue si une classe est couverte à moins de 80 % ou si le cœur (`gqs-core`) dépend d'autre chose que du JDK.
+
+## Utiliser
+
+Après la construction, avec `JAVA_HOME` sur le JDK 25 (un Java plus ancien refuse le jar) :
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar analyse <url>` | `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar analyse <url>` |
+
+L'adresse a la forme `https://github.com/auteur/depot`.
+
+Aujourd'hui, la commande clone le dépôt et annonce le commit qui sera jugé ; les contrôles viendront ensuite.
+
+| Option | Effet |
+|---|---|
+| `--ref=<ref>` | Branche, étiquette ou commit complet, au lieu de la branche par défaut |
+| `--keep` | Garde le dossier du clone et affiche son chemin |
+| `-h`, `--help` | Affiche l'aide |
+
+| Code de sortie | Sens |
+|---|---|
+| 0 | Réussite |
+| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible |
+| 2 | Commande mal écrite : adresse refusée, option inconnue |
 
 ## Serveur SonarQube local
 
