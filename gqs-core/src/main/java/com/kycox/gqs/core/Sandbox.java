@@ -26,6 +26,8 @@ public interface Sandbox {
    * Ouvre un bac à sable neuf pour une copie des sources. Le dossier d'origine n'est jamais modifié.
    * L'ouverture ne crée rien : l'appelant a la session, et peut la détruire, avant que la préparation commence
    * avec la première étape.
+   *
+   * @param java le Java des étapes
    */
-  SandboxSession open(Path sources);
+  SandboxSession open(Path sources, JavaRuntime java);
 }

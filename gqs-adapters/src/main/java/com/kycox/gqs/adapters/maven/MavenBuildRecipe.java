@@ -21,9 +21,11 @@ import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.NetworkAccess;
+import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.StepResult;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Matcher;
@@ -63,22 +65,14 @@ public final class MavenBuildRecipe implements BuildRecipe {
       </project>
       """;
 
-  /** {@code clean} est lancé ici aussi : sans cela, son plugin manquerait hors ligne. */
-  private static final BuildStep PREPARE = new BuildStep(
-      List.of("mvn", "-B", "-ntp", "-s", SETTINGS, "clean", "verify", "-DskipTests"),
-      NetworkAccess.DEPENDENCIES_ONLY, STEP_TIMEOUT);
-
-  private static final BuildStep VERIFY = new BuildStep(
-      List.of("env", "npm_config_offline=true", "mvn", "-B", "-ntp", "-o", "clean", "verify"),
-      NetworkAccess.NONE, STEP_TIMEOUT);
-
   @Override
-  public BuildResult build(SandboxSession session) {
-    StepResult prepared = session.run(PREPARE);
+  public BuildResult build(SandboxSession session, ProjectDescription project) {
+    StepResult prepared = session.run(prepare(project));
     if (!prepared.succeeded()) {
       return result(prepared, BuildStatus.DEPENDENCIES_FAILED);
     }
-    StepResult verified = session.run(VERIFY);
+    BuildStep verify = verify(project);
+    StepResult verified = session.run(verify);
     for (int fetches = 0; fetches < MAXIMUM_FETCHES && !verified.succeeded(); fetches++) {
       Optional<BuildStep> fetch = fetchOfTheMissingArtifact(verified);
       if (fetch.isEmpty()) {
@@ -88,9 +82,32 @@ public final class MavenBuildRecipe implements BuildRecipe {
       if (!fetched.succeeded()) {
         return result(fetched, BuildStatus.DEPENDENCIES_FAILED);
       }
-      verified = session.run(VERIFY);
+      verified = session.run(verify);
     }
     return result(verified, BuildStatus.BUILD_FAILED);
+  }
+
+  /** {@code clean} est lancé ici aussi : sans cela, son plugin manquerait hors ligne. */
+  private static BuildStep prepare(ProjectDescription project) {
+    return new BuildStep(
+        mavenCommand(project, List.of("mvn", "-B", "-ntp", "-s", SETTINGS), "clean", "verify", "-DskipTests"),
+        NetworkAccess.DEPENDENCIES_ONLY, STEP_TIMEOUT);
+  }
+
+  private static BuildStep verify(ProjectDescription project) {
+    return new BuildStep(
+        mavenCommand(project, List.of("env", "npm_config_offline=true", "mvn", "-B", "-ntp", "-o"), "clean", "verify"),
+        NetworkAccess.NONE, STEP_TIMEOUT);
+  }
+
+  /** Les profils du projet sont un seul argument : {@code ProjectDescription} n'en admet que des noms sûrs. */
+  private static List<String> mavenCommand(ProjectDescription project, List<String> start, String... goals) {
+    List<String> command = new ArrayList<>(start);
+    if (!project.mavenProfiles().isEmpty()) {
+      command.add("-P" + String.join(",", project.mavenProfiles()));
+    }
+    command.addAll(List.of(goals));
+    return command;
   }
 
   private static Optional<BuildStep> fetchOfTheMissingArtifact(StepResult failed) {

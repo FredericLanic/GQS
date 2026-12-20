@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.StepResult;
@@ -32,8 +33,8 @@ final class InterruptibleSandbox implements Sandbox {
   }
 
   @Override
-  public SandboxSession open(Path sources) {
-    SandboxSession session = sandbox.open(sources);
+  public SandboxSession open(Path sources, JavaRuntime java) {
+    SandboxSession session = sandbox.open(sources, java);
     Cleanup cleanup = Cleanup.onExit(session::close);
     return new SandboxSession() {
       @Override

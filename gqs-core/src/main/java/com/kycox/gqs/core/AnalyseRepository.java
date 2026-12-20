@@ -20,17 +20,23 @@ import java.nio.file.Path;
 
 /**
  * Cas d'usage : analyser un dépôt. Il est appelé par la ligne de commande, et le sera par le web.
- * Pour l'instant, il récupère le code et fige le commit ; les contrôles viendront ensuite.
+ * Il récupère le code, fige le commit et comprend de quel projet il s'agit ; les contrôles viendront ensuite.
  */
 public final class AnalyseRepository {
 
   private final SourceRepository source;
+  private final ProjectDetector detector;
 
-  public AnalyseRepository(SourceRepository source) {
+  public AnalyseRepository(SourceRepository source, ProjectDetector detector) {
     this.source = source;
+    this.detector = detector;
   }
 
-  public ClonedRepository analyse(RepositoryUrl url, GitRef ref, Path directory) {
-    return source.fetch(url, ref, directory);
+  /**
+   * @throws ProjectDetectionException le projet n'est pas pris en charge ou sa configuration est refusée
+   */
+  public FetchedProject analyse(RepositoryUrl url, GitRef ref, Path directory) {
+    ClonedRepository repository = source.fetch(url, ref, directory);
+    return new FetchedProject(repository, detector.detect(repository.directory()));
   }
 }

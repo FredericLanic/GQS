@@ -21,6 +21,9 @@ import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
+import com.kycox.gqs.core.DetectionSource;
+import com.kycox.gqs.core.FetchedProject;
+import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
@@ -80,18 +83,18 @@ final class AnalyseCommand implements Callable<Integer> {
   public Integer call() throws IOException {
     Path directory = directories.create();
     try (var _ = Cleanup.onExit(() -> release(directory))) {
-      ClonedRepository repository = analyseRepository.analyse(url, ref, directory);
-      announce(repository);
-      return buildAndReport(repository);
+      FetchedProject fetched = analyseRepository.analyse(url, ref, directory);
+      announce(fetched.repository(), fetched.project());
+      return buildAndReport(fetched);
     }
   }
 
-  private int buildAndReport(ClonedRepository repository) {
+  private int buildAndReport(FetchedProject fetched) {
     PrintWriter err = spec.commandLine().getErr();
     try (Interruption interruption =
         interruptions.apply(() -> err.println("Analyse interrompue : nettoyage en cours."))) {
       try {
-        BuildResult result = buildProject.build(repository.directory());
+        BuildResult result = buildProject.build(fetched.repository().directory(), fetched.project());
         if (result.status() != BuildStatus.SUCCEEDED && interruption.happened()) {
           return CommandLine.ExitCode.SOFTWARE;
         }
@@ -105,11 +108,25 @@ final class AnalyseCommand implements Callable<Integer> {
     }
   }
 
-  private void announce(ClonedRepository repository) {
+  private void announce(ClonedRepository repository, ProjectDescription project) {
     PrintWriter out = spec.commandLine().getOut();
     out.println("Dépôt   : " + repository.url());
     out.println("Commit  : " + repository.commit().value());
+    out.println("Projet  : Maven, Java " + project.java().version() + " (" + origin(project.javaSource()) + ")"
+        + profiles(project));
     out.println("Build et tests en cours dans le bac à sable : plusieurs minutes.");
+  }
+
+  private static String origin(DetectionSource source) {
+    return switch (source) {
+      case GQS_YML -> "demandé par gqs.yml";
+      case POM -> "lu dans pom.xml";
+      case DEFAULT -> "choix par défaut : le dépôt ne l'indique pas";
+    };
+  }
+
+  private static String profiles(ProjectDescription project) {
+    return project.mavenProfiles().isEmpty() ? "" : ", profils " + String.join(", ", project.mavenProfiles());
   }
 
   private int report(BuildResult result) {

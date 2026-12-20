@@ -32,6 +32,14 @@ updates:
     commit-message:
       prefix: "[Dépendances]"
 
+  - package-ecosystem: docker
+    directory: /infra/sandbox
+    target-branch: develop
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "[Dépendances]"
+
   - package-ecosystem: docker-compose
     directory: /infra/sonar
     target-branch: develop

@@ -29,9 +29,9 @@ public final class BuildProject {
     this.recipe = recipe;
   }
 
-  public BuildResult build(Path sources) {
-    try (SandboxSession session = sandbox.open(sources)) {
-      return recipe.build(session);
+  public BuildResult build(Path sources, ProjectDescription project) {
+    try (SandboxSession session = sandbox.open(sources, project.java())) {
+      return recipe.build(session, project);
     }
   }
 }

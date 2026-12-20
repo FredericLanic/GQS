@@ -21,7 +21,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.DetectionSource;
+import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.NetworkAccess;
+import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.StepResult;
 import java.util.ArrayDeque;
@@ -41,6 +44,8 @@ class MavenBuildRecipeTest {
 
   private final List<BuildStep> steps = new ArrayList<>();
   private final Deque<StepResult> answers = new ArrayDeque<>();
+  private ProjectDescription project =
+      new ProjectDescription(JavaRuntime.DEFAULT, DetectionSource.DEFAULT, List.of());
 
   @Test
   void downloadsThroughTheProxyThenTestsWithoutNetwork() {
@@ -93,6 +98,22 @@ class MavenBuildRecipeTest {
     assertThat(steps).hasSize(8);
   }
 
+  @Test
+  void activatesTheProfilesOfTheProjectInEveryBuildStep() {
+    project = new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.GQS_YML, List.of("ci", "fast"));
+
+    build(OK, OK);
+
+    assertThat(steps).allSatisfy(step -> assertThat(step.command()).contains("-Pci,fast"));
+  }
+
+  @Test
+  void activatesNoProfileWhenTheProjectAsksForNone() {
+    build(OK, OK);
+
+    assertThat(steps).allSatisfy(step -> assertThat(step.command()).noneMatch(argument -> argument.startsWith("-P")));
+  }
+
   private BuildResult build(StepResult... results) {
     answers.addAll(List.of(results));
     return new MavenBuildRecipe().build(new SandboxSession() {
@@ -106,6 +127,6 @@ class MavenBuildRecipeTest {
       public void close() {
         // La recette ne ferme pas le bac à sable : BuildProject s'en charge.
       }
-    });
+    }, project);
   }
 }
