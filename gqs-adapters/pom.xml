@@ -35,5 +35,9 @@
       <groupId>com.kycox.gqs</groupId>
       <artifactId>gqs-core</artifactId>
     </dependency>
+    <dependency>
+      <groupId>org.eclipse.jgit</groupId>
+      <artifactId>org.eclipse.jgit</artifactId>
+    </dependency>
   </dependencies>
 </project>

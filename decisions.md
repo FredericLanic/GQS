@@ -30,6 +30,13 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D13 | Documentation | Chaque PR contient sa documentation, dans un commit `[Doc]` : README, fiche `doc/etapes/Gx.md` (objectif, ce qui a été fait, vérifications, décisions) et dashboard à jour |
 | D14 | Contrôles d'un projet analysé | SonarQube Community (qualité, duplication, couverture), **SpotBugs + Find Security Bugs** (sécurité Java), **Trivy** (bibliothèques), **Gitleaks** (jetons et clés connus). Semgrep écarté pour l'instant (essai G3) |
 
+## Limites connues
+- **Taille d'un dépôt cloné** : pas limitée. Le clone a lieu avant et hors du bac à sable ; à traiter avec la file d'attente (G9), avant toute ouverture sur le web.
+
+## Leçons
+- JGit : un 401 sans en-tête `WWW-Authenticate` donne « authentication not supported » et non « Authentication is required ». Un faux serveur de test doit envoyer cet en-tête, comme GitHub.
+- JGit : `resolve("x^{commit}")` sur une étiquette qui désigne un arbre lève une exception, au lieu de renvoyer `null`.
+
 ## Pile technique
 
 | Besoin | Choix |
