@@ -23,9 +23,9 @@ import java.nio.file.Path;
 public interface Sandbox {
 
   /**
-   * Prépare un bac à sable neuf avec une copie des sources. Le dossier d'origine n'est jamais modifié.
-   *
-   * @throws SandboxException le bac à sable ne peut pas être préparé
+   * Ouvre un bac à sable neuf pour une copie des sources. Le dossier d'origine n'est jamais modifié.
+   * L'ouverture ne crée rien : l'appelant a la session, et peut la détruire, avant que la préparation commence
+   * avec la première étape.
    */
   SandboxSession open(Path sources);
 }

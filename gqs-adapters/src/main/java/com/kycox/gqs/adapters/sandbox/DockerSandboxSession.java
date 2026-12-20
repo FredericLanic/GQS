@@ -32,7 +32,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 
-/** Un bac à sable ouvert. Tous ses objets Docker portent son nom. */
+/**
+ * Un bac à sable ouvert. Tous ses objets Docker portent son nom.
+ * Il peut être détruit depuis un autre fil, quand la commande est interrompue : la destruction attend la fin de la
+ * commande de préparation en cours, et plus rien n'est créé ensuite.
+ */
 final class DockerSandboxSession implements SandboxSession {
 
   static final String PROXY_IMAGE =
@@ -55,9 +59,15 @@ final class DockerSandboxSession implements SandboxSession {
   private final String proxy;
   private final String copy;
   private final String step;
+  private final Path sources;
+  private boolean prepared;
+  private boolean created;
+  private boolean closed;
 
-  DockerSandboxSession(DockerCli docker, String name, String image, ResourceLimits limits, Consumer<String> warnings) {
+  DockerSandboxSession(DockerCli docker, String name, Path sources, String image, ResourceLimits limits,
+      Consumer<String> warnings) {
     this.docker = docker;
+    this.sources = sources;
     this.image = image;
     this.limits = limits;
     this.warnings = warnings;
@@ -69,7 +79,7 @@ final class DockerSandboxSession implements SandboxSession {
   }
 
   /** Le réseau des étapes est fermé ; seul le proxy est aussi sur un réseau ouvert. */
-  void prepare(Path sources) {
+  private void prepare() {
     require("volume", "create", volume);
     require("network", "create", "--internal", network);
     require("run", "--detach", "--name", proxy, "--memory", "256m", "--pids-limit", "256",
@@ -84,15 +94,23 @@ final class DockerSandboxSession implements SandboxSession {
         "--entrypoint", "sh", image, "-c", "mkdir -p /work/home && chown -R " + USER + " /work");
     require("cp", sources.toAbsolutePath() + "/.", copy + ":/work/src");
     require("start", "--attach", copy);
-    require("rm", copy);
+    // --volumes : sans cela, les volumes anonymes que déclare une image restent sur le disque.
+    require("rm", "--volumes", copy);
   }
 
   @Override
   public StepResult run(BuildStep buildStep) {
+    synchronized (this) {
+      ensureOpen();
+    }
+    if (!prepared) {
+      prepare();
+      prepared = true;
+    }
     StepResult result = docker.run(runArguments(buildStep), buildStep.timeout());
     if (result.timedOut()) {
       // Arrêter la commande docker n'arrête pas le conteneur.
-      remove("rm", "--force", step);
+      remove("rm", "--force", "--volumes", step);
     } else if (result.exitCode() == DOCKER_FAILURE) {
       throw new SandboxException("Docker n'a pas pu lancer l'étape : " + result.output().strip(), null);
     }
@@ -121,15 +139,28 @@ final class DockerSandboxSession implements SandboxSession {
   }
 
   @Override
-  public void close() {
-    remove("rm", "--force", copy);
-    remove("rm", "--force", step);
-    remove("rm", "--force", proxy);
+  public synchronized void close() {
+    closed = true;
+    if (!created) {
+      return;
+    }
+    remove("rm", "--force", "--volumes", copy);
+    remove("rm", "--force", "--volumes", step);
+    remove("rm", "--force", "--volumes", proxy);
     remove("network", "rm", "--force", network);
     remove("volume", "rm", "--force", volume);
   }
 
-  private void require(String... arguments) {
+  private void ensureOpen() {
+    if (closed) {
+      throw new SandboxException("Le bac à sable est déjà détruit.", null);
+    }
+  }
+
+  /** La destruction attend la fin de cette commande : elle n'oublie ainsi rien de ce qui vient d'être créé. */
+  private synchronized void require(String... arguments) {
+    ensureOpen();
+    created = true;
     StepResult result = docker.run(List.of(arguments), SETUP_TIMEOUT);
     if (!result.succeeded()) {
       throw new SandboxException("Bac à sable impossible à préparer (docker " + arguments[0] + ") : "

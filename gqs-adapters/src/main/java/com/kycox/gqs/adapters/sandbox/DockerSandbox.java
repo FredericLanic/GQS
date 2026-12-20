@@ -52,13 +52,6 @@ public final class DockerSandbox implements Sandbox {
   @Override
   public SandboxSession open(Path sources) {
     String name = "gqs-" + UUID.randomUUID().toString().substring(0, 8);
-    DockerSandboxSession session = new DockerSandboxSession(docker, name, image, limits, warnings);
-    try {
-      session.prepare(sources);
-    } catch (RuntimeException e) {
-      session.close();
-      throw e;
-    }
-    return session;
+    return new DockerSandboxSession(docker, name, sources, image, limits, warnings);
   }
 }

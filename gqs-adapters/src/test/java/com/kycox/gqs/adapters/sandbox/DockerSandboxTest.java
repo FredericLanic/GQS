@@ -47,10 +47,17 @@ class DockerSandboxTest {
   }, "tools", ResourceLimits.DEFAULTS, warnings::add);
 
   @Test
-  void preparesAClosedNetworkWithItsProxyAndACopyOfTheSources() {
-    sandbox.open(Path.of("sources"));
+  void createsNothingBeforeTheFirstStep() {
+    sandbox.open(Path.of("sources")).close();
 
-    assertThat(commands).hasSize(9);
+    assertThat(commands).isEmpty();
+  }
+
+  @Test
+  void preparesAClosedNetworkWithItsProxyAndACopyOfTheSources() {
+    run(NetworkAccess.NONE);
+
+    assertThat(commands).hasSize(10);
     assertThat(commands.get(1)).startsWith("network create --internal gqs-");
     assertThat(commands.get(2)).contains(DockerSandboxSession.PROXY_IMAGE, "acl depots dstdomain");
     assertThat(commands.get(6)).startsWith("cp " + Path.of("sources").toAbsolutePath() + "/. ");
@@ -83,7 +90,7 @@ class DockerSandboxTest {
     StepResult result = run(NetworkAccess.NONE);
 
     assertThat(result.timedOut()).isTrue();
-    assertThat(commands.getLast()).matches("rm --force gqs-\\w+-step");
+    assertThat(commands.getLast()).matches("rm --force --volumes gqs-\\w+-step");
   }
 
   @Test
@@ -98,9 +105,12 @@ class DockerSandboxTest {
   @Test
   void cleansUpWhenTheSandboxCannotBePrepared() {
     answers = command -> command.startsWith("cp") ? new StepResult(1, false, "disk full") : OK;
-    Path sources = Path.of("sources");
 
-    assertThatThrownBy(() -> sandbox.open(sources))
+    assertThatThrownBy(() -> {
+      try (SandboxSession session = sandbox.open(Path.of("sources"))) {
+        session.run(step());
+      }
+    })
         .isInstanceOf(SandboxException.class)
         .hasMessageContaining("disk full");
     assertThat(commands.getLast()).startsWith("volume rm --force gqs-");
@@ -109,6 +119,7 @@ class DockerSandboxTest {
   @Test
   void onlyWarnsWhenSomethingCannotBeRemoved() {
     SandboxSession session = sandbox.open(Path.of("sources"));
+    session.run(step());
     answers = command -> command.startsWith("volume rm") ? new StepResult(1, false, "in use") : OK;
 
     session.close();
@@ -116,8 +127,38 @@ class DockerSandboxTest {
     assertThat(warnings).singleElement().asString().contains("volume rm", "in use");
   }
 
+  @Test
+  void runsNothingOnceDestroyed() {
+    SandboxSession session = sandbox.open(Path.of("sources"));
+    session.close();
+    BuildStep step = step();
+
+    assertThatThrownBy(() -> session.run(step)).isInstanceOf(SandboxException.class);
+    assertThat(commands).isEmpty();
+  }
+
+  @Test
+  void createsNothingMoreWhenDestroyedDuringThePreparation() {
+    SandboxSession session = sandbox.open(Path.of("sources"));
+    answers = command -> {
+      if (command.startsWith("cp")) {
+        session.close();
+      }
+      return OK;
+    };
+    BuildStep step = step();
+
+    assertThatThrownBy(() -> session.run(step)).isInstanceOf(SandboxException.class);
+    assertThat(commands).noneMatch(command -> command.startsWith("start"));
+    assertThat(commands.getLast()).startsWith("volume rm --force gqs-");
+  }
+
   private StepResult run(NetworkAccess network) {
     SandboxSession session = sandbox.open(Path.of("sources"));
     return session.run(new BuildStep(List.of("mvn", "-B", "verify"), network, Duration.ofMinutes(1)));
+  }
+
+  private static BuildStep step() {
+    return new BuildStep(List.of("mvn"), NetworkAccess.NONE, Duration.ofMinutes(1));
   }
 }

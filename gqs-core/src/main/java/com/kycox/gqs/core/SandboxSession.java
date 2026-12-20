@@ -20,7 +20,7 @@ package com.kycox.gqs.core;
 public interface SandboxSession extends AutoCloseable {
 
   /**
-   * @throws SandboxException la commande n'a pas pu être lancée
+   * @throws SandboxException le bac à sable n'a pas pu être préparé, ou la commande n'a pas pu être lancée
    */
   StepResult run(BuildStep step);
 

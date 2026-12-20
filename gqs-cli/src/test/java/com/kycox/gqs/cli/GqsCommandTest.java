@@ -18,10 +18,19 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.core.BuildRecipe;
+import com.kycox.gqs.core.BuildResult;
+import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.RepositoryNotFoundException;
+import com.kycox.gqs.core.SandboxException;
+import com.kycox.gqs.core.SandboxSession;
+import com.kycox.gqs.core.StepResult;
+import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.UnknownRefException;
 import java.io.IOException;
@@ -29,8 +38,10 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -48,6 +59,25 @@ class GqsCommandTest {
   private final List<GitRef> requestedRefs = new ArrayList<>();
   private final List<Path> usedDirectories = new ArrayList<>();
 
+  private int destroyedSandboxes;
+  private Interruption interruption;
+  private BuildRecipe recipe = session -> {
+    session.run(new BuildStep(List.of("mvn"), NetworkAccess.NONE, Duration.ofMinutes(1)));
+    return new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS");
+  };
+
+  private final Sandbox sandbox = sources -> new SandboxSession() {
+    @Override
+    public StepResult run(BuildStep step) {
+      return new StepResult(0, false, "");
+    }
+
+    @Override
+    public void close() {
+      destroyedSandboxes++;
+    }
+  };
+
   private final SourceRepository found = (url, ref, directory) -> {
     requestedRefs.add(ref);
     usedDirectories.add(directory);
@@ -62,6 +92,76 @@ class GqsCommandTest {
     assertThat(out.toString()).contains("owner/repo", COMMIT.value()).doesNotContain("Dossier");
     assertThat(requestedRefs).containsExactly(GitRef.DEFAULT_BRANCH);
     assertThat(usedDirectories).singleElement().satisfies(directory -> assertThat(directory).doesNotExist());
+  }
+
+  @Test
+  void buildsTheCloneInASandboxThenDestroysIt() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("réussi, tests compris");
+    assertThat(destroyedSandboxes).isEqualTo(1);
+  }
+
+  @Test
+  void showsTheEndOfTheOutputOfAFailedBuild() {
+    String output = "première ligne\n" + "suite\n".repeat(60) + "dernière ligne";
+    recipe = session -> new BuildResult(BuildStatus.BUILD_FAILED, output);
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString()).contains("dernière ligne", "échec du build ou des tests")
+        .doesNotContain("première ligne");
+  }
+
+  @Test
+  void namesTheOtherFailures() {
+    recipe = session -> new BuildResult(BuildStatus.DEPENDENCIES_FAILED, "");
+    run(found, "analyse", URL);
+    recipe = session -> new BuildResult(BuildStatus.TIMED_OUT, "");
+    run(found, "analyse", URL);
+
+    assertThat(err.toString()).contains("préparation impossible", "durée maximale dépassée");
+  }
+
+  @Test
+  void saysHowToRepairASandboxThatCannotWork() {
+    recipe = session -> {
+      throw new SandboxException("Docker ne répond pas.", null);
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).hasSize(2).first().isEqualTo("Docker ne répond pas.");
+    assertThat(destroyedSandboxes).isEqualTo(1);
+  }
+
+  @Test
+  void doesNotJudgeTheCodeWhenInterrupted() {
+    recipe = session -> {
+      interruption.hook().run();
+      return new BuildResult(BuildStatus.BUILD_FAILED, "sortie coupée");
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+  }
+
+  @Test
+  void staysQuietAboutTheSandboxDestroyedByAnInterruption() {
+    recipe = session -> {
+      interruption.hook().run();
+      throw new SandboxException("Le bac à sable est déjà détruit.", null);
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
   }
 
   @Test
@@ -144,6 +244,14 @@ class GqsCommandTest {
   }
 
   @Test
+  void assemblesTheRealAdapters() {
+    CommandLine command = GqsCommand.assembled().setOut(new PrintWriter(out, true));
+
+    assertThat(command.execute("analyse", "--help")).isZero();
+    assertThat(out.toString()).contains("bac à sable");
+  }
+
+  @Test
   void asksForASubcommand() {
     assertThat(run(found)).isEqualTo(2);
     assertThat(err.toString()).contains("analyse");
@@ -156,6 +264,32 @@ class GqsCommandTest {
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("Affiche cette aide.", "--keep", "--ref");
     assertThat(requestedRefs).isEmpty();
+  }
+
+  @Test
+  void triesAgainWhenAFileIsStillInUse() {
+    LocalWorkingDirectories real = new LocalWorkingDirectories(parent);
+    AtomicInteger attempts = new AtomicInteger();
+    WorkingDirectories busy = new WorkingDirectories() {
+      @Override
+      public Path create() throws IOException {
+        return real.create();
+      }
+
+      @Override
+      public void delete(Path directory) throws IOException {
+        if (attempts.incrementAndGet() < 3) {
+          throw new IOException("fichier occupé");
+        }
+        real.delete(directory);
+      }
+    };
+
+    int exitCode = run(found, busy, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(err.toString()).isEmpty();
+    assertThat(usedDirectories.getFirst()).doesNotExist();
   }
 
   @Test
@@ -185,7 +319,10 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, directories)
+    CommandLine command = GqsCommand.commandLine(source, sandbox, recipe, directories, notice -> {
+          interruption = Interruption.watch(notice);
+          return interruption;
+        })
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);
