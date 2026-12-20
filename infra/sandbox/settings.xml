@@ -1,0 +1,11 @@
+<settings>
+  <proxies>
+    <proxy>
+      <id>gqs</id>
+      <active>true</active>
+      <protocol>http</protocol>
+      <host>gqs-proxy</host>
+      <port>3128</port>
+    </proxy>
+  </proxies>
+</settings>

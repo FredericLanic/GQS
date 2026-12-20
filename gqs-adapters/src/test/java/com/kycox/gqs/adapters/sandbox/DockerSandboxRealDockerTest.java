@@ -47,7 +47,7 @@ class DockerSandboxRealDockerTest {
 
   @BeforeAll
   static void openOneSandboxForAllTests() throws IOException {
-    assumeTrue(dockerRunsLinuxContainers(), "Docker absent : protections non essayées");
+    assumeTrue(RealDocker.runsLinuxContainers(), "Docker absent : protections non essayées");
     Files.writeString(sources.resolve("hello.txt"), "bonjour");
     session = new DockerSandbox("alpine:3", new ResourceLimits("256m", 1, 64), WARNINGS::add).open(sources);
   }
@@ -114,15 +114,5 @@ class DockerSandboxRealDockerTest {
 
   private static StepResult shell(NetworkAccess network, String script) {
     return session.run(new BuildStep(List.of("sh", "-c", script), network, Duration.ofMinutes(1)));
-  }
-
-  private static boolean dockerRunsLinuxContainers() {
-    try {
-      StepResult info = new ProcessDockerCli(List.of("docker"))
-          .run(List.of("info", "--format", "{{.OSType}}"), Duration.ofSeconds(30));
-      return info.succeeded() && info.output().contains("linux");
-    } catch (SandboxException e) {
-      return false;
-    }
   }
 }
