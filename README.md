@@ -22,6 +22,26 @@ Au premier démarrage, le script crée `infra/sonar/.env` avec un mot de passe a
 SonarQube répond ensuite sur http://localhost:9000, depuis ce poste seulement.
 Le compte d'origine est `admin` / `admin` : SonarQube demande de changer ce mot de passe à la première connexion.
 
+## Barrière qualité « GQS »
+
+Les seuils sont dans `infra/sonar/barriere-gqs.conditions` (décision D2) :
+notes A en fiabilité, sécurité et maintenabilité, au plus 3 % de lignes dupliquées, au moins 70 % de couverture.
+
+1. Dans SonarQube : avatar, **My Account**, **Security**, puis générer un jeton de type **User Token**
+   (il commence par `squ_`). Un « Global Analysis Token » (`sqa_`) n'a pas le droit de créer une barrière.
+2. Ajouter à la main la ligne `SONAR_TOKEN=…` dans `infra/sonar/.env` (ignoré par git).
+3. Créer la barrière, qui devient la barrière par défaut :
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `.\infra\sonar\creer-barriere-gqs.ps1` | `./infra/sonar/creer-barriere-gqs.sh` |
+
+Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell) montre les actions sans les faire.
+
+## Documentation
+
+Chaque étape a sa fiche dans [doc/etapes/](doc/etapes/).
+
 ## Licence
 
 GQS est distribué sous licence [GNU Affero General Public License v3](LICENSE) ou toute version ultérieure.
