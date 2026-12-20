@@ -31,6 +31,19 @@ docker build --build-arg JDK=21 -t gqs-maven:21 infra/sandbox
 docker build --build-arg JDK=25 -t gqs-maven:25 infra/sandbox
 ```
 
+Dependabot ne suit pas ces images (il y imposait Java 27, qui n'est pas LTS : décision D26). Pour savoir si une nouvelle
+empreinte existe pour leurs tags (lecture seule, rien n'est téléchargé), de temps en temps :
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `.\infra\sandbox\verifier-images.ps1` | `./infra/sandbox/verifier-images.sh` |
+
+Un workflow GitHub (`images.yml`) le lance **chaque lundi** : s'il trouve une nouvelle empreinte, son exécution échoue
+et GitHub vous prévient par courriel. Il se lance aussi à la main (onglet Actions, « Run workflow »).
+
+Code de sortie 0 : tout est à jour ; 1 : une empreinte a changé (la remplacer dans le `Dockerfile`, reconstruire les
+images, puis `mvnw verify`) ; 2 : vérification impossible (Docker ou réseau).
+
 ## Utiliser
 
 Après la construction, avec `JAVA_HOME` sur le JDK 25 (un Java plus ancien refuse le jar) :
