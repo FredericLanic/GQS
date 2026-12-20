@@ -1,6 +1,6 @@
 ---
 name: gqs-nettoyage
-description: Après la fusion d'une PR de GQS, revient sur develop, le met à jour et supprime les branches déjà fusionnées, en local et sur GitHub. Seulement quand Frédéric tape /gqs-nettoyage.
+description: Nettoyage à la main des branches GQS déjà fusionnées (local et GitHub) ; le nettoyage normal est automatique après chaque fusion. Seulement quand Frédéric tape /gqs-nettoyage.
 disable-model-invocation: true
 ---
 
@@ -30,5 +30,10 @@ Jamais : `develop`, `main`, la branche courante, ni une branche sans PR fusionn�
 ## 4. Rapport
 Un court tableau : branche, locale (supprimée / absente / refusée), distante (supprimée / absente / gardée, pourquoi). Signalez aussi les branches **non fusionnées** qui restent (par exemple une branche de Dependabot en attente), sans y toucher.
 
-## Réglage GitHub (facultatif)
-Le dépôt a « Automatically delete head branches » à `false`. Le dépôt peut le faire seul à la fusion, mais seulement pour la branche distante : à activer par Frédéric dans Settings, ce skill ne change aucun réglage.
+## Automatique
+Depuis la PR du skill, le nettoyage se fait **seul** après chaque fusion :
+- **GitHub** supprime la branche distante à la fusion (réglage « Automatically delete head branches »).
+- **Le hook Git `post-merge`** (`.githooks/`) supprime ensuite, après chaque `git pull` sur `develop`, les branches locales fusionnées dont la distante a disparu (`git branch -d`, jamais `-D`).
+- À activer une fois par copie du dépôt : `git config core.hooksPath .githooks`.
+
+Ce skill reste utile à la main : le réglage GitHub n'agit pas sur les branches déjà fusionnées avant lui, et le hook ne voit que celles dont la distante a disparu.
