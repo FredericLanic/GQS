@@ -41,6 +41,8 @@
     <archunit.version>1.5.1</archunit.version>
     <jgit.version>8.0.0.202612020050-r</jgit.version>
     <!-- Couverture minimale de chaque classe (lignes) -->
+    <picocli.version>4.7.7</picocli.version>
+    <slf4j.version>2.0.20</slf4j.version>
     <coverage.minimum>0.80</coverage.minimum>
     <!-- Analyse SonarQube Cloud, lancée par build.yml -->
     <sonar.organization>fredericlanic</sonar.organization>
@@ -54,6 +56,16 @@
         <groupId>org.eclipse.jgit</groupId>
         <artifactId>org.eclipse.jgit</artifactId>
         <version>${jgit.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>info.picocli</groupId>
+        <artifactId>picocli</artifactId>
+        <version>${picocli.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.slf4j</groupId>
+        <artifactId>slf4j-nop</artifactId>
+        <version>${slf4j.version}</version>
       </dependency>
       <dependency>
         <groupId>org.junit</groupId>
@@ -126,6 +138,11 @@
           <groupId>org.apache.maven.plugins</groupId>
           <artifactId>maven-jar-plugin</artifactId>
           <version>3.5.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-shade-plugin</artifactId>
+          <version>3.6.2</version>
         </plugin>
       </plugins>
     </pluginManagement>
