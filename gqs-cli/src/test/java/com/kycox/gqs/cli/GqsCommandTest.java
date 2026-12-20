@@ -23,8 +23,13 @@ import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.CommitSha;
+import com.kycox.gqs.core.DetectionSource;
+import com.kycox.gqs.core.InvalidProjectConfigurationException;
+import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.NetworkAccess;
+import com.kycox.gqs.core.ProjectDescription;
+import com.kycox.gqs.core.ProjectDetector;
 import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
@@ -33,6 +38,7 @@ import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.UnknownRefException;
+import com.kycox.gqs.core.UnsupportedProjectException;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -62,21 +68,27 @@ class GqsCommandTest {
 
   private int destroyedSandboxes;
   private Interruption interruption;
-  private BuildRecipe recipe = session -> {
+  private ProjectDetector detector =
+      sources -> new ProjectDescription(JavaRuntime.JAVA_17, DetectionSource.POM, List.of());
+  private JavaRuntime sandboxJava;
+  private BuildRecipe recipe = (session, project) -> {
     session.run(new BuildStep(List.of("mvn"), NetworkAccess.NONE, Duration.ofMinutes(1)));
     return new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS");
   };
 
-  private final Sandbox sandbox = sources -> new SandboxSession() {
-    @Override
-    public StepResult run(BuildStep step) {
-      return new StepResult(0, false, "");
-    }
+  private final Sandbox sandbox = (sources, java) -> {
+    sandboxJava = java;
+    return new SandboxSession() {
+      @Override
+      public StepResult run(BuildStep step) {
+        return new StepResult(0, false, "");
+      }
 
-    @Override
-    public void close() {
-      destroyedSandboxes++;
-    }
+      @Override
+      public void close() {
+        destroyedSandboxes++;
+      }
+    };
   };
 
   private final SourceRepository found = (url, ref, directory) -> {
@@ -107,7 +119,7 @@ class GqsCommandTest {
   @Test
   void showsTheEndOfTheOutputOfAFailedBuild() {
     String output = "première ligne\n" + "suite\n".repeat(60) + "dernière ligne";
-    recipe = session -> new BuildResult(BuildStatus.BUILD_FAILED, output);
+    recipe = (session, project) -> new BuildResult(BuildStatus.BUILD_FAILED, output);
 
     int exitCode = run(found, "analyse", URL);
 
@@ -118,9 +130,9 @@ class GqsCommandTest {
 
   @Test
   void namesTheOtherFailures() {
-    recipe = session -> new BuildResult(BuildStatus.DEPENDENCIES_FAILED, "");
+    recipe = (session, project) -> new BuildResult(BuildStatus.DEPENDENCIES_FAILED, "");
     run(found, "analyse", URL);
-    recipe = session -> new BuildResult(BuildStatus.TIMED_OUT, "");
+    recipe = (session, project) -> new BuildResult(BuildStatus.TIMED_OUT, "");
     run(found, "analyse", URL);
 
     assertThat(err.toString()).contains("préparation impossible", "durée maximale dépassée");
@@ -128,7 +140,7 @@ class GqsCommandTest {
 
   @Test
   void saysHowToRepairASandboxThatCannotWork() {
-    recipe = session -> {
+    recipe = (session, project) -> {
       throw new SandboxException("Docker ne répond pas.", null);
     };
 
@@ -136,12 +148,13 @@ class GqsCommandTest {
 
     assertThat(exitCode).isEqualTo(1);
     assertThat(err.toString().lines()).hasSize(2).first().isEqualTo("Docker ne répond pas.");
+    assertThat(err.toString()).contains("--build-arg JDK=21 -t gqs-maven:21 infra/sandbox");
     assertThat(destroyedSandboxes).isEqualTo(1);
   }
 
   @Test
   void doesNotJudgeTheCodeWhenInterrupted() {
-    recipe = session -> {
+    recipe = (session, project) -> {
       interruption.hook().run();
       return new BuildResult(BuildStatus.BUILD_FAILED, "sortie coupée");
     };
@@ -154,7 +167,7 @@ class GqsCommandTest {
 
   @Test
   void staysQuietAboutTheSandboxDestroyedByAnInterruption() {
-    recipe = session -> {
+    recipe = (session, project) -> {
       interruption.hook().run();
       throw new SandboxException("Le bac à sable est déjà détruit.", null);
     };
@@ -163,6 +176,50 @@ class GqsCommandTest {
 
     assertThat(exitCode).isEqualTo(1);
     assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+  }
+
+  @Test
+  void announcesTheProjectAndBuildsItWithItsJava() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("Projet  : Maven, Java 17 (lu dans pom.xml)").doesNotContain("profils");
+    assertThat(sandboxJava).isEqualTo(JavaRuntime.JAVA_17);
+  }
+
+  @Test
+  void saysWhereTheJavaAndTheProfilesComeFrom() {
+    detector = sources -> new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.GQS_YML, List.of("ci", "fast"));
+    run(found, "analyse", URL);
+    detector = sources -> new ProjectDescription(JavaRuntime.DEFAULT, DetectionSource.DEFAULT, List.of());
+    run(found, "analyse", URL);
+
+    assertThat(out.toString()).contains("Java 21 (demandé par gqs.yml), profils ci, fast",
+        "Java 21 (choix par défaut : le dépôt ne l'indique pas)");
+  }
+
+  @Test
+  void stopsBeforeTheBuildWhenTheProjectIsNotSupported() {
+    detector = sources -> {
+      throw new UnsupportedProjectException("Aucun pom.xml à la racine.");
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Aucun pom.xml à la racine.");
+    assertThat(sandboxJava).isNull();
+    assertThat(usedDirectories.getFirst()).doesNotExist();
+  }
+
+  @Test
+  void stopsBeforeTheBuildWhenGqsYmlIsRefused() {
+    detector = sources -> {
+      throw new InvalidProjectConfigurationException("gqs.yml : clé inconnue.");
+    };
+
+    assertThat(run(found, "analyse", URL)).isEqualTo(1);
+    assertThat(err.toString()).contains("gqs.yml : clé inconnue.");
   }
 
   @Test
@@ -329,7 +386,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, sandbox, recipe, directories, notice -> {
+    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
         })

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
@@ -24,6 +25,8 @@ import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.ProjectDetectionException;
+import com.kycox.gqs.core.ProjectDetector;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Sandbox;
@@ -52,8 +55,8 @@ public final class GqsCommand {
 
   private static final Duration MAXIMUM_CLONE_DURATION = Duration.ofMinutes(10);
 
-  /** Construite à partir de {@code infra/sandbox}. */
-  private static final String BUILD_IMAGE = "gqs-maven:21";
+  /** Une image par Java, étiquetée de son numéro : {@code gqs-maven:21}. Construites à partir de {@code infra/sandbox}. */
+  private static final String BUILD_IMAGE = "gqs-maven";
 
   /** Héritée par les sous-commandes. */
   @Option(names = {"-h", "--help"}, usageHelp = true, scope = ScopeType.INHERIT, description = "Affiche cette aide.")
@@ -80,16 +83,17 @@ public final class GqsCommand {
   static CommandLine assembled() {
     return commandLine(
         new JGitSourceRepository(MAXIMUM_CLONE_DURATION),
+        new MavenProjectDetector(),
         new DockerSandbox(BUILD_IMAGE, ResourceLimits.DEFAULTS, System.err::println),
         new MavenBuildRecipe(),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch);
   }
 
-  static CommandLine commandLine(SourceRepository source, Sandbox sandbox, BuildRecipe recipe,
-      WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
+  static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
+      BuildRecipe recipe, WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
     BuildProject buildProject = new BuildProject(new InterruptibleSandbox(sandbox), recipe);
-    AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source), buildProject, directories,
+    AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject, directories,
         interruptions);
     return new CommandLine(new GqsCommand())
         .addSubcommand(analyse)
@@ -110,18 +114,19 @@ public final class GqsCommand {
   }
 
   /**
-   * Un dépôt impossible à récupérer ou un bac à sable en panne s'annoncent simplement ; toute autre erreur garde
-   * sa pile d'appels.
+   * Un dépôt impossible à récupérer, un projet non pris en charge ou un bac à sable en panne s'annoncent
+   * simplement ; toute autre erreur garde sa pile d'appels.
    */
   private static IExecutionExceptionHandler reportingExpectedFailures() {
     return (error, command, arguments) -> {
-      if (!(error instanceof RepositoryFetchException || error instanceof SandboxException)) {
+      if (!(error instanceof RepositoryFetchException || error instanceof ProjectDetectionException
+          || error instanceof SandboxException)) {
         throw error;
       }
       command.getErr().println(error.getMessage());
       if (error instanceof SandboxException) {
-        command.getErr().println("Vérifiez que Docker tourne et que l'image existe : "
-            + "docker build -t " + BUILD_IMAGE + " infra/sandbox");
+        command.getErr().println("Vérifiez que Docker tourne et que l'image existe, par exemple pour Java 21 : "
+            + "docker build --build-arg JDK=21 -t " + BUILD_IMAGE + ":21 infra/sandbox (JDK : 17, 21 ou 25)");
       }
       return command.getCommandSpec().exitCodeOnExecutionException();
     };
