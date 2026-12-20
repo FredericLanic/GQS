@@ -14,9 +14,16 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # Mises à jour proposées chaque semaine, par pull request vers develop.
-# L'écosystème maven s'ajoutera avec le premier pom.xml (G4).
 version: 2
 updates:
+  - package-ecosystem: maven
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "[Dépendances]"
+
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop

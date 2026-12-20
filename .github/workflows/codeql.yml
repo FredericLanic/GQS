@@ -13,8 +13,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Analyse de sécurité CodeQL. Pour l'instant, seulement les workflows GitHub Actions :
-# java-kotlin s'ajoutera à la matrice avec le premier code Java (G4).
+# Analyse de sécurité CodeQL du code Java et des workflows GitHub Actions, sans compilation.
 name: CodeQL
 
 on:
@@ -47,7 +46,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        language: [ actions ]
+        language: [ actions, java-kotlin ]
     steps:
     - uses: actions/checkout@v7
       with:

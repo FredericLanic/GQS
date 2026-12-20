@@ -37,7 +37,7 @@ create_env_file() {
 # Attend que le serveur réponde UP, ou s'arrête en erreur après le délai.
 wait_sonar_up() {
   local elapsed=0 status
-  while [ "$elapsed" -lt "$TIMEOUT_SECONDS" ]; do
+  while [[ "$elapsed" -lt "$TIMEOUT_SECONDS" ]]; do
     status="$(curl -sf "$STATUS_URL" || true)"
     if grep -q '"status":"UP"' <<<"$status"; then
       sed -n 's/.*"version":"\([^"]*\)".*/\1/p' <<<"$status"
@@ -54,7 +54,7 @@ if ! command -v docker >/dev/null 2>&1; then
   echo "Docker est introuvable. Installer Docker, puis relancer ce script." >&2
   exit 1
 fi
-[ -f "$ENV_FILE" ] || create_env_file
+[[ -f "$ENV_FILE" ]] || create_env_file
 
 docker compose --project-directory "$SONAR_DIR" up -d
 
