@@ -33,15 +33,15 @@ fail() {
 
 # Renvoie le jeton Sonar, depuis l'environnement ou le fichier .env, et s'arrête s'il manque.
 read_sonar_token() {
-  if [ -n "${SONAR_TOKEN:-}" ]; then
+  if [[ -n "${SONAR_TOKEN:-}" ]]; then
     printf '%s' "$SONAR_TOKEN"
     return
   fi
   local token=""
-  if [ -f "$SONAR_DIR/.env" ]; then
+  if [[ -f "$SONAR_DIR/.env" ]]; then
     token="$(sed -n 's/^SONAR_TOKEN=//p' "$SONAR_DIR/.env" | head -1 | tr -d '\r[:space:]')"
   fi
-  [ -n "$token" ] || fail "Jeton Sonar introuvable : définir SONAR_TOKEN, ou ajouter SONAR_TOKEN=… dans $SONAR_DIR/.env."
+  [[ -n "$token" ]] || fail "Jeton Sonar introuvable : définir SONAR_TOKEN, ou ajouter SONAR_TOKEN=… dans $SONAR_DIR/.env."
   printf '%s' "$token"
 }
 
@@ -65,12 +65,12 @@ sonar_api() {
   for param in "$@"; do
     args+=(--data-urlencode "$param")
   done
-  [ "$method" = "GET" ] && args+=(--get)
+  [[ "$method" = "GET" ]] && args+=(--get)
   response="$(printf 'user = "%s:"\n' "$TOKEN" |
     curl -s -K - -w '\n%{http_code}' "${args[@]}" "$SONAR_URL/$path" || true)"
   status="${response##*$'\n'}"
   body="${response%$'\n'*}"
-  if [ "$status" = "000" ] || [ "$status" -ge 300 ]; then
+  if [[ "$status" = "000" ]] || [[ "$status" -ge 300 ]]; then
     fail "$(sonar_error_message "$status" "$body")"
   fi
   printf '%s' "$body"
@@ -86,7 +86,7 @@ assert_gate_conditions_valid() {
   local known_metrics metric op error extra
   known_metrics="$(sonar_api GET api/metrics/search ps=500 | grep -o '"key":"[^"]*"' | cut -d'"' -f4)"
   while read -r metric op error extra; do
-    [ -n "$error" ] && [ -z "$extra" ] ||
+    [[ -n "$error" ]] && [[ -z "$extra" ]] ||
       fail "Ligne invalide dans $CONDITIONS_FILE : « $metric $op $error $extra » (attendu : métrique opérateur seuil)."
     grep -qx "$metric" <<<"$known_metrics" || fail "Métrique inconnue de SonarQube : $metric."
     [[ "$op" =~ ^(GT|LT)$ ]] || fail "Opérateur invalide pour $metric : $op (GT ou LT)."
