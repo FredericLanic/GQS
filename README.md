@@ -8,8 +8,17 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 
 ## Prérequis
 
+- JDK 25 (Eclipse Temurin), pour construire GQS.
 - Docker (Docker Desktop sur PC et Mac).
 - Sous Linux seulement : `sudo sysctl -w vm.max_map_count=524288` (demandé par SonarQube).
+
+## Construire
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `.\mvnw.cmd verify` | `./mvnw verify` |
+
+Le build échoue si une classe est couverte à moins de 80 % ou si le cœur (`gqs-core`) dépend d'autre chose que du JDK.
 
 ## Serveur SonarQube local
 

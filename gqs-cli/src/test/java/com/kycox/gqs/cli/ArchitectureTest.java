@@ -1,0 +1,44 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.cli;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
+
+import com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests;
+import com.tngtech.archunit.junit.AnalyzeClasses;
+import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchRule;
+
+/**
+ * Règles d'architecture de GQS. Vérifiées depuis gqs-cli, qui voit tous les modules.
+ * {@code allowEmptyShould} : les modules n'ont pas encore de classe ; à retirer avec le premier code (G4c).
+ */
+@AnalyzeClasses(packages = "com.kycox.gqs", importOptions = DoNotIncludeTests.class)
+class ArchitectureTest {
+
+  @ArchTest
+  static final ArchRule CORE_DEPENDS_ONLY_ON_THE_JDK =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.core..")
+          .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..")
+          .allowEmptyShould(true);
+
+  @ArchTest
+  static final ArchRule MODULES_HAVE_NO_CYCLE =
+      slices().matching("com.kycox.gqs.(*)..").should().beFreeOfCycles().allowEmptyShould(true);
+}

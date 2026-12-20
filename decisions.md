@@ -18,7 +18,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D1 | Hébergement de Sonar | SonarQube Community Build, en Docker local, avec PostgreSQL |
 | D2 | Seuils | Sur **tout le code** : notes A en fiabilité et en sécurité, moins de 3 % de lignes dupliquées, couverture ≥ 70 % pour commencer (à revoir après l'essai sur Ladybug) |
 | D3 | Points sensibles (« hotspots ») | Avertissements dans le rapport, non bloquants |
-| D4 | Langage | Java 21 : un cœur « verdict » indépendant de Sonar, Sonar branché comme adaptateur |
+| D4 | Langage | Java 25 (LTS, choisi le 20/12 à la place de Java 21) : un cœur « verdict » indépendant de Sonar, Sonar branché comme adaptateur |
 | D5 | Règles de travail | Celles de Ladybug : une branche par étape depuis `develop`, diff avant commit, PR vers `develop` en merge commit, couverture ≥ 80 % par classe modifiée, Sonar sur chaque PR (à partir de G4) |
 | D6 | Dépôts analysés | Publics d'abord ; privés plus tard (jeton GitHub) |
 | D7 | Configuration du projet analysé | Conventions par défaut, plus un fichier `gqs.yml` facultatif (commande de test, démarrage, port) |
@@ -34,7 +34,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 
 | Besoin | Choix |
 |---|---|
-| Langage et build | Java 21, Maven, modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
+| Langage et build | Java 25, Maven (wrapper), modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
 | Ligne de commande | picocli |
 | Clone | JGit, sans sous-modules |
 | Bac à sable | Docker via la commande `docker`, derrière une interface `Sandbox` ; gVisor pour le web |
