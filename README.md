@@ -9,7 +9,7 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 ## Prérequis
 
 - JDK 25 (Eclipse Temurin), pour construire et lancer GQS.
-- Docker (Docker Desktop sur PC et Mac).
+- Docker (Docker Desktop sur PC et Mac), démarré, avec accès à internet pour les tests et les analyses.
 - Sous Linux seulement : `sudo sysctl -w vm.max_map_count=524288` (demandé par SonarQube).
 
 ## Construire
@@ -19,6 +19,14 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 | `.\mvnw.cmd verify` | `./mvnw verify` |
 
 Le build échoue si une classe est couverte à moins de 80 % ou si le cœur (`gqs-core`) dépend d'autre chose que du JDK.
+
+## Construire l'image des analyses
+
+Une fois, puis après chaque changement dans `infra/sandbox` :
+
+```
+docker build -t gqs-maven:21 infra/sandbox
+```
 
 ## Utiliser
 
@@ -30,7 +38,12 @@ Après la construction, avec `JAVA_HOME` sur le JDK 25 (un Java plus ancien refu
 
 L'adresse a la forme `https://github.com/auteur/depot`.
 
-Aujourd'hui, la commande clone le dépôt et annonce le commit qui sera jugé ; les contrôles viendront ensuite.
+La commande clone le dépôt, annonce le commit jugé, puis le construit et le teste dans un bac à sable Docker :
+dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
+Comptez quelques minutes (environ 5 pour Ladybug). Les contrôles de qualité et le verdict viendront ensuite.
+
+Pour l'instant, seuls les projets **Maven en Java 21** sont pris en charge. Ctrl+C arrête l'analyse et détruit
+le bac à sable.
 
 | Option | Effet |
 |---|---|
@@ -40,9 +53,10 @@ Aujourd'hui, la commande clone le dépôt et annonce le commit qui sera jugé ; 
 
 | Code de sortie | Sens |
 |---|---|
-| 0 | Réussite |
-| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible |
+| 0 | Build et tests réussis |
+| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, préparation, build ou tests en échec, durée dépassée, Docker ou image absente |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
+| 130 | Analyse interrompue (Ctrl+C) |
 
 ## Serveur SonarQube local
 

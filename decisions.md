@@ -31,8 +31,15 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D14 | Contrôles d'un projet analysé | SonarQube Community (qualité, duplication, couverture), **SpotBugs + Find Security Bugs** (sécurité Java), **Trivy** (bibliothèques), **Gitleaks** (jetons et clés connus). Semgrep écarté pour l'instant (essai G3) |
 | D15 | Codes de sortie | 0 réussite, 1 échec de l'analyse, 2 commande mal écrite (adresse refusée comprise) |
 | D16 | Tests de mutation (PIT) | Sortis de G4 : à ajouter dans une petite étape à part |
+| D17 | Réseau du bac à sable | Préparation sur un réseau fermé, avec pour seule sortie un proxy (Squid) limité à Maven Central, au registre npm et à nodejs.org ; build et tests sans réseau |
+| D18 | Java des projets analysés | Java 21 seul pour G5 ; G6 choisira selon le projet |
+| D19 | Cache Maven | Aucun cache partagé entre deux analyses : un dépôt piégé pourrait fausser le verdict suivant |
+| D20 | Limites d'une étape | 4 Go, 4 processeurs, 1 024 processus, 20 minutes |
+| D21 | Build ou tests en échec | Code de sortie 1, avec les 40 dernières lignes du journal |
 
 ## Limites connues
+- **Place disque d'un bac à sable** : pas limitée.
+- **Ctrl+C pendant le clone** : le dossier partiel peut rester, Git écrivant encore dedans.
 - **Taille d'un dépôt cloné** : pas limitée. Le clone a lieu avant et hors du bac à sable ; à traiter avec la file d'attente (G9), avant toute ouverture sur le web.
 
 ## Leçons
@@ -43,6 +50,16 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - Windows refuse de supprimer un fichier en lecture seule (les fichiers de Git), Linux non : le code propre à Windows
   doit rester couvert à 80 % sur la CI, qui tourne sous Linux.
 
+- Sous Docker Desktop, un conteneur qui a le réseau atteint les services du poste, même liés à `127.0.0.1`
+  (`host.docker.internal`). D'où le réseau fermé et son proxy.
+- `docker rm` garde les volumes anonymes que déclare une image : ajouter `--volumes`.
+- Sous Windows, Java ne protège pas les guillemets contenus dans un argument : GQS le fait pour `docker`.
+- Depuis Java 19, picocli écrit en UTF-8 : lui donner l'encodage du terminal (`stdout.encoding`).
+- Maven hors ligne : la préparation doit lancer `clean` ; le moteur de tests (`surefire-junit-platform`) n'est
+  téléchargé que si un test tourne.
+- `dependency:get` ignore le proxy de `settings.xml` ; `dependency:resolve` sur un `pom.xml` jetable le suit.
+- Le Node que télécharge un build demande `libatomic1`, absent de l'image Maven.
+
 ## Pile technique
 
 | Besoin | Choix |
@@ -50,7 +67,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | Langage et build | Java 25, Maven (wrapper), modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
 | Ligne de commande | picocli |
 | Clone | JGit, sans sous-modules |
-| Bac à sable | Docker via la commande `docker`, derrière une interface `Sandbox` ; gVisor pour le web |
+| Bac à sable | Docker via la commande `docker`, derrière une interface `Sandbox`, réseau filtré par Squid ; gVisor pour le web |
 | Analyse | SonarQube Community Build + sonar-scanner CLI, dans un conteneur de confiance (le jeton n'entre jamais dans le bac à sable) |
 | API Sonar | `HttpClient` du JDK + Jackson |
 | File d'attente | SQLite puis PostgreSQL, schéma géré par Flyway |
