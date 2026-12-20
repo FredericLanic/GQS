@@ -1,0 +1,98 @@
+# Copyright (C) 2026  Frédéric Lanic
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# Démarre un vrai SonarQube avec infra/sonar, crée la barrière « GQS » avec les deux scripts
+# (bash puis PowerShell, ce qui vérifie aussi qu'une relance donne le même résultat),
+# et compare la barrière obtenue au fichier des seuils.
+name: Barrière
+
+on:
+  pull_request:
+    paths:
+      - 'infra/sonar/**'
+      - '.github/workflows/barriere.yml'
+  push:
+    branches: [ develop ]
+    paths:
+      - 'infra/sonar/**'
+      - '.github/workflows/barriere.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: barriere-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SONAR_URL: http://localhost:9000
+
+jobs:
+  barriere:
+    name: Barrière GQS sur un vrai Sonar
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - name: Régler Linux pour SonarQube
+      run: sudo sysctl -w vm.max_map_count=524288 fs.file-max=131072
+
+    - name: Démarrer SonarQube
+      run: ./infra/sonar/demarrer-sonar.sh
+
+    # Sonar neuf : compte admin/admin. On change son mot de passe, puis on crée un User Token.
+    # Les deux valeurs sont masquées dans les journaux.
+    - name: Créer un jeton d'administration jetable
+      run: |
+        password="Gqs-$(openssl rand -hex 16)-A1"
+        echo "::add-mask::$password"
+        curl -sSf -u admin:admin -X POST "$SONAR_URL/api/users/change_password" \
+          --data-urlencode login=admin --data-urlencode previousPassword=admin \
+          --data-urlencode "password=$password"
+        token="$(curl -sSf -u "admin:$password" -X POST "$SONAR_URL/api/user_tokens/generate" \
+          --data-urlencode name=ci --data-urlencode type=USER_TOKEN | jq -r .token)"
+        echo "::add-mask::$token"
+        echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
+
+    - name: Refuser un jeton faux
+      run: |
+        if SONAR_TOKEN=faux ./infra/sonar/creer-barriere-gqs.sh 2> erreur.txt; then
+          echo "Le script aurait dû échouer avec un jeton faux." >&2
+          exit 1
+        fi
+        grep -q "Jeton Sonar refusé" erreur.txt
+
+    - name: Créer la barrière (bash)
+      run: ./infra/sonar/creer-barriere-gqs.sh
+
+    - name: Relancer (PowerShell)
+      shell: pwsh
+      run: ./infra/sonar/creer-barriere-gqs.ps1
+
+    - name: Comparer la barrière au fichier des seuils
+      run: |
+        expected="$(grep -v '^[[:space:]]*#' infra/sonar/barriere-gqs.conditions | awk 'NF { print $1, $2, $3 }' | sort)"
+        actual="$(curl -sSf -u "$SONAR_TOKEN:" "$SONAR_URL/api/qualitygates/show?name=GQS" |
+          jq -r '.conditions[] | "\(.metric) \(.op) \(.error)"' | sort)"
+        diff <(echo "$expected") <(echo "$actual")
+        curl -sSf -u "$SONAR_TOKEN:" "$SONAR_URL/api/qualitygates/list" |
+          jq -e '.qualitygates[] | select(.name == "GQS") | .isDefault == true' > /dev/null
+
+    - name: Journaux de SonarQube en cas d'échec
+      if: failure()
+      run: docker compose --project-directory infra/sonar logs --tail 100
