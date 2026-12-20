@@ -11,6 +11,7 @@ le mode d'emploi est dans `README.md`.
 ## Git
 - Une branche par étape, depuis `develop` ; PR vers `develop`, en merge commit.
 - Améliorations au passage (boy-scout) : commits `[Nettoyage]` à part.
+- Après la fusion d'une PR : `/gqs-nettoyage` revient sur `develop`, le met à jour et supprime les branches fusionnées (local et GitHub).
 - Chaque PR contient sa documentation, en commit `[Doc]` : `README.md`, `doc/etapes/Gx.md`, `decisions.md`.
 - Tableau de bord local (`~/Documents/Claude/gqs/dashboard`) mis à jour à chaque fin de session.
 
