@@ -19,13 +19,14 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D2 | Seuils | Sur **tout le code** : notes A en fiabilité et en sécurité, moins de 3 % de lignes dupliquées, couverture ≥ 70 % pour commencer (à revoir après l'essai sur Ladybug) |
 | D3 | Points sensibles (« hotspots ») | Avertissements dans le rapport, non bloquants |
 | D4 | Langage | Java 21 : un cœur « verdict » indépendant de Sonar, Sonar branché comme adaptateur |
-| D5 | Règles de travail | Celles de Ladybug (une branche par étape, diff avant commit, couverture ≥ 80 %), sauf PR et Sonar par PR tant qu'il n'y a pas de dépôt distant |
+| D5 | Règles de travail | Celles de Ladybug : une branche par étape depuis `develop`, diff avant commit, PR vers `develop` en merge commit, couverture ≥ 80 % par classe modifiée, Sonar sur chaque PR (à partir de G4) |
 | D6 | Dépôts analysés | Publics d'abord ; privés plus tard (jeton GitHub) |
 | D7 | Configuration du projet analysé | Conventions par défaut, plus un fichier `gqs.yml` facultatif (commande de test, démarrage, port) |
 | D8 | Où tourne l'outil | Sur le PC, avec Docker, pour commencer |
 | D9 | Passage au web | Seulement quand G1 à G9 sont solides |
 | D10 | Connexion au site web | Comptes GQS : mot de passe (empreinte Argon2) + **TOTP obligatoire**, codes de secours ; passkeys peut-être plus tard |
 | D11 | Licence | **AGPL v3** : qui fait tourner une version modifiée de GQS en service web doit en publier le code. En-tête dans chaque fichier de code, texte complet dans `LICENSE` |
+| D12 | Dépôt | GitHub **public** `FredericLanic/GQS`, branche par défaut `develop` : Actions, SonarCloud et CodeQL gratuits |
 
 ## Pile technique
 
@@ -41,12 +42,14 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | Tests | JUnit 5, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
 | Web | Spring Boot, Spring Security, Thymeleaf |
 | Scanners suivants | Trivy, OWASP ZAP, Playwright |
+| CI (GitHub Actions) | `scripts.yml` (ShellCheck, PSScriptAnalyzer, Compose), `secrets.yml` (Gitleaks), `codeql.yml`, Dependabot ; avec G4 : `build.yml` (Maven, JaCoCo, SonarCloud), `mutation.yml` (PIT) |
 
 ## Étapes
 
 | Étape | Contenu |
 |---|---|
 | G1 | Sonar local en Docker |
+| G1b | CI de base : scripts, secrets, CodeQL, Dependabot |
 | G2 | Barrière « GQS » créée par un script (API Sonar) |
 | G3 | Essai à la main sur Ladybug ; point d'arrêt pour décider |
 | G4 | Entrée par URL : `gqs analyse <url>`, clone, SHA figé |
