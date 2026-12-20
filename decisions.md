@@ -40,6 +40,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D23 | Détection du projet | Seulement par lecture de fichiers, sans rien exécuter. Seul Maven est pris en charge (Gradle et Node : refus, code 1). Limites : un parent hors du dépôt et les profils Maven ne sont pas lus ; `gqs.yml` corrige |
 | D24 | `gqs.yml` (précise D7) | Deux réglages : `java` et `maven.profiles`. **Pas de commande de test libre** : un dépôt jugé pourrait écrire `true` et « réussir ». Toute autre clé est refusée. Démarrage et port : quand un contrôle de l'application en marche en aura besoin |
 | D25 | Lecture des fichiers du dépôt | `pom.xml` et `gqs.yml` viennent d'un inconnu : pas de lien symbolique, pas de chemin hors du clone, 1 Mio au plus, XML sans déclaration de type, YAML sans alias, messages sans recopie du fichier |
+| D26 | Java : seulement des versions à support long (LTS) | GQS et les images du bac à sable n'utilisent que des Java LTS : 17, 21 et 25 aujourd'hui, 29 à sa sortie. Un Java non LTS n'est jamais installé ; un projet qui en demande un plus récent que le dernier LTS est refusé. Dependabot ne suit pas `infra/sandbox` : il y remplaçait les trois Java par le 27. Les empreintes des images de base se mettent à jour à la main |
 
 ## Limites connues
 - **Place disque d'un bac à sable** : pas limitée.
@@ -95,7 +96,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G3 | Essai à la main sur Ladybug ; point d'arrêt pour décider |
 | G4 | Entrée par URL : `gqs analyse <url>`, clone, SHA figé |
 | G5 | Bac à sable : conteneur jetable, non-root, limites, réseau coupé pendant build et tests |
-| G6 | Détection du projet : Maven, version de Java, `gqs.yml` (D22 à D25) |
+| G6 | Détection du projet : Maven, version de Java, `gqs.yml` (D22 à D25 ; règle LTS : D26) |
 | G7 | Analyse Sonar dans le conteneur de confiance |
 | G7b | Contrôles de sécurité en plus de Sonar (D14), un `QualityCheck` chacun |
 | G8 | Verdict JSON |

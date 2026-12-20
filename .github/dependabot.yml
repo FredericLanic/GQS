@@ -32,13 +32,8 @@ updates:
     commit-message:
       prefix: "[Dépendances]"
 
-  - package-ecosystem: docker
-    directory: /infra/sandbox
-    target-branch: develop
-    schedule:
-      interval: weekly
-    commit-message:
-      prefix: "[Dépendances]"
+  # Pas de suivi de infra/sandbox : Dependabot y remplaçait les trois Java (17, 21, 25) par le dernier (27, non LTS).
+  # Les images de base se mettent à jour à la main (décision D26).
 
   - package-ecosystem: docker-compose
     directory: /infra/sonar
