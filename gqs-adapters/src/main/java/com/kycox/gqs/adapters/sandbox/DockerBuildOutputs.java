@@ -16,29 +16,13 @@
  */
 package com.kycox.gqs.adapters.sandbox;
 
-import com.kycox.gqs.core.SandboxException;
-import com.kycox.gqs.core.StepResult;
-import java.time.Duration;
-import java.util.List;
+import com.kycox.gqs.core.BuildOutputs;
 
-/** Le Docker du poste, pour les tests qui en ont besoin. */
-final class RealDocker {
-
-  private static final DockerCli CLI = new ProcessDockerCli(List.of("docker"));
-
-  private RealDocker() {
-  }
-
-  static boolean runsLinuxContainers() {
-    try {
-      StepResult info = run(Duration.ofSeconds(30), "info", "--format", "{{.OSType}}");
-      return info.succeeded() && info.output().contains("linux");
-    } catch (SandboxException e) {
-      return false;
-    }
-  }
-
-  static StepResult run(Duration timeout, String... arguments) {
-    return CLI.run(List.of(arguments), timeout);
-  }
+/**
+ * Le volume Docker du build : les sources copiées, ce que le build a écrit et ses bibliothèques.
+ * Un adaptateur de confiance peut le monter en lecture seule ; il disparaît avec le bac à sable.
+ *
+ * @param volume nom du volume
+ */
+public record DockerBuildOutputs(String volume) implements BuildOutputs {
 }

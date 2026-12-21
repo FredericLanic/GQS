@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.adapters.docker;
 
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.StepResult;
@@ -24,11 +24,12 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /** Lance la commande {@code docker} du poste. Les arguments sont transmis tels quels, sans shell. */
-final class ProcessDockerCli implements DockerCli {
+public final class ProcessDockerCli implements DockerCli {
 
   private static final int KEPT_OUTPUT = 64 * 1024;
   private static final Duration LAST_OUTPUT_WAIT = Duration.ofSeconds(5);
@@ -40,16 +41,18 @@ final class ProcessDockerCli implements DockerCli {
 
   private final List<String> executable;
 
-  ProcessDockerCli(List<String> executable) {
+  public ProcessDockerCli(List<String> executable) {
     this.executable = List.copyOf(executable);
   }
 
   @Override
-  public StepResult run(List<String> arguments, Duration timeout) {
+  public StepResult run(List<String> arguments, Map<String, String> environment, Duration timeout) {
     List<String> command = new ArrayList<>(executable);
     arguments.forEach(argument -> command.add(WINDOWS ? quoteForWindows(argument) : argument));
     try {
-      return await(new ProcessBuilder(command).redirectErrorStream(true).start(), timeout);
+      ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+      builder.environment().putAll(environment);
+      return await(builder.start(), timeout);
     } catch (IOException e) {
       throw new SandboxException("La commande docker ne peut pas être lancée : Docker est-il installé ?", e);
     } catch (InterruptedException e) {

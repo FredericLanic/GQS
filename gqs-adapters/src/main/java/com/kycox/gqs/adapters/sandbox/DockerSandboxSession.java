@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.sandbox;
 
+import com.kycox.gqs.adapters.docker.DockerCli;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.SandboxException;
@@ -76,6 +77,14 @@ final class DockerSandboxSession implements SandboxSession {
     this.proxy = name + "-proxy";
     this.copy = name + "-copy";
     this.step = name + "-step";
+  }
+
+  @Override
+  public DockerBuildOutputs outputs() {
+    if (!prepared) {
+      throw new SandboxException("Aucune étape n'a tourné : le bac à sable n'a rien produit.", null);
+    }
+    return new DockerBuildOutputs(volume);
   }
 
   /** Le réseau des étapes est fermé ; seul le proxy est aussi sur un réseau ouvert. */

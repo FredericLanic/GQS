@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.adapters.docker;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -67,6 +68,17 @@ class ProcessDockerCliTest {
 
     assertThat(result.output().lines())
         .containsExactlyElementsOf(arguments.stream().map(argument -> '[' + argument + ']').toList());
+  }
+
+  @Test
+  void addsTheEnvironmentOfTheCommandWithoutPuttingItInTheArguments(@TempDir Path directory) throws IOException {
+    Path program = Files.writeString(directory.resolve("Env.java"), """
+        class Env { public static void main(String[] a) { System.out.println("[" + System.getenv("GQS_TEST_SECRET") + "]"); } }
+        """);
+
+    StepResult result = java.run(List.of(program.toString()), Map.of("GQS_TEST_SECRET", "valeur"), ONE_MINUTE);
+
+    assertThat(result.output().strip()).isEqualTo("[valeur]");
   }
 
   @Test

@@ -14,16 +14,17 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.core;
 
-import com.kycox.gqs.core.StepResult;
-import java.time.Duration;
-import java.util.List;
+/** Une note de Sonar : A est la meilleure. */
+public enum Rating {
+  A, B, C, D, E;
 
-/** La commande {@code docker}. */
-@FunctionalInterface
-interface DockerCli {
-
-  /** Lance {@code docker} avec ces arguments, et l'arrête au bout de la durée maximale. */
-  StepResult run(List<String> arguments, Duration timeout);
+  /** @param score 1 pour A, jusqu'à 5 pour E */
+  public static Rating fromScore(int score) {
+    if (score < 1 || score > values().length) {
+      throw new IllegalArgumentException("Note hors de 1 à 5 : " + score);
+    }
+    return values()[score - 1];
+  }
 }

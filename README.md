@@ -57,7 +57,8 @@ L'adresse a la forme `https://github.com/auteur/depot`.
 La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par exemple
 `Projet  : Maven, Java 21 (lu dans pom.xml)`), puis le construit et le teste dans un bac à sable Docker :
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
-Comptez quelques minutes (environ 5 pour Ladybug). Les contrôles de qualité et le verdict viendront ensuite.
+Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures.
+Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles et le verdict JSON viendront ensuite.
 
 Seuls les projets **Maven** sont pris en charge (un `pom.xml` à la racine). Le Java est choisi parmi 17, 21 et 25 :
 GQS lit la version demandée par le `gqs.yml`, sinon par le `pom.xml`, sinon prend Java 21, puis choisit la première
@@ -81,8 +82,8 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 | Code de sortie | Sens |
 |---|---|
-| 0 | Build et tests réussis |
-| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente |
+| 0 | Build, tests et analyse Sonar réussis (même si la barrière est refusée : elle est affichée, le verdict viendra plus tard) |
+| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, Sonar arrêté, jeton absent ou refusé, analyse en échec |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
 
@@ -96,6 +97,36 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 Au premier démarrage, le script crée `infra/sonar/.env` avec un mot de passe aléatoire pour la base.
 SonarQube répond ensuite sur http://localhost:9000, depuis ce poste seulement.
 Le compte d'origine est `admin` / `admin` : SonarQube demande de changer ce mot de passe à la première connexion.
+
+## Analyse Sonar
+
+Après un build réussi, un conteneur « de confiance » lance le scanner de SonarQube sur les sources **d'origine** du commit
+(sans `.git`) et lit, en lecture seule, ce que le build a produit (classes, bibliothèques, rapport JaCoCo). Il est le seul à
+recevoir le jeton Sonar : le bac à sable ne le voit jamais. Son réseau ne mène qu'à Sonar.
+
+À faire une fois :
+
+1. **Relancer Sonar** pour créer le réseau fermé `gqs-sonar_scan` (le plan de G7 modifie `docker-compose.yml`) :
+   `.\infra\sonar\arreter-sonar.ps1` puis `.\infra\sonar\demarrer-sonar.ps1`.
+2. Créer la barrière « GQS » (voir plus bas), puis le **compte technique** `gqs-analyse` avec le jeton d'administration
+   (`SONAR_TOKEN` dans `infra/sonar/.env`), qui n'est utilisé que par ce script :
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `.\infra\sonar\creer-compte-gqs.ps1` | `./infra/sonar/creer-compte-gqs.sh` |
+
+   Le script écrit le jeton du compte, **une seule fois** (sans le montrer d'une autre façon). Le compte peut lancer des
+   analyses et créer des projets, rien d'autre. Relancé, il remplace le jeton.
+3. Donner ce jeton à GQS, dans un terminal : `$env:GQS_SONAR_TOKEN = "squ_…"` (PowerShell) ou
+   `export GQS_SONAR_TOKEN=squ_…` (Mac, Linux). **Ne jamais y mettre le jeton d'administration.**
+
+`gqs analyse` vérifie Sonar et le jeton **avant** le clone : sans eux, il s'arrête tout de suite avec la marche à suivre.
+Chaque dépôt devient un projet Sonar `gqs:auteur:depot`. Sans rapport JaCoCo dans le build du projet, la couverture est
+annoncée « absente » (la barrière ne la voit pas). Les projets de Sonar ne sont pas supprimés.
+
+Un essai de bout en bout (vrai Docker, vrai Sonar, petit projet avec JaCoCo, deux analyses de suite) est le test
+`SonarEndToEndTest` : sauté sans les variables `GQS_E2E_SONAR_URL`, `GQS_E2E_SONAR_NETWORK` (réseau fermé où Sonar a l'alias
+`sonarqube`) et `GQS_SONAR_TOKEN`. La CI le lance avec un SonarQube neuf (`analyse-sonar.yml`).
 
 ## Barrière qualité « GQS »
 

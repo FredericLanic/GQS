@@ -1,0 +1,123 @@
+# Copyright (C) 2026  Frédéric Lanic
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+# Analyse Sonar de bout en bout : démarre un vrai SonarQube avec infra/sonar, crée le compte technique « gqs-analyse »
+# (scripts bash puis PowerShell), puis fait construire un petit projet Maven avec JaCoCo dans le bac à sable et le fait
+# analyser par le scanner du conteneur de confiance, deux fois de suite (SonarEndToEndTest).
+# Séparé de build.yml : il télécharge SonarQube et l'image du scanner, et dure plusieurs minutes.
+name: Analyse Sonar
+
+on:
+  pull_request:
+    paths:
+      - 'infra/sonar/**'
+      - 'infra/sandbox/**'
+      - 'gqs-adapters/src/main/java/com/kycox/gqs/adapters/sonar/**'
+      - 'gqs-adapters/src/test/java/com/kycox/gqs/adapters/sonar/**'
+      - '.github/workflows/analyse-sonar.yml'
+  push:
+    branches: [ develop ]
+    paths:
+      - 'infra/sonar/**'
+      - 'infra/sandbox/**'
+      - 'gqs-adapters/src/main/java/com/kycox/gqs/adapters/sonar/**'
+      - 'gqs-adapters/src/test/java/com/kycox/gqs/adapters/sonar/**'
+      - '.github/workflows/analyse-sonar.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: analyse-sonar-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SONAR_URL: http://localhost:9000
+
+jobs:
+  analyse:
+    name: Analyse sur un vrai Sonar
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+
+    - uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: 25
+        cache: maven
+
+    - name: Régler Linux pour SonarQube
+      run: sudo sysctl -w vm.max_map_count=524288 fs.file-max=131072
+
+    - name: Démarrer SonarQube
+      run: ./infra/sonar/demarrer-sonar.sh
+
+    # Sonar neuf : compte admin/admin. On change son mot de passe, puis on crée un User Token d'administration.
+    - name: Créer un jeton d'administration jetable
+      run: |
+        password="Gqs-$(openssl rand -hex 16)-A1"
+        echo "::add-mask::$password"
+        curl -sSf -u admin:admin -X POST "$SONAR_URL/api/users/change_password" \
+          --data-urlencode login=admin --data-urlencode previousPassword=admin \
+          --data-urlencode "password=$password"
+        token="$(curl -sSf -u "admin:$password" -X POST "$SONAR_URL/api/user_tokens/generate" \
+          --data-urlencode name=ci --data-urlencode type=USER_TOKEN | jq -r .token)"
+        echo "::add-mask::$token"
+        echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
+
+    - name: Créer la barrière GQS
+      run: ./infra/sonar/creer-barriere-gqs.sh
+
+    - name: Refuser un jeton administrateur faux
+      run: |
+        if SONAR_TOKEN=faux ./infra/sonar/creer-compte-gqs.sh 2> erreur.txt; then
+          echo "Le script aurait dû échouer avec un jeton faux." >&2
+          exit 1
+        fi
+        grep -q "Jeton administrateur refusé" erreur.txt
+
+    - name: Créer le compte technique (bash)
+      run: |
+        token="$(./infra/sonar/creer-compte-gqs.sh)"
+        echo "::add-mask::$token"
+        echo "GQS_SONAR_TOKEN=$token" >> "$GITHUB_ENV"
+
+    - name: Relancer (PowerShell), qui remplace le jeton
+      shell: pwsh
+      run: |
+        $token = ./infra/sonar/creer-compte-gqs.ps1 6>$null
+        Write-Output "::add-mask::$token"
+        "GQS_SONAR_TOKEN=$token" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+    # Le compte ne doit rien pouvoir administrer.
+    - name: Vérifier que le compte n'est pas administrateur
+      run: |
+        curl -sSf -u "$GQS_SONAR_TOKEN:" "$SONAR_URL/api/authentication/validate" | jq -e .valid
+        status="$(curl -s -o /dev/null -w '%{http_code}' -u "$GQS_SONAR_TOKEN:" "$SONAR_URL/api/user_tokens/search?login=admin")"
+        test "$status" = "403"
+
+    # Le test construit l'image du bac à sable (Java 21), le projet, puis lance le vrai scanner.
+    - name: Analyser un projet construit, deux fois
+      env:
+        GQS_E2E_SONAR_URL: http://localhost:9000
+        GQS_E2E_SONAR_NETWORK: gqs-sonar_scan
+      run: ./mvnw -B test -pl gqs-adapters -am -Dtest=SonarEndToEndTest -Dsurefire.failIfNoSpecifiedTests=false
+
+    - name: Journaux de SonarQube en cas d'échec
+      if: failure()
+      run: docker compose --project-directory infra/sonar logs --tail 100

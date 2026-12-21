@@ -31,6 +31,9 @@ class BuildProjectTest {
   private static final BuildStep VERIFY =
       new BuildStep(List.of("mvn", "verify"), NetworkAccess.NONE, Duration.ofMinutes(1));
 
+  private static final BuildOutputs OUTPUTS = new BuildOutputs() {
+  };
+
   private final List<String> events = new ArrayList<>();
 
   private static final ProjectDescription PROJECT =
@@ -46,6 +49,11 @@ class BuildProjectTest {
       }
 
       @Override
+      public BuildOutputs outputs() {
+        return OUTPUTS;
+      }
+
+      @Override
       public void close() {
         events.add("close");
       }
@@ -53,12 +61,15 @@ class BuildProjectTest {
   };
 
   @Test
-  void buildsInASandboxThatIsThenDestroyed() {
+  void keepsTheSandboxOpenUntilTheBuiltProjectIsClosed() {
     BuildRecipe recipe = (session, project) -> new BuildResult(BuildStatus.SUCCEEDED, session.run(VERIFY).output());
 
-    BuildResult result = new BuildProject(sandbox, recipe).build(SOURCES, PROJECT);
+    try (BuiltProject built = new BuildProject(sandbox, recipe).build(SOURCES, PROJECT)) {
+      assertThat(built.result()).isEqualTo(new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS"));
+      assertThat(built.outputs()).isSameAs(OUTPUTS);
+      assertThat(events).containsExactly("open work JAVA_25", "run mvn verify");
+    }
 
-    assertThat(result).isEqualTo(new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS"));
     assertThat(events).containsExactly("open work JAVA_25", "run mvn verify", "close");
   }
 

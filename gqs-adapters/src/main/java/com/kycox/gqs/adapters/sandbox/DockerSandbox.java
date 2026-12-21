@@ -17,6 +17,8 @@
 package com.kycox.gqs.adapters.sandbox;
 
 import com.kycox.gqs.core.JavaRuntime;
+import com.kycox.gqs.adapters.docker.DockerCli;
+import com.kycox.gqs.adapters.docker.ProcessDockerCli;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxSession;
 import java.nio.file.Path;

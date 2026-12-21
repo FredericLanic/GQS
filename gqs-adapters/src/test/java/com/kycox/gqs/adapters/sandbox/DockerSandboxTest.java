@@ -41,7 +41,7 @@ class DockerSandboxTest {
   private final List<String> warnings = new ArrayList<>();
   private Function<String, StepResult> answers = command -> OK;
 
-  private final DockerSandbox sandbox = new DockerSandbox((arguments, timeout) -> {
+  private final DockerSandbox sandbox = new DockerSandbox((arguments, environment, timeout) -> {
     String command = String.join(" ", arguments);
     commands.add(command);
     return answers.apply(command);
@@ -62,6 +62,17 @@ class DockerSandboxTest {
     assertThat(commands.get(1)).startsWith("network create --internal gqs-");
     assertThat(commands.get(2)).contains(DockerSandboxSession.PROXY_IMAGE, "acl depots dstdomain");
     assertThat(commands.get(6)).startsWith("cp " + Path.of("sources").toAbsolutePath() + "/. ");
+  }
+
+  @Test
+  void givesTheVolumeOfTheBuildOnceAStepHasRun() {
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
+    assertThatThrownBy(session::outputs).isInstanceOf(SandboxException.class);
+
+    session.run(step());
+
+    DockerBuildOutputs outputs = (DockerBuildOutputs) session.outputs();
+    assertThat(commands.getFirst()).isEqualTo("volume create " + outputs.volume());
   }
 
   @Test

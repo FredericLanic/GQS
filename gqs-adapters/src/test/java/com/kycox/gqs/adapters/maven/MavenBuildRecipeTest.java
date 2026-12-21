@@ -18,6 +18,7 @@ package com.kycox.gqs.adapters.maven;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.BuildStep;
@@ -121,6 +122,12 @@ class MavenBuildRecipeTest {
       public StepResult run(BuildStep step) {
         steps.add(step);
         return answers.remove();
+      }
+
+      @Override
+      public BuildOutputs outputs() {
+        return new BuildOutputs() {
+        };
       }
 
       @Override

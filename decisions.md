@@ -42,12 +42,22 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D25 | Lecture des fichiers du dépôt | `pom.xml` et `gqs.yml` viennent d'un inconnu : pas de lien symbolique, pas de chemin hors du clone, 1 Mio au plus, XML sans déclaration de type, YAML sans alias, messages sans recopie du fichier |
 | D26 | Java : seulement des versions à support long (LTS) | GQS et les images du bac à sable n'utilisent que des Java LTS : 17, 21 et 25 aujourd'hui, 29 à sa sortie. Un Java non LTS n'est jamais installé ; un projet qui en demande un plus récent que le dernier LTS est refusé. Dependabot ne suit pas `infra/sandbox` : il y remplaçait les trois Java par le 27. Les empreintes des images de base se mettent à jour à la main, avec le rappel `infra/sandbox/verifier-images`, lancé chaque lundi par le workflow `images.yml` |
 | D27 | CI : build plus rapide, sans perdre de tests | Build saute les PR qui ne changent que `*.md` ou `.claude/` (le push sur `develop` reste complet). Les images du bac à sable (Java 17, 21, proxy) sont gardées en cache d'une exécution à l'autre. Un échec dû à un 429 de Maven Central est relancé **une fois** ; tout autre échec reste un échec. Les tests ne sont jamais sélectionnés par fichier modifié : la couverture de 80 % par classe se mesure sur l'ensemble, et le bac à sable garde volontairement son absence de cache Maven |
+| D28 | Analyse Sonar (G7) | `sonar-scanner` en ligne de commande dans un **conteneur de confiance** : image officielle `sonarsource/sonar-scanner-cli` fixée par empreinte (Java 21 LTS, D26), à mettre à jour à la main avec la version de SonarQube. Jamais `sonar-maven-plugin` : il exécuterait le `pom.xml` du dépôt jugé avec le jeton. Toutes les propriétés sont données par `-D` (elles passent avant tout fichier du dépôt) et `project.settings` pointe un fichier vide |
+| D29 | Ce que le scanner lit | Les **sources d'origine** viennent du clone figé, copiées dans un volume neuf sans `.git` ni `sonar-project.properties` de la racine : un build piégé peut changer ses propres sources, pas ce que Sonar voit. Le volume du build n'apporte que les classes, les bibliothèques et les rapports JaCoCo, monté **en lecture seule**. Pas d'historique Git : D2 juge tout le code |
+| D30 | Jeton Sonar | Compte technique `gqs-analyse` créé par `creer-compte-gqs` (droits « Exécuter les analyses » et « Créer des projets », pas administrateur). GQS lit son jeton dans la variable `GQS_SONAR_TOKEN` ; le jeton administrateur de `infra/sonar/.env` ne lui est **jamais** donné. Le jeton ne passe que par l'environnement du processus `docker` (`--env SONAR_TOKEN` sans valeur), jamais dans un argument. Règle ArchUnit : le bac à sable, Docker et Maven ne dépendent pas du paquet Sonar |
+| D31 | Réseau et projets Sonar | Le conteneur de confiance rejoint un réseau Docker interne `gqs-sonar_scan` où seul SonarQube est présent (ni PostgreSQL, ni internet, ni le poste). Un projet Sonar par dépôt (`gqs:auteur:depot`, en minuscules), version = SHA ; les analyses se suivent une à une. Le calcul est reconnu par l'identifiant de tâche, pas par une date (les horloges peuvent différer) |
+| D32 | Couverture et barrière en G7 | Sans rapport JaCoCo, `gqs analyse` écrit « couverture absente » : la barrière ne la voit pas (G8 la refusera). GQS n'ajoute pas JaCoCo au build (petite étape à part). Une barrière refusée est affichée, avec ses conditions, mais ne change pas le code de sortie : il viendra du verdict (G8, D15) |
 
 ## Limites connues
 - **Place disque d'un bac à sable** : pas limitée.
 - **Ctrl+C pendant le clone** : le dossier partiel peut rester, Git écrivant encore dedans.
 - **Taille d'un dépôt cloné** : pas limitée. Le clone a lieu avant et hors du bac à sable ; à traiter avec la file d'attente (G9), avant toute ouverture sur le web.
 
+- **Rapports du build** : classes et `jacoco.xml` viennent du build d'un inconnu. Un dépôt piégé peut fabriquer un rapport à 100 % ; G7 ne peut pas l'empêcher (à regarder en G8).
+- **Commentaires `NOSONAR` et `@SuppressWarnings`** : Sonar les respecte, un dépôt peut ainsi cacher des défauts.
+- **Défaut du scanner** : l'analyse de fichiers piégés pourrait, en théorie, lire le jeton du conteneur. Réduit par un compte sans administration, un réseau limité à Sonar et un jeton révocable ; pas supprimé.
+- **Projets de Sonar** : jamais supprimés, la place disque de Sonar grandit (à traiter avec G9).
+- **Liens symboliques et `sonar-project.properties` des sous-dossiers** : non retirés de la copie (l'image du scanner n'a pas `find`) ; le clone de GQS n'a pas de lien symbolique, et ces fichiers ne sont jamais lus.
 ## Leçons
 - JGit : un 401 sans en-tête `WWW-Authenticate` donne « authentication not supported » et non « Authentication is required ». Un faux serveur de test doit envoyer cet en-tête, comme GitHub.
 - JGit : `resolve("x^{commit}")` sur une étiquette qui désigne un arbre lève une exception, au lieu de renvoyer `null`.
@@ -69,6 +79,10 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - Un `pom.xml` ou un `gqs.yml` peut être un lien symbolique vers un fichier du poste : la lecture refuse les liens.
 - SnakeYAML Engine lit `java: 1.8` comme un nombre décimal, et `java: "1.8"` comme du texte : les deux sont acceptés.
 - Un projet Maven sans test (ou dont le `pom.xml` saute les tests) « réussit » : seul le seuil de couverture (G7, G8) le verra.
+- L'image `sonar-scanner-cli` (Amazon Linux) n'a pas `find`, et son script d'entrée transforme `SONAR_TOKEN` en `-Dsonar.token=…` pour le seul scanner. Seul un essai avec le vrai scanner l'a montré : les tests avec `alpine` ne suffisent pas.
+- BusyBox (`alpine`) n'a pas `find -printf` : écrire les tests avec `stat`.
+- Sous Windows, `println` écrit `\r\n` : un test ne doit pas chercher `\n`.
+- `api/ce/component` donne l'identifiant du dernier calcul (`current.id`) : le lire avant le scanner, puis attendre un identifiant différent.
 
 ## Pile technique
 

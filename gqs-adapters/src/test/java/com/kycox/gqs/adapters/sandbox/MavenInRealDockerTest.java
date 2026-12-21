@@ -21,9 +21,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
+import com.kycox.gqs.adapters.docker.RealDocker;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
+import com.kycox.gqs.core.BuiltProject;
 import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.StepResult;
 import java.io.IOException;
@@ -61,7 +63,10 @@ class MavenInRealDockerTest {
     List<String> warnings = new ArrayList<>();
     DockerSandbox sandbox = new DockerSandbox(IMAGE_NAME, ResourceLimits.DEFAULTS, warnings::add);
 
-    BuildResult result = new BuildProject(sandbox, new MavenBuildRecipe()).build(sources, project);
+    BuildResult result;
+    try (BuiltProject built = new BuildProject(sandbox, new MavenBuildRecipe()).build(sources, project)) {
+      result = built.result();
+    }
 
     assertThat(project.java().version()).isEqualTo(java);
     assertThat(result.status()).as(result.output()).isEqualTo(BuildStatus.SUCCEEDED);

@@ -14,34 +14,15 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.core;
 
-import static org.assertj.core.api.Assertions.assertThat;
-
-import java.nio.charset.StandardCharsets;
-import org.junit.jupiter.api.Test;
-
-class OutputTailTest {
-
-  private final OutputTail tail = new OutputTail(5);
-
-  @Test
-  void keepsAShortOutputWhole() {
-    append("abc");
-
-    assertThat(tail.text()).isEqualTo("abc");
-  }
-
-  @Test
-  void keepsOnlyTheEndOfALongOutput() {
-    append("abc");
-    append("defgh");
-
-    assertThat(tail.text()).isEqualTo("defgh");
-  }
-
-  private void append(String text) {
-    byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-    tail.append(bytes, bytes.length);
-  }
+/**
+ * Une condition de la barrière qualité.
+ *
+ * @param metric nom de la mesure (par exemple {@code coverage})
+ * @param met la condition est respectée
+ * @param actual valeur mesurée, absente si Sonar n'a rien mesuré
+ * @param threshold seuil de la barrière
+ */
+public record GateCondition(String metric, boolean met, String actual, String threshold) {
 }

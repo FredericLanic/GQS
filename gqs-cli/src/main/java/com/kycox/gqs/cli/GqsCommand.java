@@ -21,7 +21,12 @@ import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
+import com.kycox.gqs.adapters.sonar.SonarCodeAnalyser;
+import com.kycox.gqs.adapters.sonar.SonarSettings;
+import com.kycox.gqs.adapters.sonar.SonarToken;
 import com.kycox.gqs.core.AnalyseRepository;
+import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.GitRef;
@@ -86,15 +91,25 @@ public final class GqsCommand {
         new MavenProjectDetector(),
         new DockerSandbox(BUILD_IMAGE, ResourceLimits.DEFAULTS, System.err::println),
         new MavenBuildRecipe(),
+        sonar(),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch);
   }
 
+  /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
+  private static CodeAnalyser sonar() {
+    return SonarToken.fromEnvironment(System.getenv())
+        .<CodeAnalyser>map(token -> SonarCodeAnalyser.create(SonarSettings.defaults(), token,
+            ResourceLimits.DEFAULTS, System.err::println))
+        .orElseGet(MissingTokenAnalyser::new);
+  }
+
   static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
-      BuildRecipe recipe, WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
+      BuildRecipe recipe, CodeAnalyser analyser, WorkingDirectories directories,
+      Function<Runnable, Interruption> interruptions) {
     BuildProject buildProject = new BuildProject(new InterruptibleSandbox(sandbox), recipe);
-    AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject, directories,
-        interruptions);
+    AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject,
+        new InterruptibleAnalyser(analyser), directories, interruptions);
     return new CommandLine(new GqsCommand())
         .addSubcommand(analyse)
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
@@ -120,7 +135,7 @@ public final class GqsCommand {
   private static IExecutionExceptionHandler reportingExpectedFailures() {
     return (error, command, arguments) -> {
       if (!(error instanceof RepositoryFetchException || error instanceof ProjectDetectionException
-          || error instanceof SandboxException)) {
+          || error instanceof SandboxException || error instanceof AnalysisException)) {
         throw error;
       }
       command.getErr().println(error.getMessage());
