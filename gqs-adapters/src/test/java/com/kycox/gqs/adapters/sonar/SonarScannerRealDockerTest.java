@@ -86,4 +86,42 @@ class SonarScannerRealDockerTest {
     assertThat(RealDocker.run(TIMEOUT, "volume", "inspect", name + "-scan").succeeded()).isFalse();
     assertThat(warnings).isEmpty();
   }
+
+  /** La coupe du script de préparation, et ce qu'y ajoutent le saut de ligne final et les préfixes de module. */
+  private static final int COVERAGE_CAP = 8_388_608;
+  private static final int COVERAGE_MARGIN = 300;
+
+  @Test
+  void keepsTheCoverageOfTheNextModuleWhateverTheFileBeforeIt() {
+    assumeTrue(RealDocker.runsLinuxContainers(), "Docker absent : couverture non essayée");
+    // « big » dépasse la coupe et n'a pas de saut de ligne final ; « cut » s'arrête en plein enregistrement, une fois
+    // avec un chemin sûr, une fois avec un chemin piégé ; « next » doit rester intact.
+    String build = "gqs-test-build" + System.nanoTime();
+    SonarScannerContainer scanner = new SonarScannerContainer(new ProcessDockerCli(List.of("docker")),
+        SonarSettings.defaults(), new SonarToken("squ_inutile"), new ResourceLimits("256m", 1, 64), warning -> { });
+    String name = "gqs-test" + System.nanoTime();
+
+    try {
+      assertThat(RealDocker.run(TIMEOUT, "run", "--rm", "--volume", build + ":/build", "alpine:3", "sh", "-c",
+          "mkdir -p /build/src/big/coverage /build/src/cut/coverage /build/src/cut/target/coverage"
+              + " /build/src/next/coverage"
+              + " && head -c 9000000 /dev/zero | tr '\\0' a > /build/src/big/coverage/lcov.info"
+              + " && printf 'SF:src/a.ts\\nDA:1,1' > /build/src/cut/coverage/lcov.info"
+              + " && printf 'SF:/etc/passwd\\nDA:1,1' > /build/src/cut/target/coverage/lcov.info"
+              + " && printf 'SF:src/n.ts\\nend_of_record\\n' > /build/src/next/coverage/lcov.info").succeeded())
+          .isTrue();
+      scanner.copySources(name, clone, "alpine:3", List.of("big", "cut", "next"), build);
+
+      StepResult seen = RealDocker.run(TIMEOUT, "run", "--rm", "--network", "none", "--volume",
+          name + "-scan:/scan:ro", "alpine:3", "sh", "-c",
+          "grep -e '^SF:' -e '^end_of_record' /scan/lcov.info | cut -c1-40; size=$(wc -c < /scan/lcov.info);"
+              + " [ \"$size\" -gt " + COVERAGE_CAP + " ] && echo above-cap;"
+              + " [ \"$size\" -lt " + (COVERAGE_CAP + COVERAGE_MARGIN) + " ] && echo below-limit");
+      assertThat(seen.output()).contains("SF:cut/src/a.ts", "SF:next/src/n.ts", "end_of_record", "above-cap",
+          "below-limit").doesNotContain("passwd");
+    } finally {
+      scanner.destroy(name);
+      RealDocker.run(TIMEOUT, "volume", "rm", "--force", build);
+    }
+  }
 }

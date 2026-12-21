@@ -16,10 +16,8 @@
  */
 package sample;
 
-final class Greeting {
-
-  private Greeting() {
-  }
+/** Une interface : pas de constructeur, donc le seul code exécutable (1 ligne) est couvert par le test. */
+interface Greeting {
 
   static String of(String name) {
     return "Bonjour " + name;

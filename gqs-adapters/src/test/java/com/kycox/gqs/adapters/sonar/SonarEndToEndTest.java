@@ -55,6 +55,8 @@ class SonarEndToEndTest {
 
   private static final Path SAMPLE = Path.of("src", "test", "resources", "sample-maven");
   private static final Path SAMPLE_WEB = Path.of("src", "test", "resources", "sample-maven-web");
+  /** Java : 1 ligne couverte sur 1 ; TypeScript (lcov du module) : 1 ligne couverte sur 2 ; soit 2 sur 3. */
+  private static final double WEB_COVERAGE = 66.7;
   private static final String JACOCO = """
       <plugin>
         <groupId>org.jacoco</groupId>
@@ -94,7 +96,7 @@ class SonarEndToEndTest {
 
   @Test
   void analysesABuiltProjectTwiceInARow() throws IOException {
-    for (QualityReport report : analyseTwice(SAMPLE, "sample-maven", false)) {
+    for (QualityReport report : analyseTwice(copyWithJacoco(SAMPLE), "sample-maven")) {
       assertThat(report.measures().linesOfCode()).isPositive();
       assertThat(report.measures().coverage()).hasValueSatisfying(coverage -> assertThat(coverage).isPositive());
       assertThat(report.dashboard()).contains("/dashboard?id=gqs%3Agqs-essai%3Asample-maven");
@@ -104,29 +106,30 @@ class SonarEndToEndTest {
 
   @Test
   void judgesTheTypeScriptOfAWebModuleAndReadsItsCoverage() throws IOException {
-    for (QualityReport report : analyseTwice(SAMPLE_WEB, "sample-maven-web", false)) {
+    for (QualityReport report : analyseTwice(copyWithJacoco(SAMPLE_WEB), "sample-maven-web")) {
       assertThat(report.measures().linesByLanguage()).containsOnlyKeys("java", "ts");
-      // Le Java est couvert à 100 % et le TypeScript à 50 % : seul le rapport lcov, lu, peut donner moins de 100.
-      assertThat(report.measures().coverage()).hasValueSatisfying(coverage -> assertThat(coverage).isBetween(1.0, 99.9));
+      assertThat(report.measures().coverage()).hasValueSatisfying(coverage -> assertThat(coverage).isEqualTo(WEB_COVERAGE));
     }
   }
 
   @Test
   void aHostileWebModuleChangesNothingOfWhatTheScannerReads() throws IOException {
-    for (QualityReport report : analyseTwice(SAMPLE_WEB, "sample-maven-hostile", true)) {
+    Path sources = copyWithJacoco(SAMPLE_WEB);
+    plantHostileFiles(sources);
+
+    for (QualityReport report : analyseTwice(sources, "sample-maven-hostile")) {
       assertThat(report.measures().linesByLanguage()).containsOnlyKeys("java", "ts");
-      assertThat(report.measures().coverage()).hasValueSatisfying(coverage -> assertThat(coverage).isBetween(1.0, 99.9));
+      assertThat(report.measures().coverage()).hasValueSatisfying(coverage -> assertThat(coverage).isEqualTo(WEB_COVERAGE));
     }
   }
 
-  private List<QualityReport> analyseTwice(Path sample, String repositoryName, boolean hostile) throws IOException {
+  private List<QualityReport> analyseTwice(Path sources, String repositoryName) {
     String url = System.getenv("GQS_E2E_SONAR_URL");
     assumeTrue(url != null && System.getenv(SonarToken.VARIABLE) != null && RealDocker.runsLinuxContainers(),
         "Sonar ou Docker absent : analyse de bout en bout non essayée");
     StepResult image = RealDocker.run(Duration.ofMinutes(10), "build", "--build-arg", "JDK=21",
         "--tag", "gqs-maven:21", Path.of("..", "infra", "sandbox").toString());
     assertThat(image.succeeded()).as(image.output()).isTrue();
-    Path sources = copyWithJacoco(sample, hostile);
     ProjectDescription project = new MavenProjectDetector().detect(sources);
     List<String> warnings = new ArrayList<>();
     DockerSandbox sandbox = new DockerSandbox("gqs-maven", ResourceLimits.DEFAULTS, warnings::add);
@@ -147,9 +150,9 @@ class SonarEndToEndTest {
     return reports;
   }
 
-  /** Le petit projet de test, avec JaCoCo comme en ont les vrais projets, et au besoin des fichiers piégés. */
-  private Path copyWithJacoco(Path sample, boolean hostile) throws IOException {
-    Path copy = work.resolve("sample-" + sample.getFileName() + (hostile ? "-hostile" : ""));
+  /** Le petit projet de test, avec JaCoCo comme en ont les vrais projets. */
+  private Path copyWithJacoco(Path sample) throws IOException {
+    Path copy = Files.createTempDirectory(work, "sample-");
     try (Stream<Path> files = Files.walk(sample)) {
       for (Path file : files.toList()) {
         Path target = copy.resolve(sample.relativize(file).toString());
@@ -160,11 +163,13 @@ class SonarEndToEndTest {
         }
       }
     }
-    if (hostile) {
-      Files.writeString(copy.resolve("web").resolve("tsconfig.json"), HOSTILE_TSCONFIG);
-      Files.writeString(copy.resolve("web").resolve("package.json"), HOSTILE_PACKAGE);
-      Files.writeString(copy.resolve("web").resolve("coverage").resolve("lcov.info"), HOSTILE_LCOV);
-    }
     return copy;
+  }
+
+  /** Ce qu'un dépôt piégé met dans son module web. */
+  private static void plantHostileFiles(Path sources) throws IOException {
+    Files.writeString(sources.resolve("web").resolve("tsconfig.json"), HOSTILE_TSCONFIG);
+    Files.writeString(sources.resolve("web").resolve("package.json"), HOSTILE_PACKAGE);
+    Files.writeString(sources.resolve("web").resolve("coverage").resolve("lcov.info"), HOSTILE_LCOV);
   }
 }
