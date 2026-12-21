@@ -23,24 +23,11 @@ import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.Rating;
-import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Base64;
-import java.util.Deque;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,35 +37,19 @@ class SonarClientTest {
 
   private static final String SECRET = "squ_tres_secret";
   private static final String KEY = "gqs:auteur:depot";
-  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxx");
 
-  private HttpServer server;
+  private FakeSonarServer sonar;
   private SonarClient client;
-  private final Map<String, Deque<String>> answers = new HashMap<>();
-  private final List<String> authorizations = new ArrayList<>();
 
   @BeforeEach
   void startFakeSonar() throws IOException {
-    server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
-    server.createContext("/", exchange -> {
-      authorizations.add(exchange.getRequestHeaders().getFirst("Authorization"));
-      Deque<String> queue = answers.get(exchange.getRequestURI().getPath());
-      String answer = queue == null ? "404 " : queue.size() > 1 ? queue.poll() : queue.peek();
-      int code = Integer.parseInt(answer.substring(0, 3));
-      byte[] body = answer.substring(4).getBytes(StandardCharsets.UTF_8);
-      exchange.sendResponseHeaders(code, body.length == 0 ? -1 : body.length);
-      if (body.length > 0) {
-        exchange.getResponseBody().write(body);
-      }
-      exchange.close();
-    });
-    server.start();
-    client = clientTo(server.getAddress().getPort());
+    sonar = new FakeSonarServer();
+    client = clientTo(sonar.port());
   }
 
   @AfterEach
   void stopFakeSonar() {
-    server.stop(0);
+    sonar.stop();
   }
 
   private static SonarClient clientTo(int port) {
@@ -86,7 +57,7 @@ class SonarClientTest {
   }
 
   private void answer(String path, String... bodies) {
-    answers.put(path, new ArrayDeque<>(List.of(bodies)));
+    sonar.answer(path, bodies);
   }
 
   @Test
@@ -97,7 +68,7 @@ class SonarClientTest {
     client.checkReady();
 
     String expected = "Basic " + Base64.getEncoder().encodeToString((SECRET + ":").getBytes(StandardCharsets.UTF_8));
-    assertThat(authorizations).containsOnly(expected);
+    assertThat(sonar.authorizations()).containsOnly(expected);
   }
 
   @Test
@@ -132,8 +103,8 @@ class SonarClientTest {
 
   @Test
   void explainsAServerThatIsStopped() {
-    int port = server.getAddress().getPort();
-    server.stop(0);
+    int port = sonar.port();
+    sonar.stop();
 
     assertThatThrownBy(clientTo(port)::checkReady).isInstanceOf(AnalysisException.class)
         .hasMessageContaining("injoignable").hasMessageNotContaining(SECRET);
@@ -153,51 +124,51 @@ class SonarClientTest {
     assertThatThrownBy(client::checkReady).isInstanceOf(AnalysisException.class).hasMessageContaining("trop grande");
   }
 
-  private static String task(String submitted, String status) {
-    return "{\"queue\":[],\"current\":{\"status\":\"" + status + "\",\"submittedAt\":\"" + submitted + "\"}}";
-  }
-
-  private static String sonarTime(Instant instant) {
-    return SONAR_TIME.format(OffsetDateTime.ofInstant(instant, ZoneOffset.UTC));
+  private static String task(String id, String status) {
+    return "{\"queue\":[],\"current\":{\"id\":\"" + id + "\",\"status\":\"" + status + "\"}}";
   }
 
   @Test
   void waitsForTheCalculationOfTheNewAnalysis() {
-    Instant start = Instant.now().minusSeconds(5);
-    String old = sonarTime(start.minusSeconds(3600));
-    String fresh = sonarTime(start.plusSeconds(2));
     answer("/api/ce/component",
-        "200 " + task(old, "SUCCESS"),
-        "200 {\"queue\":[{\"status\":\"IN_PROGRESS\"}],\"current\":{\"status\":\"SUCCESS\",\"submittedAt\":\"" + old + "\"}}",
-        "200 " + task(fresh, "SUCCESS"));
+        "404 ",
+        "200 " + task("ancienne", "SUCCESS"),
+        "200 {\"queue\":[{\"status\":\"IN_PROGRESS\"}],\"current\":{\"id\":\"ancienne\",\"status\":\"SUCCESS\"}}",
+        "200 " + task("nouvelle", "SUCCESS"));
 
-    client.awaitAnalysis(KEY, start, Duration.ofSeconds(10));
+    client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10));
+  }
+
+  @Test
+  void knowsTheLatestCalculationOfAProject() {
+    answer("/api/ce/component", "200 " + task("t1", "SUCCESS"));
+    assertThat(client.latestTask(KEY)).isEqualTo("t1");
+
+    answer("/api/ce/component", "404 ");
+    assertThat(client.latestTask(KEY)).isEmpty();
   }
 
   @Test
   void failsWhenTheCalculationFails() {
-    Instant start = Instant.now().minusSeconds(5);
-    answer("/api/ce/component", "200 " + task(sonarTime(start.plusSeconds(1)), "FAILED"));
+    answer("/api/ce/component", "200 " + task("nouvelle", "FAILED"));
 
-    assertThatThrownBy(() -> client.awaitAnalysis(KEY, start, Duration.ofSeconds(10)))
+    assertThatThrownBy(() -> client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10)))
         .isInstanceOf(AnalysisException.class).hasMessageContaining("FAILED");
   }
 
   @Test
-  void givesUpWhenTheCalculationIsTooLong() {
-    Instant start = Instant.now();
-    answer("/api/ce/component", "200 " + task(sonarTime(start.minusSeconds(3600)), "SUCCESS"));
+  void givesUpWhenNoNewCalculationAppears() {
+    answer("/api/ce/component", "200 " + task("ancienne", "SUCCESS"));
 
-    assertThatThrownBy(() -> client.awaitAnalysis(KEY, start, Duration.ofMillis(100)))
+    assertThatThrownBy(() -> client.awaitAnalysis(KEY, "ancienne", Duration.ofMillis(100)))
         .isInstanceOf(AnalysisException.class).hasMessageContaining("pas fini");
   }
 
   @Test
-  void refusesAnUnexpectedDate() {
-    answer("/api/ce/component", "200 " + task("hier", "SUCCESS"));
+  void refusesAnUnknownPage() {
+    answer("/api/system/status", "404 ");
 
-    assertThatThrownBy(() -> client.awaitAnalysis(KEY, Instant.now(), Duration.ofSeconds(1)))
-        .isInstanceOf(AnalysisException.class).hasMessageContaining("Date");
+    assertThatThrownBy(client::checkReady).isInstanceOf(AnalysisException.class).hasMessageContaining("/api/system/status");
   }
 
   private void answerMetrics(String... keys) {
@@ -242,7 +213,7 @@ class SonarClientTest {
     assertThat(report.measures().security()).isEqualTo(Rating.D);
     assertThat(report.measures().maintainability()).isEqualTo(Rating.B);
     assertThat(report.dashboard()).isEqualTo(
-        "http://127.0.0.1:" + server.getAddress().getPort() + "/dashboard?id=gqs%3Aauteur%3Adepot");
+        "http://127.0.0.1:" + sonar.port() + "/dashboard?id=gqs%3Aauteur%3Adepot");
   }
 
   @Test

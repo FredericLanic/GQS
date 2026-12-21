@@ -19,11 +19,21 @@ package com.kycox.gqs.adapters.docker;
 import com.kycox.gqs.core.StepResult;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 
 /** La commande {@code docker}. */
 @FunctionalInterface
 public interface DockerCli {
 
-  /** Lance {@code docker} avec ces arguments, et l'arrête au bout de la durée maximale. */
-  StepResult run(List<String> arguments, Duration timeout);
+  /**
+   * Lance {@code docker} avec ces arguments, et l'arrête au bout de la durée maximale.
+   *
+   * @param environment variables ajoutées à l'environnement de la commande {@code docker} : c'est ainsi qu'un secret
+   *     passe à un conteneur par {@code --env NOM} (sans valeur), sans jamais figurer dans les arguments
+   */
+  StepResult run(List<String> arguments, Map<String, String> environment, Duration timeout);
+
+  default StepResult run(List<String> arguments, Duration timeout) {
+    return run(arguments, Map.of(), timeout);
+  }
 }

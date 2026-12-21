@@ -24,6 +24,7 @@ import java.io.InputStream;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -45,11 +46,13 @@ public final class ProcessDockerCli implements DockerCli {
   }
 
   @Override
-  public StepResult run(List<String> arguments, Duration timeout) {
+  public StepResult run(List<String> arguments, Map<String, String> environment, Duration timeout) {
     List<String> command = new ArrayList<>(executable);
     arguments.forEach(argument -> command.add(WINDOWS ? quoteForWindows(argument) : argument));
     try {
-      return await(new ProcessBuilder(command).redirectErrorStream(true).start(), timeout);
+      ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true);
+      builder.environment().putAll(environment);
+      return await(builder.start(), timeout);
     } catch (IOException e) {
       throw new SandboxException("La commande docker ne peut pas être lancée : Docker est-il installé ?", e);
     } catch (InterruptedException e) {

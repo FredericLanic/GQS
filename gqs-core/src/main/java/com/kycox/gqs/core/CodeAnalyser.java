@@ -31,4 +31,7 @@ public interface CodeAnalyser {
 
   /** @throws AnalysisException l'analyse a échoué */
   QualityReport analyse(AnalysisRequest request);
+
+  /** Arrête l'analyse en cours et détruit ce qu'elle a créé, quand la commande est interrompue. Sans effet sinon. */
+  void cancel();
 }

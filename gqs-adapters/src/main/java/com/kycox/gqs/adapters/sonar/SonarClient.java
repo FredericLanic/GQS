@@ -32,9 +32,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -56,7 +53,6 @@ public final class SonarClient {
 
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
   private static final int MAXIMUM_BODY = 4 * 1024 * 1024;
-  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxx");
 
   private static final List<String> WANTED_METRICS = List.of("coverage", "duplicated_lines_density", "ncloc", "bugs",
       "vulnerabilities", "security_hotspots", "software_quality_reliability_rating", "reliability_rating",
@@ -92,22 +88,34 @@ public final class SonarClient {
   }
 
   /**
-   * Attend que Sonar ait fini de calculer l'analyse envoyée après {@code notBefore}.
+   * L'identifiant du dernier calcul de ce projet, ou vide si Sonar ne le connaît pas encore. À lire avant l'analyse :
+   * aucune horloge n'est comparée, celle de Sonar et celle du poste pouvant différer.
+   */
+  public String latestTask(String projectKey) {
+    return find("/api/ce/component?component=" + encode(projectKey))
+        .map(task -> task.path("current").path("id").asString("")).orElse("");
+  }
+
+  /**
+   * Attend que Sonar ait fini de calculer une analyse plus récente que {@code previousTask}.
    *
    * @throws AnalysisException le calcul a échoué, ou n'a pas fini dans le temps donné
    */
-  public void awaitAnalysis(String projectKey, Instant notBefore, Duration timeout) {
+  public void awaitAnalysis(String projectKey, String previousTask, Duration timeout) {
     Instant deadline = Instant.now().plus(timeout);
     while (true) {
-      JsonNode task = get("/api/ce/component?component=" + encode(projectKey));
-      JsonNode current = task.path("current");
-      if (task.path("queue").isEmpty() && isSubmittedAfter(current, notBefore)) {
+      Optional<JsonNode> task = find("/api/ce/component?component=" + encode(projectKey));
+      if (task.isPresent() && task.get().path("queue").isEmpty()) {
+        JsonNode current = task.get().path("current");
+        String id = current.path("id").asString("");
         String status = current.path("status").asString("");
-        if ("SUCCESS".equals(status)) {
-          return;
-        }
-        if ("FAILED".equals(status) || "CANCELED".equals(status)) {
-          throw new AnalysisException("Sonar n'a pas pu calculer l'analyse (état : " + status + ").");
+        if (!id.isEmpty() && !id.equals(previousTask)) {
+          if ("SUCCESS".equals(status)) {
+            return;
+          }
+          if ("FAILED".equals(status) || "CANCELED".equals(status)) {
+            throw new AnalysisException("Sonar n'a pas pu calculer l'analyse (état : " + status + ").");
+          }
         }
       }
       if (Instant.now().isAfter(deadline)) {
@@ -116,6 +124,7 @@ public final class SonarClient {
       pause();
     }
   }
+
 
   /** @throws AnalysisException le projet n'a pas de barrière, ou les réponses de Sonar sont inattendues */
   public QualityReport report(String projectKey) {
@@ -183,15 +192,6 @@ public final class SonarClient {
     return score.map(value -> Rating.fromScore(value.intValue())).orElse(Rating.E);
   }
 
-  private static boolean isSubmittedAfter(JsonNode task, Instant notBefore) {
-    String submitted = task.path("submittedAt").asString("");
-    try {
-      return !submitted.isEmpty() && !OffsetDateTime.parse(submitted, SONAR_TIME).toInstant().isBefore(notBefore);
-    } catch (DateTimeParseException e) {
-      throw new AnalysisException("Date de calcul inattendue dans la réponse de Sonar.", e);
-    }
-  }
-
   private String dashboard(String projectKey) {
     return baseUrl.resolve("/dashboard?id=" + encode(projectKey)).toString();
   }
@@ -201,6 +201,12 @@ public final class SonarClient {
   }
 
   private JsonNode get(String path) {
+    return find(path).orElseThrow(
+        () -> new AnalysisException("Sonar ne connaît pas " + path.substring(0, path.indexOf('?') < 0 ? path.length() : path.indexOf('?')) + "."));
+  }
+
+  /** Vide quand Sonar répond « introuvable » (404). */
+  private Optional<JsonNode> find(String path) {
     HttpRequest request = HttpRequest.newBuilder(baseUrl.resolve(path)).timeout(REQUEST_TIMEOUT)
         .header("Authorization", authorization).GET().build();
     try {
@@ -210,10 +216,13 @@ public final class SonarClient {
         throw new AnalysisException("Jeton Sonar refusé (code " + response.statusCode() + ") : vérifiez la variable "
             + SonarToken.VARIABLE + " et les droits du compte.");
       }
+      if (response.statusCode() == 404) {
+        return Optional.empty();
+      }
       if (response.statusCode() != 200) {
         throw new AnalysisException("Sonar a répondu par le code " + response.statusCode() + " à " + path + ".");
       }
-      return json.readTree(body);
+      return Optional.of(json.readTree(body));
     } catch (IOException e) {
       throw new AnalysisException("Sonar est injoignable à " + baseUrl + " : démarrez-le avec infra/sonar/demarrer-sonar.", e);
     } catch (JacksonException e) {

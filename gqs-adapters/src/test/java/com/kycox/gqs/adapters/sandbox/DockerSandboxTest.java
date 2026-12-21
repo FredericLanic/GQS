@@ -41,7 +41,7 @@ class DockerSandboxTest {
   private final List<String> warnings = new ArrayList<>();
   private Function<String, StepResult> answers = command -> OK;
 
-  private final DockerSandbox sandbox = new DockerSandbox((arguments, timeout) -> {
+  private final DockerSandbox sandbox = new DockerSandbox((arguments, environment, timeout) -> {
     String command = String.join(" ", arguments);
     commands.add(command);
     return answers.apply(command);

@@ -42,6 +42,14 @@ class ArchitectureTest {
           .that().resideInAPackage("com.kycox.gqs.adapters..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.cli..");
 
+  /** Le jeton Sonar n'est connu que de l'adaptateur Sonar : le bac à sable et Docker ne le voient jamais. */
+  @ArchTest
+  static final ArchRule THE_SANDBOX_NEVER_SEES_THE_SONAR_TOKEN =
+      noClasses()
+          .that().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..", "com.kycox.gqs.adapters.docker..",
+              "com.kycox.gqs.adapters.maven..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.sonar..");
+
   @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =
       slices().matching("com.kycox.gqs.(*)..").should().beFreeOfCycles();
