@@ -1,6 +1,6 @@
 # G8c : le verdict par techno
 
-Date : 21/12/2026. Suite de G8b. Terminée côté code, essai réel sur Ladybug à refaire (voir « Vérifications »).
+Date : 21/12/2026. Suite de G8b. Terminée (PR 26 et 27). Essai réel sur Ladybug fait le 22/12/2026 (voir « Vérifications »).
 
 ## Objectif
 Que le verdict juge chaque techno (java, typescript) en plus du dépôt entier : une couverture globale élevée ne doit pas
@@ -24,10 +24,13 @@ vient de Ladybug. Durée : environ 7 minutes.
 - README : les contrôles par techno, les `null` de la barrière, les valeurs du JSON en anglais.
 
 ## Vérifications
-- `mvnw verify` complet, couverture de 80 % par classe tenue : 375 tests (core 132, adapters 178 dont 5 sautés, cli 65).
+- `mvnw verify` complet, couverture de 80 % par classe tenue : 391 tests au dernier `verify` du 21/12/2026, après la PR 28 (core 132, adapters 178 dont 5 sautés, cli 81).
 - Relecture par `gqs-reviewer` : somme partielle, limite de pages et lignes trop longues corrigées.
-- **Pas d'essai réel** de `gqs analyse` avec ce changement : non vérifié. Seul le calcul a été comparé à Sonar, avec les
-  données par fichier de Ladybug.
+- **Essai réel sur Ladybug (22/12/2026)**, commit `7bf99d9` : verdict `publiable`, code de sortie 0, quatre contrôles
+  verts (barrière, couverture globale, java, typescript). Couverture : globale 97,1 %, java 96,9 %, ts 98,8 %, comme
+  attendu. 19 401 lignes (java 16 858, ts 2 543), 0 bug, 0 vulnérabilité, notes A. Durée : environ 7 minutes.
+- **Pas vu en réel** : une techno sous 80 % ou illisible (seulement en tests).
+- Un test de G8c dépendait de l'ordre de `Map.of` et échouait de temps en temps ; corrigé dans la PR 28.
 
 ## Limites
 - Un seuil unique de 80 % pour toutes les technos (I10).
@@ -38,5 +41,6 @@ vient de Ladybug. Durée : environ 7 minutes.
   trop gros.
 
 ## Hors étape
-- Un Java trop ancien donne `UnsupportedClassVersionError`, peu clair. Un message « GQS demande Java 25 » aiderait
-  (commit `[Nettoyage]` à part).
+- Fait : un Java trop ancien affiche « GQS demande Java 25 » au lieu de `UnsupportedClassVersionError` (PR 28, D41).
+- À vérifier : dans la sortie de l'essai, le libellé de l'étape 1 du bac à sable semblait coupé (« …joig dépendances sont
+  joignables »). Terminal ou GQS : non vérifié.
