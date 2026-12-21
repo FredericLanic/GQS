@@ -44,6 +44,21 @@ final class SonarScannerContainer {
   /** Le nom que le scanner lit dans son environnement. */
   private static final String SCANNER_VARIABLE = "SONAR_TOKEN";
 
+  /**
+   * Le script de préparation, lancé sans réseau. Le tsconfig de GQS et les noms des modules web (déjà contrôlés)
+   * passent en arguments (« $1 », puis « $@ »), jamais dans le texte du script. Les rapports de couverture du build
+   * sont coupés à 8 Mio, privés des fichiers hors du dépôt ({@code SF:} absolu ou avec {@code ..}), et leurs chemins
+   * reçoivent le dossier de leur module.
+   */
+  private static final String PREPARATION = "rm -rf /scan/src/.git /scan/src/sonar-project.properties"
+      + " && : > /scan/empty.properties && printf '%s' \"$1\" > /scan/tsconfig.gqs.json && shift && : > /scan/lcov.info"
+      + " && for m in \"$@\"; do for f in coverage/lcov.info target/coverage/lcov.info; do"
+      + " if [ \"$m\" = . ]; then p=/build/src/$f; prefix=; else p=/build/src/$m/$f; prefix=$m/; fi;"
+      + " if [ -f \"$p\" ] && [ ! -L \"$p\" ]; then head -c 8388608 \"$p\""
+      + " | sed -e '/^SF:\\//,/^end_of_record/d' -e '/^SF:.*\\.\\./,/^end_of_record/d' -e \"s|^SF:|SF:$prefix|\""
+      + " >> /scan/lcov.info && echo >> /scan/lcov.info; fi; done; done"
+      + " && chown -R " + USER + " /scan";
+
   private final DockerCli docker;
   private final SonarSettings settings;
   private final SonarToken token;
@@ -69,7 +84,8 @@ final class SonarScannerContainer {
     String name = "gqs-" + UUID.randomUUID().toString().substring(0, 8);
     active = name;
     try {
-      copySources(name, request.sources(), settings.scannerImage());
+      copySources(name, request.sources(), settings.scannerImage(), request.webModules(),
+          buildVolume(request.outputs()));
       return docker.run(scannerArguments(name, request, buildVolume(request.outputs())),
           Map.of(SCANNER_VARIABLE, token.value()), SCAN_TIMEOUT);
     } finally {
@@ -99,11 +115,13 @@ final class SonarScannerContainer {
    * sont retirés. Ceux des sous-dossiers ne sont jamais lus (aucun module Sonar n'est déclaré), et le clone de GQS ne
    * contient pas de lien symbolique (G4).
    */
-  void copySources(String name, Path sources, String image) {
+  void copySources(String name, Path sources, String image, List<String> webModules, String buildVolume) {
     require("volume", "create", volume(name));
-    require("create", "--name", copy(name), "--network", "none", "--user", "0", "--volume", volume(name) + ":/scan",
-        "--entrypoint", "sh", image, "-c", "rm -rf /scan/src/.git /scan/src/sonar-project.properties"
-            + " && : > /scan/empty.properties && chown -R " + USER + " /scan");
+    List<String> create = new ArrayList<>(List.of("create", "--name", copy(name), "--network", "none", "--user", "0",
+        "--volume", volume(name) + ":/scan", "--volume", buildVolume + ":" + SonarProperties.BUILD + ":ro",
+        "--entrypoint", "sh", image, "-c", PREPARATION, "sh", SonarProperties.tsconfig(webModules)));
+    create.addAll(webModules);
+    require(create.toArray(String[]::new));
     require("cp", sources.toAbsolutePath() + "/.", copy(name) + ":/scan/src");
     require("start", "--attach", copy(name));
     require("rm", "--volumes", copy(name));

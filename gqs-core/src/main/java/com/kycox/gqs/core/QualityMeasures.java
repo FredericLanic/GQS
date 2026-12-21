@@ -16,6 +16,9 @@
  */
 package com.kycox.gqs.core;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -25,11 +28,15 @@ import java.util.Optional;
  *     (ce n'est pas 0 %, et la barrière ne la voit pas)
  * @param duplication lignes dupliquées, en pourcentage
  * @param hotspotsToReview points sensibles restant à revoir (avertissements, D3)
+ * @param linesByLanguage lignes de code par langage (clé de Sonar : {@code java}, {@code ts}, …), les plus
+ *     nombreuses d'abord : ce que Sonar a réellement jugé
  */
 public record QualityMeasures(Optional<Double> coverage, double duplication, int linesOfCode, int bugs,
-    int vulnerabilities, int hotspotsToReview, Rating reliability, Rating security, Rating maintainability) {
+    int vulnerabilities, int hotspotsToReview, Rating reliability, Rating security, Rating maintainability,
+    Map<String, Integer> linesByLanguage) {
 
   public QualityMeasures {
+    linesByLanguage = Collections.unmodifiableMap(new LinkedHashMap<>(linesByLanguage));
     if (coverage.isPresent() && !inPercent(coverage.get())) {
       throw new IllegalArgumentException("Couverture hors de 0 à 100 : " + coverage.get());
     }
@@ -39,6 +46,13 @@ public record QualityMeasures(Optional<Double> coverage, double duplication, int
     if (linesOfCode < 0 || bugs < 0 || vulnerabilities < 0 || hotspotsToReview < 0) {
       throw new IllegalArgumentException("Une mesure est négative.");
     }
+  }
+
+  /** Des mesures sans le détail par langage. */
+  public QualityMeasures(Optional<Double> coverage, double duplication, int linesOfCode, int bugs,
+      int vulnerabilities, int hotspotsToReview, Rating reliability, Rating security, Rating maintainability) {
+    this(coverage, duplication, linesOfCode, bugs, vulnerabilities, hotspotsToReview, reliability, security,
+        maintainability, Map.of());
   }
 
   private static boolean inPercent(double value) {

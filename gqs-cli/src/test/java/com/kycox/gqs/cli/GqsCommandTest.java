@@ -58,6 +58,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
@@ -144,7 +145,8 @@ class GqsCommandTest {
 
   private static QualityReport report(GateStatus gate, Optional<Double> coverage, List<GateCondition> conditions) {
     return new QualityReport(gate, conditions,
-        new QualityMeasures(coverage, 0.5, 17465, 2, 1, 3, Rating.A, Rating.D, Rating.B), "http://localhost:9000/d");
+        new QualityMeasures(coverage, 0.5, 17465, 2, 1, 3, Rating.A, Rating.D, Rating.B,
+            Map.of("java", 17465)), "http://localhost:9000/d");
   }
 
   private final SourceRepository found = (url, ref, directory) -> {
@@ -289,12 +291,24 @@ class GqsCommandTest {
   }
 
   @Test
+  void givesTheWebModulesOfTheProjectToTheAnalysis() {
+    detector = sources -> new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of(),
+        List.of("modules/web"));
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(analysed).singleElement().satisfies(request -> assertThat(request.webModules())
+        .containsExactly("modules/web"));
+  }
+
+  @Test
   void showsTheReportOfSonarAfterTheBuild() {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("barrière « GQS » réussie", "Couverture  : 97,3 %", "Duplication : 0,5 %",
-        "17465 lignes", "Bugs 2, vulnérabilités 1, points sensibles à revoir 3",
+        "17465 lignes (java 17465)", "Bugs 2, vulnérabilités 1, points sensibles à revoir 3",
         "fiabilité A, sécurité D, maintenabilité B", "http://localhost:9000/d");
     assertThat(analysed).singleElement().satisfies(request -> {
       assertThat(request.repository()).hasToString("owner/repo");

@@ -22,6 +22,7 @@ import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import java.io.PrintWriter;
 import java.util.Locale;
+import java.util.stream.Collectors;
 
 /** Ce que {@code gqs analyse} écrit du rapport de Sonar. */
 final class QualityReportPrinter {
@@ -39,14 +40,24 @@ final class QualityReportPrinter {
       }
     }
     out.println("          Couverture  : " + measures.coverage().map(QualityReportPrinter::percent)
-        .orElse("absente (aucun rapport JaCoCo lu : la barrière ne la voit pas)"));
+        .orElse("absente (aucun rapport de couverture lu : la barrière ne la voit pas)"));
     out.println("          Duplication : " + percent(measures.duplication()));
-    out.println("          Code        : " + measures.linesOfCode() + " lignes");
+    out.println("          Code        : " + measures.linesOfCode() + " lignes" + languages(measures));
     out.println("          Bugs " + measures.bugs() + ", vulnérabilités " + measures.vulnerabilities()
         + ", points sensibles à revoir " + measures.hotspotsToReview());
     out.println("          Notes       : fiabilité " + measures.reliability() + ", sécurité " + measures.security()
         + ", maintenabilité " + measures.maintainability());
     out.println("          Détail      : " + report.dashboard());
+  }
+
+  /** Les langages que Sonar a réellement jugés : le TypeScript d'un module non reconnu n'y figure pas. */
+  private static String languages(QualityMeasures measures) {
+    if (measures.linesByLanguage().isEmpty()) {
+      return "";
+    }
+    return " (" + measures.linesByLanguage().entrySet().stream()
+        .map(entry -> entry.getKey() + " " + entry.getValue())
+        .collect(Collectors.joining(", ")) + ")";
   }
 
   private static String percent(double value) {

@@ -88,6 +88,19 @@ class QualityTest {
   }
 
   @Test
+  void anAnalysisRequestRefusesAWebModuleThatIsNotSafe() {
+    BuildOutputs outputs = new BuildOutputs() {
+    };
+    CommitSha commit = new CommitSha("0123456789abcdef0123456789abcdef01234567");
+    RepositoryUrl repository = new RepositoryUrl("auteur", "depot");
+
+    assertThat(new AnalysisRequest(repository, commit, Path.of("clone"), outputs, List.of("modules/web", ".")).webModules())
+        .containsExactly("modules/web", ".");
+    assertThatThrownBy(() -> new AnalysisRequest(repository, commit, Path.of("clone"), outputs, List.of("../web")))
+        .isInstanceOf(InvalidProjectConfigurationException.class).hasMessageContaining("../web");
+  }
+
+  @Test
   void aReportKeepsItsConditionsAsTheyWere() {
     List<GateCondition> conditions = new ArrayList<>(List.of(new GateCondition("coverage", true, "97.3", "70")));
     QualityReport report = new QualityReport(GateStatus.PASSED, conditions, measures(Optional.of(97.3), 0, 0), "url");

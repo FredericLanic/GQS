@@ -18,6 +18,7 @@ package com.kycox.gqs.adapters.detection;
 
 import com.kycox.gqs.core.InvalidProjectConfigurationException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -44,7 +45,16 @@ final class PomReader {
 
   /** @return le Java demandé, ou rien si aucun {@code pom.xml} ne l'indique */
   OptionalInt requiredJava(ProjectFiles files) {
+    return scan(files).java();
+  }
+
+  /** Ce que les {@code pom.xml} disent : le Java demandé, et les dossiers des modules lus (vide : la racine). */
+  record Scan(OptionalInt java, List<String> moduleDirectories) {
+  }
+
+  Scan scan(ProjectFiles files) {
     int highest = 0;
+    List<String> directories = new ArrayList<>();
     Set<String> visited = new HashSet<>();
     Deque<Module> pending = new ArrayDeque<>();
     pending.add(new Module("", Map.of()));
@@ -61,6 +71,7 @@ final class PomReader {
         continue;
       }
       PomDocument pom = PomDocument.parse(content.get());
+      directories.add(module.directory());
       Map<String, String> properties = new HashMap<>(module.inheritedProperties());
       properties.putAll(pom.properties());
       highest = Math.max(highest, highestLevel(pom, properties));
@@ -68,7 +79,7 @@ final class PomReader {
         pending.add(new Module(module.child(directory), properties));
       }
     }
-    return highest == 0 ? OptionalInt.empty() : OptionalInt.of(highest);
+    return new Scan(highest == 0 ? OptionalInt.empty() : OptionalInt.of(highest), List.copyOf(directories));
   }
 
   private static int highestLevel(PomDocument pom, Map<String, String> properties) {

@@ -20,15 +20,23 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Ce que GQS a compris du projet : un projet Maven, le Java qui le construit et les profils Maven à activer.
+ * Ce que GQS a compris du projet : un projet Maven, le Java qui le construit, les profils Maven à activer et ses
+ * modules web.
  *
  * @param javaSource d'où vient le choix du Java
  * @param mavenProfiles identifiants de profils, dans l'ordre du fichier {@code gqs.yml}
+ * @param webModules dossiers des modules Maven qui contiennent du TypeScript, relatifs à la racine ({@code .} : la
+ *     racine elle-même) ; seuls des noms sûrs sont admis, car ils finissent dans les propriétés du scanner Sonar
  */
-public record ProjectDescription(JavaRuntime java, DetectionSource javaSource, List<String> mavenProfiles) {
+public record ProjectDescription(JavaRuntime java, DetectionSource javaSource, List<String> mavenProfiles,
+    List<String> webModules) {
 
   /** Les caractères admis écartent tout ce qui ressemblerait à une option de Maven. */
   private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
+
+  /** Un dossier ou une suite de dossiers : aucun segment ne commence par un point, donc ni {@code ..} ni option. */
+  private static final Pattern WEB_MODULE =
+      Pattern.compile("\\.|[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*");
 
   public ProjectDescription {
     mavenProfiles = List.copyOf(mavenProfiles);
@@ -37,5 +45,29 @@ public record ProjectDescription(JavaRuntime java, DetectionSource javaSource, L
         throw new InvalidProjectConfigurationException("Profil Maven refusé : « " + profile + " ».");
       }
     }
+    webModules = List.copyOf(webModules);
+    webModules.forEach(ProjectDescription::requireSafeWebModule);
+  }
+
+  /** Dit si un nom de module web est sûr, sans lever d'exception. */
+  public static boolean isSafeWebModule(String module) {
+    return WEB_MODULE.matcher(module).matches();
+  }
+
+  /** Refuse un nom de module web qui n'est pas sûr : il finirait dans les propriétés et les arguments du scanner. */
+  public static void requireSafeWebModule(String module) {
+    if (!isSafeWebModule(module)) {
+      throw new InvalidProjectConfigurationException("Module web refusé : « " + module + " ».");
+    }
+  }
+
+  /** Un projet sans module web. */
+  public ProjectDescription(JavaRuntime java, DetectionSource javaSource, List<String> mavenProfiles) {
+    this(java, javaSource, mavenProfiles, List.of());
+  }
+
+  /** Le même projet, avec ses modules web. */
+  public ProjectDescription withWebModules(List<String> modules) {
+    return new ProjectDescription(java, javaSource, mavenProfiles, modules);
   }
 }

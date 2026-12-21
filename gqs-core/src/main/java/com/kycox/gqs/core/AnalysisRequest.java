@@ -17,12 +17,25 @@
 package com.kycox.gqs.core;
 
 import java.nio.file.Path;
+import java.util.List;
 
 /**
  * Ce qu'on donne à l'analyse.
  *
  * @param sources le clone figé : le code jugé, tel qu'il est dans le commit, et non la copie que le build a pu changer
  * @param outputs ce que le build a produit
+ * @param webModules les modules web (TypeScript) à juger, dont les noms sont contrôlés ici (ils finissent dans les propriétés du scanner)
  */
-public record AnalysisRequest(RepositoryUrl repository, CommitSha commit, Path sources, BuildOutputs outputs) {
+public record AnalysisRequest(RepositoryUrl repository, CommitSha commit, Path sources, BuildOutputs outputs,
+    List<String> webModules) {
+
+  public AnalysisRequest {
+    webModules = List.copyOf(webModules);
+    webModules.forEach(ProjectDescription::requireSafeWebModule);
+  }
+
+  /** Une analyse du seul Java. */
+  public AnalysisRequest(RepositoryUrl repository, CommitSha commit, Path sources, BuildOutputs outputs) {
+    this(repository, commit, sources, outputs, List.of());
+  }
 }

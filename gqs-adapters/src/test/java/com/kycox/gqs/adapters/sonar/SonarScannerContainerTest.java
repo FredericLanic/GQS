@@ -90,7 +90,8 @@ class SonarScannerContainerTest {
 
     assertThat(commands.get(0)).startsWith("volume create gqs-");
     assertThat(commands.get(1)).contains("--network none", "--user 0", "rm -rf /scan/src/.git",
-        "/scan/src/sonar-project.properties", "chown -R 1000:1000 /scan");
+        "/scan/src/sonar-project.properties", "/scan/tsconfig.gqs.json", "/scan/lcov.info",
+        "gqs-1234-work:/build:ro", "chown -R 1000:1000 /scan");
     assertThat(commands.get(2)).startsWith("cp " + Path.of("clone").toAbsolutePath() + "/. ");
     assertThat(commands.get(3)).startsWith("start --attach gqs-");
   }

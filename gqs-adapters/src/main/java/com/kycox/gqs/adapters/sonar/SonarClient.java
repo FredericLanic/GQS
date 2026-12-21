@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -56,7 +57,8 @@ public final class SonarClient {
 
   private static final List<String> WANTED_METRICS = List.of("coverage", "duplicated_lines_density", "ncloc", "bugs",
       "vulnerabilities", "security_hotspots", "software_quality_reliability_rating", "reliability_rating",
-      "software_quality_security_rating", "security_rating", "software_quality_maintainability_rating", "sqale_rating");
+      "software_quality_security_rating", "security_rating", "software_quality_maintainability_rating", "sqale_rating",
+      "ncloc_language_distribution");
 
   private final URI baseUrl;
   private final String authorization;
@@ -164,7 +166,8 @@ public final class SonarClient {
           whole(values, "security_hotspots"),
           rating(values, "software_quality_reliability_rating", "reliability_rating"),
           rating(values, "software_quality_security_rating", "security_rating"),
-          rating(values, "software_quality_maintainability_rating", "sqale_rating"));
+          rating(values, "software_quality_maintainability_rating", "sqale_rating"),
+          languages(values.get("ncloc_language_distribution")));
     } catch (IllegalArgumentException e) {
       throw new AnalysisException("Mesures de Sonar inattendues.", e);
     }
@@ -180,6 +183,24 @@ public final class SonarClient {
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException("Mesure illisible : " + metric, e);
     }
+  }
+
+  /** « java=15354;ts=2100 » : les langages, les plus nombreux d'abord. Un morceau illisible est ignoré. */
+  private static Map<String, Integer> languages(String distribution) {
+    Map<String, Integer> lines = new HashMap<>();
+    if (distribution != null) {
+      for (String part : distribution.split(";")) {
+        String[] pair = part.split("=");
+        if (pair.length == 2 && !pair[0].isBlank() && pair[1].matches("\\d{1,9}")) {
+          lines.put(pair[0].strip(), Integer.parseInt(pair[1]));
+        }
+      }
+    }
+    Map<String, Integer> sorted = new LinkedHashMap<>();
+    lines.entrySet().stream()
+        .sorted(Map.Entry.<String, Integer>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
+        .forEach(entry -> sorted.put(entry.getKey(), entry.getValue()));
+    return sorted;
   }
 
   private static int whole(Map<String, String> values, String metric) {

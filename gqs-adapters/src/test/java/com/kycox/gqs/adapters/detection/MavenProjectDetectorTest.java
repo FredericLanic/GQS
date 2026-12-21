@@ -124,11 +124,63 @@ class MavenProjectDetectorTest {
         .hasMessageContaining("Aucun pom.xml");
   }
 
+  @Test
+  void findsTheMavenModulesThatHoldTypeScript() throws IOException {
+    write("pom.xml", "<project><modules><module>core</module><module>modules/web</module></modules></project>");
+    write("core/pom.xml", "<project/>");
+    write("modules/web/pom.xml", "<project/>");
+    write("modules/web/package.json", "{}");
+    write("modules/web/tsconfig.json", "{}");
+
+    assertThat(detect().webModules()).containsExactly("modules/web");
+  }
+
+  @Test
+  void countsTheRootAsAWebModuleWhenItHoldsBothFiles() throws IOException {
+    write("pom.xml", "<project/>");
+    write("package.json", "{}");
+    write("tsconfig.json", "{}");
+
+    assertThat(detect().webModules()).containsExactly(".");
+  }
+
+  @Test
+  void ignoresAModuleWithOnlyOneOfTheTwoFilesOrAFolderThePomDoesNotDeclare() throws IOException {
+    write("pom.xml", "<project><modules><module>half</module></modules></project>");
+    write("half/pom.xml", "<project/>");
+    write("half/package.json", "{}");
+    write("stray/package.json", "{}");
+    write("stray/tsconfig.json", "{}");
+
+    assertThat(detect().webModules()).isEmpty();
+  }
+
+  @Test
+  void leavesAsideAModuleWhoseFolderNameIsNotSafe() throws IOException {
+    write("pom.xml", "<project><modules><module>my web</module></modules></project>");
+    write("my web/pom.xml", "<project/>");
+    write("my web/package.json", "{}");
+    write("my web/tsconfig.json", "{}");
+
+    assertThat(detect().webModules()).isEmpty();
+  }
+
+  @Test
+  void neverReadsThePackageNorTheTsconfig() throws IOException {
+    write("pom.xml", "<project/>");
+    Files.write(sources.resolve("package.json"), new byte[ProjectFiles.MAXIMUM_SIZE + 1]);
+    write("tsconfig.json", "pas du json");
+
+    assertThat(detect().webModules()).containsExactly(".");
+  }
+
   private ProjectDescription detect() {
     return new MavenProjectDetector().detect(sources);
   }
 
   private void write(String name, String content) throws IOException {
-    Files.writeString(sources.resolve(name), content);
+    Path file = sources.resolve(name);
+    Files.createDirectories(file.getParent());
+    Files.writeString(file, content);
   }
 }
