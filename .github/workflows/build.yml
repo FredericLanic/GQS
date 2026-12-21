@@ -18,7 +18,12 @@
 name: Build
 
 on:
+  # Une pull request qui ne change que de la documentation ou des skills n'a rien à compiler.
+  # Le push sur develop reste complet : develop est toujours construit et analysé.
   pull_request:
+    paths-ignore:
+      - '**/*.md'
+      - '.claude/**'
   push:
     branches: [ develop ]
 
