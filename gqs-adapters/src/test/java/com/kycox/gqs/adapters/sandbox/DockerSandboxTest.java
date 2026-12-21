@@ -65,6 +65,17 @@ class DockerSandboxTest {
   }
 
   @Test
+  void givesTheVolumeOfTheBuildOnceAStepHasRun() {
+    SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
+    assertThatThrownBy(session::outputs).isInstanceOf(SandboxException.class);
+
+    session.run(step());
+
+    DockerBuildOutputs outputs = (DockerBuildOutputs) session.outputs();
+    assertThat(commands.getFirst()).isEqualTo("volume create " + outputs.volume());
+  }
+
+  @Test
   void runsTheStepsInTheImageOfTheJavaOfTheProject() {
     SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_17);
     session.run(step());

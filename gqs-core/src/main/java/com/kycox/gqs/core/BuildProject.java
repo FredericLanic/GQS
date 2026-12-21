@@ -18,7 +18,10 @@ package com.kycox.gqs.core;
 
 import java.nio.file.Path;
 
-/** Cas d'usage : construire et tester un projet cloné, dans un bac à sable détruit à la fin. */
+/**
+ * Cas d'usage : construire et tester un projet cloné, dans un bac à sable. Le bac à sable reste ouvert dans le
+ * {@link BuiltProject} rendu, pour que l'analyse lise ce que le build a produit ; l'appelant le ferme.
+ */
 public final class BuildProject {
 
   private final Sandbox sandbox;
@@ -29,9 +32,14 @@ public final class BuildProject {
     this.recipe = recipe;
   }
 
-  public BuildResult build(Path sources, ProjectDescription project) {
-    try (SandboxSession session = sandbox.open(sources, project.java())) {
-      return recipe.build(session, project);
+  /** Si le build lève une exception, le bac à sable est détruit ici : personne n'a reçu de quoi le fermer. */
+  public BuiltProject build(Path sources, ProjectDescription project) {
+    SandboxSession session = sandbox.open(sources, project.java());
+    try {
+      return new BuiltProject(recipe.build(session, project), session);
+    } catch (RuntimeException | Error failure) {
+      session.close();
+      throw failure;
     }
   }
 }

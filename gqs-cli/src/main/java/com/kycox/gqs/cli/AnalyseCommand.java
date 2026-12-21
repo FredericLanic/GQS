@@ -20,6 +20,8 @@ import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
+import com.kycox.gqs.core.BuiltProject;
+import com.kycox.gqs.core.BuiltProject;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.FetchedProject;
@@ -93,8 +95,8 @@ final class AnalyseCommand implements Callable<Integer> {
     PrintWriter err = spec.commandLine().getErr();
     try (Interruption interruption =
         interruptions.apply(() -> err.println("Analyse interrompue : nettoyage en cours."))) {
-      try {
-        BuildResult result = buildProject.build(fetched.repository().directory(), fetched.project());
+      try (BuiltProject built = buildProject.build(fetched.repository().directory(), fetched.project())) {
+        BuildResult result = built.result();
         if (result.status() != BuildStatus.SUCCEEDED && interruption.happened()) {
           return CommandLine.ExitCode.SOFTWARE;
         }

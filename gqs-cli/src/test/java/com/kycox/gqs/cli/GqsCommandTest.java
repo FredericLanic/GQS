@@ -18,6 +18,7 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
@@ -82,6 +83,12 @@ class GqsCommandTest {
       @Override
       public StepResult run(BuildStep step) {
         return new StepResult(0, false, "");
+      }
+
+      @Override
+      public BuildOutputs outputs() {
+        return new BuildOutputs() {
+        };
       }
 
       @Override

@@ -24,6 +24,9 @@ public interface SandboxSession extends AutoCloseable {
    */
   StepResult run(BuildStep step);
 
+  /** Ce que les étapes ont produit ; valable tant que le bac à sable n'est pas détruit. */
+  BuildOutputs outputs();
+
   /** Détruit le bac à sable et tout ce qu'il contient. */
   @Override
   void close();

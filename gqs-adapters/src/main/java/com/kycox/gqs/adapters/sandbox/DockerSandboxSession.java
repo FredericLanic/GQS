@@ -79,6 +79,14 @@ final class DockerSandboxSession implements SandboxSession {
     this.step = name + "-step";
   }
 
+  @Override
+  public DockerBuildOutputs outputs() {
+    if (!prepared) {
+      throw new SandboxException("Aucune étape n'a tourné : le bac à sable n'a rien produit.", null);
+    }
+    return new DockerBuildOutputs(volume);
+  }
+
   /** Le réseau des étapes est fermé ; seul le proxy est aussi sur un réseau ouvert. */
   private void prepare() {
     require("volume", "create", volume);

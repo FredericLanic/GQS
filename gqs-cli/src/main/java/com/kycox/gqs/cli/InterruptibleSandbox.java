@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.Sandbox;
@@ -40,6 +41,11 @@ final class InterruptibleSandbox implements Sandbox {
       @Override
       public StepResult run(BuildStep step) {
         return session.run(step);
+      }
+
+      @Override
+      public BuildOutputs outputs() {
+        return session.outputs();
       }
 
       @Override
