@@ -51,6 +51,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D34 | TypeScript : Node et tsconfig | Seul le Node de l'image du scanner est lancé (`sonar.nodejs.executable`) : le Node du build ne l'est jamais. GQS écrit son propre `tsconfig` (`sonar.typescript.tsconfigPaths`) : celui du dépôt, avec ses `extends` et `paths`, n'est pas lu. `node_modules` n'est pas monté (analyse un peu moins précise, à mesurer avant de changer) |
 | D35 | TypeScript : couverture | La préparation du scanner (sans réseau) lit `coverage/lcov.info` et `target/coverage/lcov.info` de chaque module web dans le volume du build, en lecture seule, coupe à 8 Mio, retire les fichiers au chemin absolu ou qui sort du dépôt, et préfixe chaque chemin du dossier du module. Le rapport vient du build d'un inconnu : il se lit, il ne se croit pas (G8) |
 | D36 | Rapport : langages | `gqs analyse` écrit les langages que Sonar a réellement comptés : `Code : 15354 lignes (java 13254, ts 2100)`. Un TypeScript non reconnu ne se cache plus derrière une note |
+| D37 | Verdict (G8a) | Trois états : `PUBLISHABLE` (tous les contrôles faits et réussis), `REJECTED` (au moins un échec), `UNCERTAIN` (aucun échec mais une mesure manque, ou aucun contrôle). Code de sortie : 0 pour `PUBLISHABLE`, 1 sinon (D15). Chaque contrôle a une portée (`global`, `java`, `typescript`) : un échec dans une techno refuse tout le dépôt, une couverture globale élevée ne cache pas une techno mal testée. Une couverture absente n'est jamais zéro : elle n'est pas évaluée. Le verdict se déduit des contrôles, il ne peut pas les contredire. Le JSON et le branchement dans `gqs analyse` viennent en G8b |
 
 ## Limites connues
 - **Place disque d'un bac à sable** : pas limitée.
@@ -120,6 +121,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G7 | Analyse Sonar dans le conteneur de confiance (terminée ; D28 à D32) |
 | G7-ts | TypeScript des modules web jugé par Sonar, avec sa couverture (terminée ; D33 à D36) |
 | G7b | Contrôles de sécurité en plus de Sonar (D14), un `QualityCheck` chacun |
-| G8 | Verdict JSON |
+| G8a | Cœur du verdict : trois états, contrôles par techno, code de sortie (D37) |
+| G8b | Verdict JSON, option `--json`, branchement des contrôles existants |
 | G9 | File d'attente : `gqs ajoute <url>`, `gqs traite` |
 | W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |
