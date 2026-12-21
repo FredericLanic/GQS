@@ -20,7 +20,8 @@ Que `gqs analyse` dise `publiable`, `refusé` ou `incertain`, sorte avec le code
 - `mvnw verify` complet, couverture de 80 % par classe tenue : 357 tests (core 123, adapters 170 dont 5 sautés, cli 64).
 - Tests : `QualityChecksTest`, `VerdictJsonTest`, et dans `GqsCommandTest` le verdict affiché, le code de sortie 0 ou 1,
   le JSON d'un dépôt publiable et d'un dépôt refusé, un fichier impossible à écrire.
-- **Pas d'essai réel** sur Ladybug avec ce changement : non vérifié.
+- **Essai réel du 21/12/2026** sur Ladybug (commit `23661ef`) : verdict `publiable`, code de sortie 0, JSON écrit
+  avec le format 1 (couverture 97,1 %, barrière « GQS » réussie). Détail dans `G8c.md`.
 
 ## Limites
 - Seulement deux contrôles, sur le dépôt entier. Le détail par techno (java, typescript) demande des mesures Sonar par
