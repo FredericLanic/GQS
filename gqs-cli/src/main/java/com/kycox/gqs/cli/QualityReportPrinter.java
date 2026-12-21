@@ -18,6 +18,7 @@ package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.CheckResult;
 import com.kycox.gqs.core.CheckStatus;
+import com.kycox.gqs.core.CoverageCounts;
 import com.kycox.gqs.core.GateCondition;
 import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.Judgement;
@@ -44,6 +45,9 @@ final class QualityReportPrinter {
     }
     out.println("          Couverture  : " + measures.coverage().map(QualityReportPrinter::percent)
         .orElse("absente (aucun rapport de couverture lu : la barrière ne la voit pas)"));
+    if (!measures.coverageByLanguage().isEmpty()) {
+      out.println("          Par langage : " + coverages(measures));
+    }
     out.println("          Duplication : " + percent(measures.duplication()));
     out.println("          Code        : " + measures.linesOfCode() + " lignes" + languages(measures));
     out.println("          Bugs " + measures.bugs() + ", vulnérabilités " + measures.vulnerabilities()
@@ -81,6 +85,17 @@ final class QualityReportPrinter {
     return " (" + measures.linesByLanguage().entrySet().stream()
         .map(entry -> entry.getKey() + " " + entry.getValue())
         .collect(Collectors.joining(", ")) + ")";
+  }
+
+  /** La couverture de chaque langage que Sonar a mesuré (le verdict ne juge que java et typescript). */
+  private static String coverages(QualityMeasures measures) {
+    return measures.coverageByLanguage().entrySet().stream()
+        .map(entry -> entry.getKey() + " " + coverage(entry.getValue()))
+        .collect(Collectors.joining(", "));
+  }
+
+  private static String coverage(CoverageCounts counts) {
+    return counts.percent().isPresent() ? percent(counts.percent().getAsDouble()) : "rien à couvrir";
   }
 
   private static String percent(double value) {

@@ -21,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
 import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.CoverageCounts;
 import com.kycox.gqs.core.GateStatus;
+import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.Rating;
 import java.io.IOException;
@@ -265,6 +267,96 @@ class SonarClientTest {
     answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
     answerMetrics("coverage");
     answer("/api/measures/component", "200 {\"component\":{\"measures\":[{\"metric\":\"coverage\",\"value\":\"beaucoup\"}]}}");
+
+    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
+  }
+
+  private static String file(String language, int toCover, int uncovered, int conditions, int uncoveredConditions) {
+    return "{\"language\":\"" + language + "\",\"measures\":["
+        + "{\"metric\":\"lines_to_cover\",\"value\":\"" + toCover + "\"},"
+        + "{\"metric\":\"uncovered_lines\",\"value\":\"" + uncovered + "\"},"
+        + "{\"metric\":\"conditions_to_cover\",\"value\":\"" + conditions + "\"},"
+        + "{\"metric\":\"uncovered_conditions\",\"value\":\"" + uncoveredConditions + "\"}]}";
+  }
+
+  private static String page(int total, String... files) {
+    return "200 {\"paging\":{\"total\":" + total + "},\"components\":[" + String.join(",", files) + "]}";
+  }
+
+  private QualityMeasures measuresWithFiles(String... pages) {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("ncloc");
+    answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
+    answer("/api/measures/component_tree", pages);
+    return client.report(KEY).measures();
+  }
+
+  @Test
+  void addsUpTheCoverageOfEachLanguageFileByFile() {
+    QualityMeasures measures = measuresWithFiles(page(4,
+        file("java", 10, 2, 4, 1), file("java", 20, 0, 0, 0), file("ts", 5, 5, 0, 0),
+        "{\"language\":\"java\",\"measures\":[{\"metric\":\"ncloc\",\"value\":\"9\"}]}"));
+
+    assertThat(measures.coverageByLanguage()).containsOnlyKeys("java", "ts");
+    assertThat(measures.coverageByLanguage().get("java")).isEqualTo(new CoverageCounts(34, 3));
+    assertThat(measures.coverageByLanguage().get("ts")).isEqualTo(new CoverageCounts(5, 5));
+  }
+
+  @Test
+  void readsEveryPageOfFiles() {
+    QualityMeasures measures = measuresWithFiles(page(3, file("java", 10, 1, 0, 0), file("java", 10, 1, 0, 0)),
+        page(3, file("java", 10, 1, 0, 0)));
+
+    assertThat(measures.coverageByLanguage().get("java")).isEqualTo(new CoverageCounts(30, 3));
+  }
+
+  @Test
+  void doesNotJudgeASumThatStopsBeforeTheTotal() {
+    QualityMeasures measures = measuresWithFiles(page(9, file("java", 10, 1, 0, 0)), page(9));
+
+    assertThat(measures.coverageByLanguage()).isEmpty();
+  }
+
+  @Test
+  void ignoresFilesWithAStrangeLanguage() {
+    QualityMeasures measures = measuresWithFiles(page(3, file("Java Script!", 10, 1, 0, 0), file("", 10, 1, 0, 0),
+        file("kt", 10, 1, 0, 0)));
+
+    assertThat(measures.coverageByLanguage()).containsOnlyKeys("kt");
+  }
+
+  @Test
+  void hasNoCoverageByLanguageWhenSonarDoesNotAnswer() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("ncloc");
+    answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
+
+    assertThat(client.report(KEY).measures().coverageByLanguage()).isEmpty();
+  }
+
+  @Test
+  void doesNotGuessWhenThereAreTooManyFiles() {
+    QualityMeasures measures = measuresWithFiles(page(1_000_000, file("java", 10, 1, 0, 0)));
+
+    assertThat(measures.coverageByLanguage()).isEmpty();
+  }
+
+  @Test
+  void refusesCountsThatAreNotWholeNumbers() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("ncloc");
+    answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
+    answer("/api/measures/component_tree", page(1, file("java", 10, 1, 0, 0).replace("\"10\"", "\"dix\"")));
+
+    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
+  }
+
+  @Test
+  void refusesMoreUncoveredThanToCover() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("ncloc");
+    answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
+    answer("/api/measures/component_tree", page(1, file("java", 10, 11, 0, 0)));
 
     assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
   }
