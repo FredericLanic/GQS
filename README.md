@@ -121,6 +121,8 @@ recevoir le jeton Sonar : le bac à sable ne le voit jamais. Son réseau ne mèn
    `export GQS_SONAR_TOKEN=squ_…` (Mac, Linux). **Ne jamais y mettre le jeton d'administration.**
 
 `gqs analyse` vérifie Sonar et le jeton **avant** le clone : sans eux, il s'arrête tout de suite avec la marche à suivre.
+Pendant le travail, l'avancement s'écrit sur la sortie d'erreur (clone, étapes du bac à sable, Sonar), avec un signe de vie
+toutes les 30 secondes ; le rapport seul est sur la sortie standard.
 Chaque dépôt devient un projet Sonar `gqs:auteur:depot`. Sans rapport JaCoCo dans le build du projet, la couverture est
 annoncée « absente » (la barrière ne la voit pas). Les projets de Sonar ne sont pas supprimés.
 
