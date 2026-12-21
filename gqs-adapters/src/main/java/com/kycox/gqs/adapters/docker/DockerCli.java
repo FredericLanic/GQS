@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.adapters.docker;
 
 import com.kycox.gqs.core.StepResult;
 import java.time.Duration;
@@ -22,7 +22,7 @@ import java.util.List;
 
 /** La commande {@code docker}. */
 @FunctionalInterface
-interface DockerCli {
+public interface DockerCli {
 
   /** Lance {@code docker} avec ces arguments, et l'arrête au bout de la durée maximale. */
   StepResult run(List<String> arguments, Duration timeout);

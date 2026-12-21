@@ -37,6 +37,12 @@ class ArchitectureTest {
           .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..");
 
   @ArchTest
+  static final ArchRule ADAPTERS_DO_NOT_DEPEND_ON_THE_COMMAND_LINE =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.cli..");
+
+  @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =
       slices().matching("com.kycox.gqs.(*)..").should().beFreeOfCycles();
 }

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.sandbox;
 
+import com.kycox.gqs.adapters.docker.DockerCli;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.SandboxException;

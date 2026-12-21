@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.adapters.docker;
 
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.StepResult;
@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /** Lance la commande {@code docker} du poste. Les arguments sont transmis tels quels, sans shell. */
-final class ProcessDockerCli implements DockerCli {
+public final class ProcessDockerCli implements DockerCli {
 
   private static final int KEPT_OUTPUT = 64 * 1024;
   private static final Duration LAST_OUTPUT_WAIT = Duration.ofSeconds(5);
@@ -40,7 +40,7 @@ final class ProcessDockerCli implements DockerCli {
 
   private final List<String> executable;
 
-  ProcessDockerCli(List<String> executable) {
+  public ProcessDockerCli(List<String> executable) {
     this.executable = List.copyOf(executable);
   }
 

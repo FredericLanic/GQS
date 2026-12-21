@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.adapters.sandbox;
+package com.kycox.gqs.adapters.docker;
 
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.StepResult;
@@ -22,14 +22,14 @@ import java.time.Duration;
 import java.util.List;
 
 /** Le Docker du poste, pour les tests qui en ont besoin. */
-final class RealDocker {
+public final class RealDocker {
 
   private static final DockerCli CLI = new ProcessDockerCli(List.of("docker"));
 
   private RealDocker() {
   }
 
-  static boolean runsLinuxContainers() {
+  public static boolean runsLinuxContainers() {
     try {
       StepResult info = run(Duration.ofSeconds(30), "info", "--format", "{{.OSType}}");
       return info.succeeded() && info.output().contains("linux");
@@ -38,7 +38,7 @@ final class RealDocker {
     }
   }
 
-  static StepResult run(Duration timeout, String... arguments) {
+  public static StepResult run(Duration timeout, String... arguments) {
     return CLI.run(List.of(arguments), timeout);
   }
 }

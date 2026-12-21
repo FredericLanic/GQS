@@ -19,6 +19,8 @@ package com.kycox.gqs.adapters.sandbox;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.RealDocker;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.core.NetworkAccess;
