@@ -46,7 +46,7 @@ images, puis `mvnw verify`) ; 2 : vérification impossible (Docker ou réseau).
 
 ## Utiliser
 
-Après la construction, avec `JAVA_HOME` sur le JDK 25 (un Java plus ancien refuse le jar) :
+Après la construction, avec `JAVA_HOME` sur le JDK 25 (avec un Java plus ancien, le jar répond « GQS demande Java 25 » et s'arrête avec le code 1) :
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
