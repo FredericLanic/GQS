@@ -53,6 +53,7 @@ services:
       - "127.0.0.1:9000:9000"
     networks:
       - sonarnet
+      - scan
 
   db:
     # PostgreSQL 15 à 18 pris en charge par SonarQube Community Build.
@@ -82,3 +83,8 @@ volumes:
 networks:
   sonarnet:
     driver: bridge
+  # Réseau fermé (sans sortie) où seul SonarQube est présent : le conteneur de confiance qui lance l'analyse y
+  # rejoint Sonar (alias sonarqube) sans voir PostgreSQL, internet ni le poste. Nom : gqs-sonar_scan.
+  scan:
+    driver: bridge
+    internal: true

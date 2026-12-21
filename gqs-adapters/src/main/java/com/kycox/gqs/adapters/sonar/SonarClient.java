@@ -1,0 +1,245 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.adapters.sonar;
+
+import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.GateCondition;
+import com.kycox.gqs.core.GateStatus;
+import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.Rating;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * L'API web de SonarQube : état du serveur, fin du calcul d'une analyse, barrière qualité et mesures.
+ * Le serveur est local et de confiance, mais ses réponses contiennent des noms venus du dépôt jugé : la taille lue
+ * est limitée et seuls les champs attendus sont gardés.
+ */
+public final class SonarClient {
+
+  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+  private static final int MAXIMUM_BODY = 4 * 1024 * 1024;
+  private static final DateTimeFormatter SONAR_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssxx");
+
+  private static final List<String> WANTED_METRICS = List.of("coverage", "duplicated_lines_density", "ncloc", "bugs",
+      "vulnerabilities", "security_hotspots", "software_quality_reliability_rating", "reliability_rating",
+      "software_quality_security_rating", "security_rating", "software_quality_maintainability_rating", "sqale_rating");
+
+  private final URI baseUrl;
+  private final String authorization;
+  private final Duration pollInterval;
+  private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+  private final JsonMapper json = JsonMapper.builder().build();
+
+  /**
+   * @param baseUrl adresse du serveur, par exemple {@code http://localhost:9000}
+   * @param pollInterval pause entre deux questions pendant l'attente du calcul
+   */
+  public SonarClient(URI baseUrl, SonarToken token, Duration pollInterval) {
+    this.baseUrl = baseUrl;
+    this.authorization = "Basic "
+        + Base64.getEncoder().encodeToString((token.value() + ":").getBytes(StandardCharsets.UTF_8));
+    this.pollInterval = pollInterval;
+  }
+
+  /** @throws AnalysisException serveur injoignable ou pas prêt, ou jeton refusé */
+  public void checkReady() {
+    JsonNode status = get("/api/system/status");
+    if (!"UP".equals(status.path("status").asString())) {
+      throw new AnalysisException("Sonar n'est pas prêt (état : " + status.path("status").asString("inconnu")
+          + "). Démarrez-le : infra/sonar/demarrer-sonar.ps1 (ou .sh) et attendez qu'il réponde.");
+    }
+    if (!get("/api/authentication/validate").path("valid").asBoolean(false)) {
+      throw new AnalysisException("Jeton Sonar refusé : vérifiez la variable " + SonarToken.VARIABLE + ".");
+    }
+  }
+
+  /**
+   * Attend que Sonar ait fini de calculer l'analyse envoyée après {@code notBefore}.
+   *
+   * @throws AnalysisException le calcul a échoué, ou n'a pas fini dans le temps donné
+   */
+  public void awaitAnalysis(String projectKey, Instant notBefore, Duration timeout) {
+    Instant deadline = Instant.now().plus(timeout);
+    while (true) {
+      JsonNode task = get("/api/ce/component?component=" + encode(projectKey));
+      JsonNode current = task.path("current");
+      if (task.path("queue").isEmpty() && isSubmittedAfter(current, notBefore)) {
+        String status = current.path("status").asString("");
+        if ("SUCCESS".equals(status)) {
+          return;
+        }
+        if ("FAILED".equals(status) || "CANCELED".equals(status)) {
+          throw new AnalysisException("Sonar n'a pas pu calculer l'analyse (état : " + status + ").");
+        }
+      }
+      if (Instant.now().isAfter(deadline)) {
+        throw new AnalysisException("Sonar n'a pas fini de calculer l'analyse en " + timeout.toMinutes() + " minutes.");
+      }
+      pause();
+    }
+  }
+
+  /** @throws AnalysisException le projet n'a pas de barrière, ou les réponses de Sonar sont inattendues */
+  public QualityReport report(String projectKey) {
+    JsonNode gate = get("/api/qualitygates/project_status?projectKey=" + encode(projectKey)).path("projectStatus");
+    GateStatus status = switch (gate.path("status").asString("")) {
+      case "OK" -> GateStatus.PASSED;
+      case "ERROR" -> GateStatus.FAILED;
+      default -> throw new AnalysisException("Le projet n'a pas de barrière qualité évaluée (état : "
+          + gate.path("status").asString("absent") + ").");
+    };
+    List<GateCondition> conditions = new ArrayList<>();
+    for (JsonNode condition : gate.path("conditions")) {
+      conditions.add(new GateCondition(condition.path("metricKey").asString(""),
+          !"ERROR".equals(condition.path("status").asString("")), condition.path("actualValue").asString(""),
+          condition.path("errorThreshold").asString("")));
+    }
+    return new QualityReport(status, conditions, measures(projectKey), dashboard(projectKey));
+  }
+
+  private QualityMeasures measures(String projectKey) {
+    Set<String> existing = new HashSet<>();
+    for (JsonNode metric : get("/api/metrics/search?ps=500").path("metrics")) {
+      existing.add(metric.path("key").asString(""));
+    }
+    List<String> asked = WANTED_METRICS.stream().filter(existing::contains).toList();
+    Map<String, String> values = new HashMap<>();
+    if (!asked.isEmpty()) {
+      JsonNode component = get("/api/measures/component?component=" + encode(projectKey) + "&metricKeys="
+          + String.join(",", asked)).path("component");
+      for (JsonNode measure : component.path("measures")) {
+        values.put(measure.path("metric").asString(""), measure.path("value").asString(""));
+      }
+    }
+    try {
+      return new QualityMeasures(number(values, "coverage"), number(values, "duplicated_lines_density").orElse(0.0),
+          whole(values, "ncloc"), whole(values, "bugs"), whole(values, "vulnerabilities"),
+          whole(values, "security_hotspots"),
+          rating(values, "software_quality_reliability_rating", "reliability_rating"),
+          rating(values, "software_quality_security_rating", "security_rating"),
+          rating(values, "software_quality_maintainability_rating", "sqale_rating"));
+    } catch (IllegalArgumentException e) {
+      throw new AnalysisException("Mesures de Sonar inattendues.", e);
+    }
+  }
+
+  private static Optional<Double> number(Map<String, String> values, String metric) {
+    String value = values.get(metric);
+    if (value == null || value.isBlank()) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(Double.parseDouble(value));
+    } catch (NumberFormatException e) {
+      throw new IllegalArgumentException("Mesure illisible : " + metric, e);
+    }
+  }
+
+  private static int whole(Map<String, String> values, String metric) {
+    return number(values, metric).map(Double::intValue).orElse(0);
+  }
+
+  /** Une note absente est la pire : l'absence ne doit jamais passer pour un A. */
+  private static Rating rating(Map<String, String> values, String modern, String classic) {
+    Optional<Double> score = number(values, modern).or(() -> number(values, classic));
+    return score.map(value -> Rating.fromScore(value.intValue())).orElse(Rating.E);
+  }
+
+  private static boolean isSubmittedAfter(JsonNode task, Instant notBefore) {
+    String submitted = task.path("submittedAt").asString("");
+    try {
+      return !submitted.isEmpty() && !OffsetDateTime.parse(submitted, SONAR_TIME).toInstant().isBefore(notBefore);
+    } catch (DateTimeParseException e) {
+      throw new AnalysisException("Date de calcul inattendue dans la réponse de Sonar.", e);
+    }
+  }
+
+  private String dashboard(String projectKey) {
+    return baseUrl.resolve("/dashboard?id=" + encode(projectKey)).toString();
+  }
+
+  private static String encode(String text) {
+    return URLEncoder.encode(text, StandardCharsets.UTF_8);
+  }
+
+  private JsonNode get(String path) {
+    HttpRequest request = HttpRequest.newBuilder(baseUrl.resolve(path)).timeout(REQUEST_TIMEOUT)
+        .header("Authorization", authorization).GET().build();
+    try {
+      HttpResponse<InputStream> response = http.send(request, HttpResponse.BodyHandlers.ofInputStream());
+      String body = read(response.body());
+      if (response.statusCode() == 401 || response.statusCode() == 403) {
+        throw new AnalysisException("Jeton Sonar refusé (code " + response.statusCode() + ") : vérifiez la variable "
+            + SonarToken.VARIABLE + " et les droits du compte.");
+      }
+      if (response.statusCode() != 200) {
+        throw new AnalysisException("Sonar a répondu par le code " + response.statusCode() + " à " + path + ".");
+      }
+      return json.readTree(body);
+    } catch (IOException e) {
+      throw new AnalysisException("Sonar est injoignable à " + baseUrl + " : démarrez-le avec infra/sonar/demarrer-sonar.", e);
+    } catch (JacksonException e) {
+      throw new AnalysisException("Réponse de Sonar illisible.", e);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AnalysisException("Analyse interrompue.", e);
+    }
+  }
+
+  private static String read(InputStream body) throws IOException {
+    try (body) {
+      byte[] bytes = body.readNBytes(MAXIMUM_BODY + 1);
+      if (bytes.length > MAXIMUM_BODY) {
+        throw new AnalysisException("Réponse de Sonar trop grande.");
+      }
+      return new String(bytes, StandardCharsets.UTF_8);
+    }
+  }
+
+  private void pause() {
+    try {
+      Thread.sleep(pollInterval);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AnalysisException("Analyse interrompue.", e);
+    }
+  }
+}
