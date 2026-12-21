@@ -35,6 +35,34 @@ class ProjectDescriptionTest {
   }
 
   @ParameterizedTest
+  @ValueSource(strings = {".", "web", "modules/ladybug-web", "a_b/c.d-e"})
+  void keepsAWebModuleWithASafeName(String module) {
+    ProjectDescription project =
+        new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of(), List.of(module));
+
+    assertThat(project.webModules()).containsExactly(module);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"", "..", "../web", "a/../b", "/etc", "-Dx", ".hidden", "a b", "a,b", "a;b", "$(x)", "a//b",
+      "a/"})
+  void refusesAWebModuleWhoseNameCouldChangeTheScannerProperties(String module) {
+    List<String> modules = List.of(module);
+
+    assertThatThrownBy(() -> new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of(), modules))
+        .isInstanceOf(InvalidProjectConfigurationException.class);
+  }
+
+  @Test
+  void hasNoWebModuleByDefaultAndCanBeGivenSome() {
+    ProjectDescription project = new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of("ci"));
+
+    assertThat(project.webModules()).isEmpty();
+    assertThat(project.withWebModules(List.of("web")))
+        .isEqualTo(new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of("ci"), List.of("web")));
+  }
+
+  @ParameterizedTest
   @ValueSource(strings = {"", "-D", "a b", "a,b", "!ci", "a;b", "$(x)"})
   void refusesAProfileThatCouldChangeTheMavenCommand(String profile) {
     List<String> profiles = List.of(profile);

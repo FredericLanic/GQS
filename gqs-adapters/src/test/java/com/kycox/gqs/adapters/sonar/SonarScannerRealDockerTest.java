@@ -52,22 +52,35 @@ class SonarScannerRealDockerTest {
     Files.createDirectories(clone.resolve("module"));
     Files.writeString(clone.resolve("module").resolve("sonar-project.properties"), "sonar.exclusions=**");
     Files.writeString(clone.resolve("module").resolve("Main.java"), "class Main {}");
+    String build = "gqs-test-build" + System.nanoTime();
+    assertThat(RealDocker.run(TIMEOUT, "run", "--rm", "--volume", build + ":/build", "alpine:3", "sh", "-c",
+        "mkdir -p /build/src/module/target/coverage /build/src/other/coverage"
+            + " && printf 'TN:\\nSF:src/a.ts\\nDA:1,1\\nend_of_record\\nSF:/etc/passwd\\nDA:1,1\\nend_of_record\\n"
+            + "SF:../../x.ts\\nDA:1,1\\nend_of_record\\nSF:src/b.ts\\nDA:2,0\\nend_of_record\\n'"
+            + " > /build/src/module/target/coverage/lcov.info"
+            + " && printf 'SF:src/c.ts\\nend_of_record\\n' > /build/src/other/coverage/lcov.info"
+            + " && mkdir -p /build/src/other/target/coverage && ln -s /etc/passwd /build/src/other/target/coverage/lcov.info").succeeded()).isTrue();
     List<String> warnings = new ArrayList<>();
     SonarScannerContainer scanner = new SonarScannerContainer(new ProcessDockerCli(List.of("docker")),
         SonarSettings.defaults(), new SonarToken("squ_inutile"), new ResourceLimits("256m", 1, 64), warnings::add);
     String name = "gqs-test" + System.nanoTime();
 
     try {
-      scanner.copySources(name, clone, "alpine:3");
+      scanner.copySources(name, clone, "alpine:3", List.of("module", "other"), build);
 
       StepResult seen = RealDocker.run(TIMEOUT, "run", "--rm", "--network", "none", "--volume",
           name + "-scan:/scan:ro", "alpine:3", "sh", "-c",
-          "find /scan -exec stat -c '%n %u' {} + | sort; cat /scan/src/module/Main.java");
+          "find /scan -exec stat -c '%n %u' {} + | sort; cat /scan/src/module/Main.java /scan/tsconfig.gqs.json"
+              + " /scan/lcov.info");
       assertThat(seen.output()).contains("/scan/src/module/Main.java 1000", "/scan/empty.properties 1000",
-          "class Main {}");
+          "/scan/tsconfig.gqs.json 1000", "/scan/lcov.info 1000", "class Main {}",
+          "\"include\": [\"src/module/src/**/*\", \"src/other/src/**/*\"]",
+          "SF:module/src/a.ts", "SF:module/src/b.ts", "SF:other/src/c.ts");
+      assertThat(seen.output()).doesNotContain("root:x").doesNotContain("/etc/passwd").doesNotContain("x.ts");
       assertThat(seen.output()).doesNotContain(".git").doesNotContain("/scan/src/sonar-project.properties");
     } finally {
       scanner.destroy(name);
+      RealDocker.run(TIMEOUT, "volume", "rm", "--force", build);
     }
 
     assertThat(RealDocker.run(TIMEOUT, "volume", "inspect", name + "-scan").succeeded()).isFalse();

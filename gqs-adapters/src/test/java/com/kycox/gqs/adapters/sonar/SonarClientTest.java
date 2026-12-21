@@ -18,6 +18,7 @@ package com.kycox.gqs.adapters.sonar;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.entry;
 
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.GateStatus;
@@ -187,8 +188,9 @@ class SonarClientTest {
         + "\"actualValue\":\"4\"}]}}");
     answerMetrics("coverage", "duplicated_lines_density", "ncloc", "bugs", "vulnerabilities", "security_hotspots",
         "software_quality_reliability_rating", "software_quality_security_rating",
-        "software_quality_maintainability_rating", "autre");
+        "software_quality_maintainability_rating", "ncloc_language_distribution", "autre");
     answer("/api/measures/component", "200 {\"component\":{\"measures\":["
+        + "{\"metric\":\"ncloc_language_distribution\",\"value\":\"ts=2100;java=15354;css=11\"},"
         + "{\"metric\":\"coverage\",\"value\":\"97.3\"},{\"metric\":\"duplicated_lines_density\",\"value\":\"0.5\"},"
         + "{\"metric\":\"ncloc\",\"value\":\"17465\"},{\"metric\":\"bugs\",\"value\":\"2\"},"
         + "{\"metric\":\"vulnerabilities\",\"value\":\"1\"},{\"metric\":\"security_hotspots\",\"value\":\"3\"},"
@@ -212,6 +214,8 @@ class SonarClientTest {
     assertThat(report.measures().reliability()).isEqualTo(Rating.A);
     assertThat(report.measures().security()).isEqualTo(Rating.D);
     assertThat(report.measures().maintainability()).isEqualTo(Rating.B);
+    assertThat(report.measures().linesByLanguage()).containsExactly(
+        entry("java", 15354), entry("ts", 2100), entry("css", 11));
     assertThat(report.dashboard()).isEqualTo(
         "http://127.0.0.1:" + sonar.port() + "/dashboard?id=gqs%3Aauteur%3Adepot");
   }
@@ -229,6 +233,16 @@ class SonarClientTest {
     assertThat(report.measures().coverage()).isEmpty();
     assertThat(report.measures().reliability()).isEqualTo(Rating.A);
     assertThat(report.measures().security()).isEqualTo(Rating.E);
+  }
+
+  @Test
+  void ignoresALanguageDistributionItCannotRead() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("ncloc_language_distribution");
+    answer("/api/measures/component", "200 {\"component\":{\"measures\":["
+        + "{\"metric\":\"ncloc_language_distribution\",\"value\":\"java=12;=3;ts=abc;x=1=2;;kt=7\"}]}}");
+
+    assertThat(client.report(KEY).measures().linesByLanguage()).containsOnlyKeys("java", "kt");
   }
 
   @Test

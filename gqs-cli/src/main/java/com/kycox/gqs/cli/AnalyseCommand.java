@@ -127,7 +127,8 @@ final class AnalyseCommand implements Callable<Integer> {
     PrintWriter out = spec.commandLine().getOut();
     ClonedRepository repository = fetched.repository();
     QualityReport report = analyser.analyse(
-        new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs()));
+        new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs(),
+            fetched.project().webModules()));
     QualityReportPrinter.print(out, report);
     return CommandLine.ExitCode.OK;
   }

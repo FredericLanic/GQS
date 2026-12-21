@@ -22,6 +22,7 @@ import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.ProjectDetector;
 import com.kycox.gqs.core.UnsupportedProjectException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalInt;
 
@@ -46,13 +47,33 @@ public final class MavenProjectDetector implements ProjectDetector {
           : "Aucun pom.xml à la racine : seuls les projets Maven sont pris en charge.");
     }
     GqsConfig config = configReader.read(files);
-    if (config.java().isPresent()) {
-      return description(config.java(), DetectionSource.GQS_YML, config);
-    }
-    OptionalInt fromPom = pomReader.requiredJava(files);
-    return fromPom.isPresent()
-        ? description(fromPom, DetectionSource.POM, config)
+    PomReader.Scan scan = pomReader.scan(files);
+    ProjectDescription project = config.java().isPresent()
+        ? description(config.java(), DetectionSource.GQS_YML, config)
+        : fromPom(scan.java(), config);
+    return project.withWebModules(webModules(files, scan.moduleDirectories()));
+  }
+
+  private static ProjectDescription fromPom(OptionalInt java, GqsConfig config) {
+    return java.isPresent()
+        ? description(java, DetectionSource.POM, config)
         : new ProjectDescription(JavaRuntime.DEFAULT, DetectionSource.DEFAULT, config.mavenProfiles());
+  }
+
+  /**
+   * Un module web est un module Maven qui a un {@code package.json} et un {@code tsconfig.json}. Seule leur présence
+   * compte : aucun des deux n'est lu. Un nom de dossier qui n'est pas sûr est laissé de côté, le TypeScript de ce
+   * module ne sera alors pas jugé.
+   */
+  private static List<String> webModules(ProjectFiles files, List<String> moduleDirectories) {
+    List<String> modules = new ArrayList<>();
+    for (String directory : moduleDirectories) {
+      String prefix = directory.isEmpty() ? "" : directory + "/";
+      if (files.exists(prefix + "package.json") && files.exists(prefix + "tsconfig.json")) {
+        modules.add(directory.isEmpty() ? "." : directory);
+      }
+    }
+    return modules.stream().filter(ProjectDescription::isSafeWebModule).toList();
   }
 
   private static ProjectDescription description(OptionalInt java, DetectionSource source, GqsConfig config) {
