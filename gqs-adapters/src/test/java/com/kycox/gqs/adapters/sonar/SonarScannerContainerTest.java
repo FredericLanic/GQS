@@ -85,12 +85,12 @@ class SonarScannerContainerTest {
   }
 
   @Test
-  void copiesTheOriginalSourcesWithoutGitNorProjectPropertiesAndLinks() {
+  void copiesTheOriginalSourcesWithoutGitNorTheProjectProperties() {
     container().scan(SonarPropertiesTest.request("auteur", "depot"));
 
     assertThat(commands.get(0)).startsWith("volume create gqs-");
     assertThat(commands.get(1)).contains("--network none", "--user 0", "rm -rf /scan/src/.git",
-        "-name sonar-project.properties", "-type l", "chown -R 1000:1000 /scan");
+        "/scan/src/sonar-project.properties", "chown -R 1000:1000 /scan");
     assertThat(commands.get(2)).startsWith("cp " + Path.of("clone").toAbsolutePath() + "/. ");
     assertThat(commands.get(3)).startsWith("start --attach gqs-");
   }

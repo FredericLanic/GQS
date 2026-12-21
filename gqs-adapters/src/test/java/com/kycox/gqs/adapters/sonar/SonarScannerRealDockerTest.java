@@ -44,7 +44,7 @@ class SonarScannerRealDockerTest {
   private Path clone;
 
   @Test
-  void copiesTheSourcesWithoutGitPropertiesFilesAndLinksAndGivesThemToTheScannerUser() throws IOException {
+  void copiesTheSourcesWithoutGitNorTheRootPropertiesAndGivesThemToTheScannerUser() throws IOException {
     assumeTrue(RealDocker.runsLinuxContainers(), "Docker absent : copie non essayée");
     Files.createDirectories(clone.resolve(".git"));
     Files.writeString(clone.resolve(".git").resolve("config"), "[core]");
@@ -65,7 +65,7 @@ class SonarScannerRealDockerTest {
           "find /scan -exec stat -c '%n %u' {} + | sort; cat /scan/src/module/Main.java");
       assertThat(seen.output()).contains("/scan/src/module/Main.java 1000", "/scan/empty.properties 1000",
           "class Main {}");
-      assertThat(seen.output()).doesNotContain(".git").doesNotContain("sonar-project.properties");
+      assertThat(seen.output()).doesNotContain(".git").doesNotContain("/scan/src/sonar-project.properties");
     } finally {
       scanner.destroy(name);
     }

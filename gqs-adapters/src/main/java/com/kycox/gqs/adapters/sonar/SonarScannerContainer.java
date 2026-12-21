@@ -93,12 +93,16 @@ final class SonarScannerContainer {
     throw new AnalysisException("Ce scanner ne lit que le volume d'un bac à sable Docker.");
   }
 
-  /** Les fichiers copiés appartiennent à root : un conteneur sans réseau les donne à l'utilisateur du scanner. */
+  /**
+   * Les fichiers copiés appartiennent à root : un conteneur sans réseau les donne à l'utilisateur du scanner.
+   * L'image du scanner n'a pas {@code find} : seuls le {@code .git} et le {@code sonar-project.properties} de la racine
+   * sont retirés. Ceux des sous-dossiers ne sont jamais lus (aucun module Sonar n'est déclaré), et le clone de GQS ne
+   * contient pas de lien symbolique (G4).
+   */
   void copySources(String name, Path sources, String image) {
     require("volume", "create", volume(name));
     require("create", "--name", copy(name), "--network", "none", "--user", "0", "--volume", volume(name) + ":/scan",
-        "--entrypoint", "sh", image, "-c", "rm -rf /scan/src/.git"
-            + " && find /scan/src \\( -name sonar-project.properties -o -type l \\) -delete"
+        "--entrypoint", "sh", image, "-c", "rm -rf /scan/src/.git /scan/src/sonar-project.properties"
             + " && : > /scan/empty.properties && chown -R " + USER + " /scan");
     require("cp", sources.toAbsolutePath() + "/.", copy(name) + ":/scan/src");
     require("start", "--attach", copy(name));
