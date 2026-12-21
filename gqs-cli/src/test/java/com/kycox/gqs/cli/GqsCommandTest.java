@@ -75,6 +75,14 @@ class GqsCommandTest {
 
   private final StringWriter out = new StringWriter();
   private final StringWriter err = new StringWriter();
+
+  /** Ce que la sortie d'erreur dit d'un échec ou d'un avertissement, sans les traces d'avancement. */
+  private List<String> failures() {
+    return err.toString().lines()
+        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse")
+            && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  …"))
+        .toList();
+  }
   private final List<GitRef> requestedRefs = new ArrayList<>();
   private final List<Path> usedDirectories = new ArrayList<>();
 
@@ -156,6 +164,16 @@ class GqsCommandTest {
   }
 
   @Test
+  void tellsEachStageOnTheErrorOutputAndKeepsTheReportClean() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(err.toString()).contains("Sonar   : serveur et jeton vérifiés", "Clone : téléchargement du dépôt",
+        "Étape 1 du bac à sable", "Sonar : analyse dans un conteneur de confiance", "terminé en");
+    assertThat(out.toString()).doesNotContain("Étape").doesNotContain("terminé en");
+  }
+
+  @Test
   void buildsTheCloneInASandboxThenDestroysIt() {
     int exitCode = run(found, "analyse", URL);
 
@@ -195,7 +213,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).hasSize(2).first().isEqualTo("Docker ne répond pas.");
+    assertThat(failures()).hasSize(2).first().isEqualTo("Docker ne répond pas.");
     assertThat(err.toString()).contains("--build-arg JDK=21 -t gqs-maven:21 infra/sandbox");
     assertThat(destroyedSandboxes).isEqualTo(1);
   }
@@ -210,7 +228,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+    assertThat(failures()).containsExactly("Analyse interrompue : nettoyage en cours.");
   }
 
   @Test
@@ -223,7 +241,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+    assertThat(failures()).containsExactly("Analyse interrompue : nettoyage en cours.");
   }
 
   @Test
@@ -255,7 +273,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Aucun pom.xml à la racine.");
+    assertThat(failures()).containsExactly("Aucun pom.xml à la racine.");
     assertThat(sandboxJava).isNull();
     assertThat(usedDirectories.getFirst()).doesNotExist();
   }
@@ -316,7 +334,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Sonar est injoignable.");
+    assertThat(failures()).containsExactly("Sonar est injoignable.");
     assertThat(requestedRefs).isEmpty();
     assertThat(sandboxJava).isNull();
   }
@@ -339,7 +357,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Le scanner Sonar a échoué (code 3).");
+    assertThat(failures()).containsExactly("Le scanner Sonar a échoué (code 3).");
     assertThat(destroyedSandboxes).isEqualTo(1);
   }
 
@@ -353,7 +371,7 @@ class GqsCommandTest {
     int exitCode = run(found, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+    assertThat(failures()).containsExactly("Analyse interrompue : nettoyage en cours.");
   }
 
   @Test
@@ -407,7 +425,7 @@ class GqsCommandTest {
     int exitCode = run(missing, "analyse", URL);
 
     assertThat(exitCode).isEqualTo(1);
-    assertThat(err.toString().lines()).containsExactly("Dépôt introuvable ou privé : owner/repo");
+    assertThat(failures()).containsExactly("Dépôt introuvable ou privé : owner/repo");
     assertThat(usedDirectories.getFirst()).doesNotExist();
   }
 
@@ -511,7 +529,7 @@ class GqsCommandTest {
     int exitCode = run(found, busy, "analyse", URL);
 
     assertThat(exitCode).isZero();
-    assertThat(err.toString()).isEmpty();
+    assertThat(failures()).isEmpty();
     assertThat(usedDirectories.getFirst()).doesNotExist();
   }
 

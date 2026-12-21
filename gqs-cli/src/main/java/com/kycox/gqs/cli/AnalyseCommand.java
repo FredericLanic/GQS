@@ -64,6 +64,7 @@ final class AnalyseCommand implements Callable<Integer> {
   private final CodeAnalyser analyser;
   private final WorkingDirectories directories;
   private final Function<Runnable, Interruption> interruptions;
+  private final Progress progress;
 
   @Parameters(paramLabel = "<url>", description = "Adresse du dépôt : https://github.com/auteur/depot")
   private RepositoryUrl url;
@@ -79,12 +80,13 @@ final class AnalyseCommand implements Callable<Integer> {
   private CommandSpec spec;
 
   AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
-      WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
+      WorkingDirectories directories, Function<Runnable, Interruption> interruptions, Progress progress) {
     this.analyseRepository = analyseRepository;
     this.buildProject = buildProject;
     this.analyser = analyser;
     this.directories = directories;
     this.interruptions = interruptions;
+    this.progress = progress;
   }
 
   @Override
@@ -93,7 +95,8 @@ final class AnalyseCommand implements Callable<Integer> {
     analyser.checkReady();
     Path directory = directories.create();
     try (var _ = Cleanup.onExit(() -> release(directory))) {
-      FetchedProject fetched = analyseRepository.analyse(url, ref, directory);
+      FetchedProject fetched = progress.during("Clone : téléchargement du dépôt et détection du projet",
+          () -> analyseRepository.analyse(url, ref, directory));
       announce(fetched.repository(), fetched.project());
       return buildAndReport(fetched);
     }
@@ -123,7 +126,6 @@ final class AnalyseCommand implements Callable<Integer> {
   private int analyse(FetchedProject fetched, BuiltProject built) {
     PrintWriter out = spec.commandLine().getOut();
     ClonedRepository repository = fetched.repository();
-    out.println("Sonar   : analyse en cours dans un conteneur de confiance.");
     QualityReport report = analyser.analyse(
         new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs()));
     QualityReportPrinter.print(out, report);
@@ -136,7 +138,7 @@ final class AnalyseCommand implements Callable<Integer> {
     out.println("Commit  : " + repository.commit().value());
     out.println("Projet  : Maven, Java " + project.java().version() + " (" + origin(project.javaSource()) + ")"
         + profiles(project));
-    out.println("Build et tests en cours dans le bac à sable : plusieurs minutes.");
+    out.println("Le build et les tests prennent plusieurs minutes : l'avancement est écrit sur la sortie d'erreur.");
   }
 
   private static String origin(DetectionSource source) {
