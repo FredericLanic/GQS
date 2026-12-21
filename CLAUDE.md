@@ -20,6 +20,7 @@ le mode d'emploi est dans `README.md`.
 - Code en anglais, commentaires en français.
 - En-tête AGPL v3 dans chaque fichier de code : « Copyright (C) 2026  Frédéric Lanic ».
 - Clean Code et Clean Architecture : `gqs-core` ne dépend que du JDK ; les outils extérieurs sont dans `gqs-adapters`.
+- Avant d'ouvrir une PR : faire relire le diff par l'agent `gqs-reviewer` (règles du projet et du livre Clean Code).
 - Le dépôt analysé est écrit par un inconnu : ses fichiers sont lus avec méfiance, rien n'en est exécuté hors du
   bac à sable.
 
