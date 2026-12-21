@@ -13,7 +13,7 @@ le mode d'emploi est dans `README.md`.
 - Améliorations au passage (boy-scout) : commits `[Nettoyage]` à part.
 - Après la fusion d'une PR, le nettoyage des branches est automatique : GitHub supprime la distante, le hook `.githooks/post-merge` la locale (à activer une fois : `git config core.hooksPath .githooks`). `/gqs-nettoyage` le fait à la main.
 - Chaque PR contient sa documentation, en commit `[Doc]` : `README.md`, `doc/etapes/Gx.md`, `decisions.md`.
-- Tableau de bord local (`~/Documents/Claude/gqs/dashboard`) mis à jour à chaque fin de session : `/gqs-cloture` s'en charge, avec les pages web (`~/Documents/Claude/gqs/pages`), `decisions.md` et la fiche d'étape, puis rend un rapport.
+- Fin de session : `/gqs-cloture` (journal, `decisions.md`, fiche d'étape). Fin d'étape : `/gqs-cloture complete`, qui met aussi à jour le tableau de bord local (`~/Documents/Claude/gqs/dashboard`), les pages web (`~/Documents/Claude/gqs/pages`), sauvegarde les sessions et rend un rapport.
 
 ## Qualité
 - Couverture d'au moins 80 % par classe ; barrière SonarCloud verte.
