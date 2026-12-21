@@ -58,6 +58,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -335,11 +336,19 @@ class GqsCommandTest {
         "global / coverage : échec (42,0 %, minimum 80,0 %)").doesNotContain("duplicated_lines_density =");
   }
 
+  /** Une map ordonnée : l'ordre de {@code Map.of} change d'un lancement à l'autre et rendrait l'affichage instable. */
+  private static Map<String, CoverageCounts> orderedCoverages() {
+    Map<String, CoverageCounts> coverages = new LinkedHashMap<>();
+    coverages.put("java", new CoverageCounts(100, 3));
+    coverages.put("ts", new CoverageCounts(50, 40));
+    return coverages;
+  }
+
   @Test
   void aPoorlyTestedTechnologyRejectsTheRepositoryEvenWhenTheGlobalCoverageIsEnough() {
     sonarReport = () -> new QualityReport(GateStatus.PASSED, List.of(),
         new QualityMeasures(Optional.of(97.3), 0.5, 100, 0, 0, 0, Rating.A, Rating.A, Rating.A,
-            Map.of("java", 80, "ts", 20), Map.of("java", new CoverageCounts(100, 3), "ts", new CoverageCounts(50, 40))),
+            Map.of("java", 80, "ts", 20), orderedCoverages()),
         "http://localhost:9000/d");
 
     int exitCode = run(found, "analyse", URL);
