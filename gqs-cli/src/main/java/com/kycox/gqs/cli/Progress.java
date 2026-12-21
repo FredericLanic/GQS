@@ -48,14 +48,14 @@ final class Progress {
 
   /** Lance le travail en le racontant ; une exception le traverse sans trace de fin. */
   <T> T during(String label, Supplier<T> work) {
-    say(label + "…");
+    say(label + " ...");
     long start = System.nanoTime();
     ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(task -> {
       Thread thread = new Thread(task, "gqs-progress");
       thread.setDaemon(true);
       return thread;
     });
-    ticker.scheduleAtFixedRate(() -> say("  … toujours en cours (" + since(start) + ")"),
+    ticker.scheduleAtFixedRate(() -> say("  ... toujours en cours (" + since(start) + ")"),
         heartbeat.toMillis(), heartbeat.toMillis(), TimeUnit.MILLISECONDS);
     try {
       T result = work.get();

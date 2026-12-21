@@ -47,7 +47,7 @@ class ProgressTest {
     String result = progress.during("Clone", () -> "fait");
 
     assertThat(result).isEqualTo("fait");
-    assertThat(written.toString()).contains("Clone…").contains("terminé en 0 s").doesNotContain("toujours");
+    assertThat(written.toString()).contains("Clone ...").contains("terminé en 0 s").doesNotContain("toujours");
   }
 
   @Test

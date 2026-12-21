@@ -80,7 +80,7 @@ class GqsCommandTest {
   private List<String> failures() {
     return err.toString().lines()
         .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse")
-            && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  …"))
+            && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  ..."))
         .toList();
   }
   private final List<GitRef> requestedRefs = new ArrayList<>();
