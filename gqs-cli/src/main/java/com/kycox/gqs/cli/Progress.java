@@ -33,12 +33,12 @@ final class Progress {
   static final Duration HEARTBEAT = Duration.ofSeconds(30);
 
   private final Supplier<PrintWriter> err;
-  private final Duration heartbeat;
+  private final Duration interval;
 
   /** @param err lu à chaque trace : la sortie d'erreur n'existe qu'une fois la commande assemblée */
-  Progress(Supplier<PrintWriter> err, Duration heartbeat) {
+  Progress(Supplier<PrintWriter> err, Duration interval) {
     this.err = err;
-    this.heartbeat = heartbeat;
+    this.interval = interval;
   }
 
   /** Une information brève, sans durée. */
@@ -50,20 +50,24 @@ final class Progress {
   <T> T during(String label, Supplier<T> work) {
     say(label + " ...");
     long start = System.nanoTime();
-    ScheduledExecutorService ticker = Executors.newSingleThreadScheduledExecutor(task -> {
+    T result;
+    // Fermé à la sortie : plus aucun signe de vie ne peut paraître après la ligne « terminé ».
+    try (ScheduledExecutorService ticker = newTicker()) {
+      ticker.scheduleAtFixedRate(() -> say("  ... toujours en cours (" + since(start) + ")"),
+          interval.toMillis(), interval.toMillis(), TimeUnit.MILLISECONDS);
+      result = work.get();
+    }
+    say("  terminé en " + since(start));
+    return result;
+  }
+
+  /** Un seul fil, en arrière-plan : il ne retient jamais la fin du programme. */
+  private static ScheduledExecutorService newTicker() {
+    return Executors.newSingleThreadScheduledExecutor(task -> {
       Thread thread = new Thread(task, "gqs-progress");
       thread.setDaemon(true);
       return thread;
     });
-    ticker.scheduleAtFixedRate(() -> say("  ... toujours en cours (" + since(start) + ")"),
-        heartbeat.toMillis(), heartbeat.toMillis(), TimeUnit.MILLISECONDS);
-    try {
-      T result = work.get();
-      say("  terminé en " + since(start));
-      return result;
-    } finally {
-      ticker.shutdownNow();
-    }
   }
 
   static String format(Duration duration) {

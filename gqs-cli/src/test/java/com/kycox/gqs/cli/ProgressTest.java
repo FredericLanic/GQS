@@ -63,6 +63,22 @@ class ProgressTest {
   }
 
   @Test
+  void writesNothingAfterTheEndOfTheWork() {
+    Progress progress = new Progress(() -> err, Duration.ofMillis(20));
+
+    progress.during("Court", () -> {
+      sleep(100);
+      return null;
+    });
+    int lines = written.toString().lines().toList().size();
+    sleep(150);
+
+    List<String> all = written.toString().lines().toList();
+    assertThat(all).hasSize(lines);
+    assertThat(all.getLast()).startsWith("  terminé en");
+  }
+
+  @Test
   void leavesNoDurationWhenTheWorkFailsAndStopsTheSignsOfLife() {
     Progress progress = new Progress(() -> err, Duration.ofMillis(20));
 
