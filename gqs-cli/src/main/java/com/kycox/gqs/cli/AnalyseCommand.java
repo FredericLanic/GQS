@@ -16,10 +16,13 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.adapters.verdict.VerdictJson;
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.CodeAnalyser;
+import com.kycox.gqs.core.Judgement;
+import com.kycox.gqs.core.QualityChecks;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
@@ -35,6 +38,8 @@ import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -76,6 +81,10 @@ final class AnalyseCommand implements Callable<Integer> {
   @Option(names = "--keep", description = "Garde le dossier du clone au lieu de le supprimer.")
   private boolean keep;
 
+  @Option(names = "--json", paramLabel = "<fichier>",
+      description = "Écrit le verdict en JSON dans ce fichier (remplacé s'il existe).")
+  private Path jsonFile;
+
   @Spec
   private CommandSpec spec;
 
@@ -93,12 +102,20 @@ final class AnalyseCommand implements Callable<Integer> {
   public Integer call() throws IOException {
     // Avant le clone et le build : sans Sonar ni jeton, rien ne sert de travailler plusieurs minutes.
     analyser.checkReady();
+    removeStaleJson();
     Path directory = directories.create();
     try (var _ = Cleanup.onExit(() -> release(directory))) {
       FetchedProject fetched = progress.during("Clone : téléchargement du dépôt et détection du projet",
           () -> analyseRepository.analyse(url, ref, directory));
       announce(fetched.repository(), fetched.project());
       return buildAndReport(fetched);
+    }
+  }
+
+  /** Un ancien verdict ne doit pas survivre à une analyse qui échoue avant d'en produire un autre. */
+  private void removeStaleJson() throws IOException {
+    if (jsonFile != null) {
+      Files.deleteIfExists(jsonFile);
     }
   }
 
@@ -122,7 +139,7 @@ final class AnalyseCommand implements Callable<Integer> {
     }
   }
 
-  /** La barrière refusée n'est pas un échec de l'analyse : le code de sortie viendra du verdict (G8). */
+  /** Le code de sortie vient du verdict (D37) : 0 si publiable, 1 sinon, y compris si une mesure manque. */
   private int analyse(FetchedProject fetched, BuiltProject built) {
     PrintWriter out = spec.commandLine().getOut();
     ClonedRepository repository = fetched.repository();
@@ -130,7 +147,26 @@ final class AnalyseCommand implements Callable<Integer> {
         new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs(),
             fetched.project().webModules()));
     QualityReportPrinter.print(out, report);
-    return CommandLine.ExitCode.OK;
+    Judgement judgement = new Judgement(QualityChecks.of(report));
+    QualityReportPrinter.printVerdict(out, judgement);
+    if (jsonFile != null && !writeJson(repository, judgement, report)) {
+      return CommandLine.ExitCode.SOFTWARE;
+    }
+    return judgement.exitCode();
+  }
+
+  /** Un fichier demandé et non écrit est un échec : un lecteur du JSON ne doit pas croire à un ancien fichier. */
+  private boolean writeJson(ClonedRepository repository, Judgement judgement, QualityReport report) {
+    String json = new VerdictJson().write(repository.url().toString(), repository.commit().value(), judgement,
+        report.measures());
+    try {
+      Files.writeString(jsonFile, json + System.lineSeparator(), StandardCharsets.UTF_8);
+      spec.commandLine().getOut().println("Verdict JSON : " + jsonFile);
+      return true;
+    } catch (IOException e) {
+      spec.commandLine().getErr().println("Le fichier JSON n'a pas pu être écrit : " + jsonFile + " (" + e + ")");
+      return false;
+    }
   }
 
   private void announce(ClonedRepository repository, ProjectDescription project) {

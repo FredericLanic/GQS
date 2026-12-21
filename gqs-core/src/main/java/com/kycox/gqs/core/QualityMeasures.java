@@ -20,6 +20,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalDouble;
 
 /**
  * Les mesures de Sonar sur tout le code.
@@ -53,6 +54,11 @@ public record QualityMeasures(Optional<Double> coverage, double duplication, int
       int vulnerabilities, int hotspotsToReview, Rating reliability, Rating security, Rating maintainability) {
     this(coverage, duplication, linesOfCode, bugs, vulnerabilities, hotspotsToReview, reliability, security,
         maintainability, Map.of());
+  }
+
+  /** La couverture sans {@link Optional} : vide si aucun rapport n'a été lu. */
+  public OptionalDouble coverageValue() {
+    return coverage.map(OptionalDouble::of).orElseGet(OptionalDouble::empty);
   }
 
   private static boolean inPercent(double value) {

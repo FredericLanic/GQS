@@ -52,6 +52,8 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D35 | TypeScript : couverture | La préparation du scanner (sans réseau) lit `coverage/lcov.info` et `target/coverage/lcov.info` de chaque module web dans le volume du build, en lecture seule, coupe à 8 Mio, retire les fichiers au chemin absolu ou qui sort du dépôt, et préfixe chaque chemin du dossier du module. Le rapport vient du build d'un inconnu : il se lit, il ne se croit pas (G8) |
 | D36 | Rapport : langages | `gqs analyse` écrit les langages que Sonar a réellement comptés : `Code : 15354 lignes (java 13254, ts 2100)`. Un TypeScript non reconnu ne se cache plus derrière une note |
 | D37 | Verdict (G8a) | Trois états : `PUBLISHABLE` (tous les contrôles faits et réussis), `REJECTED` (au moins un échec), `UNCERTAIN` (aucun échec mais une mesure manque, ou aucun contrôle). Code de sortie : 0 pour `PUBLISHABLE`, 1 sinon (D15). Chaque contrôle a une portée (`global`, `java`, `typescript`) : un échec dans une techno refuse tout le dépôt, une couverture globale élevée ne cache pas une techno mal testée. Une couverture absente n'est jamais zéro : elle n'est pas évaluée. Le verdict se déduit des contrôles, il ne peut pas les contredire. Le JSON et le branchement dans `gqs analyse` viennent en G8b |
+| D38 | Verdict JSON (G8b) | `gqs analyse` écrit le verdict après le rapport et sort avec son code (0 publiable, 1 sinon) : une barrière refusée, une couverture trop basse ou absente change donc le code de sortie (fin de D32). Deux contrôles sur le dépôt entier : la barrière « GQS » et la couverture (au moins 80 %, comme CLAUDE.md). Option `--json <fichier>` : JSON numéroté (`format` 1) avec dépôt, commit, verdict, code de sortie, contrôles et mesures globales ; une valeur absente est `null`, jamais zéro ; un fichier demandé et non écrit est un échec. L'écriture est dans `gqs-adapters` (Jackson), le cœur ne connaît pas JSON |
+| D39 | Contrôles : nombres et seuils | `CheckResult` garde des nombres (`OptionalDouble`) et une explication courte, pas du texte formaté : l'affichage et le JSON mettent en forme. Mêmes seuils pour toutes les technos au départ ; des seuils par techno viendront si le besoin apparaît (I10). Le détail par techno demande des mesures Sonar par fichier, à vérifier sur un vrai Sonar : étape suivante, pas G8b |
 
 ## Limites connues
 - **Place disque d'un bac à sable** : pas limitée.
@@ -122,6 +124,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G7-ts | TypeScript des modules web jugé par Sonar, avec sa couverture (terminée ; D33 à D36) |
 | G7b | Contrôles de sécurité en plus de Sonar (D14), un `QualityCheck` chacun |
 | G8a | Cœur du verdict : trois états, contrôles par techno, code de sortie (D37) |
-| G8b | Verdict JSON, option `--json`, branchement des contrôles existants |
+| G8b | Verdict JSON global : contrôles barrière et couverture, option `--json`, code de sortie du verdict (terminée ; D38, D39) |
+| G8c | Verdict par techno (java, typescript) : mesures Sonar par fichier, seuils par techno |
 | G9 | File d'attente : `gqs ajoute <url>`, `gqs traite` |
 | W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |

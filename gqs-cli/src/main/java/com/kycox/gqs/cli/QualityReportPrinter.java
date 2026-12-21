@@ -16,8 +16,11 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.CheckResult;
+import com.kycox.gqs.core.CheckStatus;
 import com.kycox.gqs.core.GateCondition;
 import com.kycox.gqs.core.GateStatus;
+import com.kycox.gqs.core.Judgement;
 import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import java.io.PrintWriter;
@@ -48,6 +51,26 @@ final class QualityReportPrinter {
     out.println("          Notes       : fiabilité " + measures.reliability() + ", sécurité " + measures.security()
         + ", maintenabilité " + measures.maintainability());
     out.println("          Détail      : " + report.dashboard());
+  }
+
+  static void printVerdict(PrintWriter out, Judgement judgement) {
+    out.println("Verdict : " + switch (judgement.verdict()) {
+      case PUBLISHABLE -> "publiable";
+      case REJECTED -> "refusé";
+      case UNCERTAIN -> "incertain (une mesure manque ou n'est pas évaluée)";
+    });
+    for (CheckResult reason : judgement.reasons()) {
+      out.println("          " + reason.scope() + " / " + reason.name() + " : "
+          + (reason.status() == CheckStatus.FAILED ? "échec" : "non évalué") + numbers(reason)
+          + (reason.detail().isEmpty() ? "" : " : " + reason.detail()));
+    }
+  }
+
+  private static String numbers(CheckResult check) {
+    if (check.actual().isEmpty() || check.threshold().isEmpty()) {
+      return "";
+    }
+    return " (" + percent(check.actual().getAsDouble()) + ", minimum " + percent(check.threshold().getAsDouble()) + ")";
   }
 
   /** Les langages que Sonar a réellement jugés : le TypeScript d'un module non reconnu n'y figure pas. */

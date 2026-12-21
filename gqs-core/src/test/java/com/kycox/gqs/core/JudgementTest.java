@@ -27,7 +27,7 @@ import org.junit.jupiter.api.Test;
 class JudgementTest {
 
   private static CheckResult check(String scope, CheckStatus status) {
-    return new CheckResult(scope, "coverage", status, "80.0 %", "au moins 80.0 %");
+    return new CheckResult(scope, "coverage", status, OptionalDouble.of(80.0), OptionalDouble.of(80.0), "");
   }
 
   @Test
@@ -91,12 +91,17 @@ class JudgementTest {
   }
 
   @Test
-  void aCheckResultNeedsItsTexts() {
-    assertThatThrownBy(() -> new CheckResult(" ", "coverage", CheckStatus.PASSED, "1", "2"))
+  void aCheckResultNeedsItsFields() {
+    OptionalDouble none = OptionalDouble.empty();
+    assertThatThrownBy(() -> new CheckResult(" ", "coverage", CheckStatus.PASSED, none, none, ""))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new CheckResult("java", null, CheckStatus.PASSED, "1", "2"))
+    assertThatThrownBy(() -> new CheckResult("java", null, CheckStatus.PASSED, none, none, ""))
         .isInstanceOf(IllegalArgumentException.class);
-    assertThatThrownBy(() -> new CheckResult("java", "coverage", null, "1", "2"))
+    assertThatThrownBy(() -> new CheckResult("java", "coverage", null, none, none, ""))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> new CheckResult("java", "coverage", CheckStatus.PASSED, null, none, ""))
+        .isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> new CheckResult("java", "coverage", CheckStatus.PASSED, none, none, null))
         .isInstanceOf(NullPointerException.class);
   }
 
@@ -107,8 +112,9 @@ class JudgementTest {
     assertThat(result.status()).isEqualTo(CheckStatus.PASSED);
     assertThat(result.scope()).isEqualTo("java");
     assertThat(result.name()).isEqualTo(CoverageCheck.NAME);
-    assertThat(result.actual()).isEqualTo("80.0 %");
-    assertThat(result.threshold()).isEqualTo("au moins 80.0 %");
+    assertThat(result.actual()).hasValue(80.0);
+    assertThat(result.threshold()).hasValue(80.0);
+    assertThat(result.detail()).isEmpty();
   }
 
   @Test
@@ -121,14 +127,15 @@ class JudgementTest {
     CheckResult result = CoverageCheck.evaluate(CheckResult.GLOBAL, OptionalDouble.empty(), 80.0);
 
     assertThat(result.status()).isEqualTo(CheckStatus.NOT_EVALUATED);
-    assertThat(result.actual()).isEqualTo("absente");
+    assertThat(result.actual()).isEmpty();
+    assertThat(result.detail()).isEqualTo("aucun rapport de couverture lu");
   }
 
   @Test
   void whatIsDisplayedNeverContradictsTheStatus() {
     CheckResult result = CoverageCheck.evaluate("java", OptionalDouble.of(79.96), 80.0);
 
-    assertThat(result.actual()).isEqualTo("80.0 %");
+    assertThat(result.actual()).hasValue(80.0);
     assertThat(result.status()).isEqualTo(CheckStatus.PASSED);
     assertThat(CoverageCheck.evaluate("java", OptionalDouble.of(79.94), 80.0).status()).isEqualTo(CheckStatus.FAILED);
   }
@@ -139,7 +146,8 @@ class JudgementTest {
       CheckResult result = CoverageCheck.evaluate("java", OptionalDouble.of(absurd), 80.0);
 
       assertThat(result.status()).isEqualTo(CheckStatus.NOT_EVALUATED);
-      assertThat(result.actual()).isEqualTo("invalide");
+      assertThat(result.actual()).isEmpty();
+      assertThat(result.detail()).startsWith("valeur impossible");
     }
   }
 
@@ -152,9 +160,7 @@ class JudgementTest {
   }
 
   @Test
-  void aJudgementNeedsItsChecksAndEachTextOfACheck() {
+  void aJudgementNeedsItsChecks() {
     assertThatThrownBy(() -> new Judgement(null)).isInstanceOf(NullPointerException.class);
-    assertThatThrownBy(() -> new CheckResult("java", "coverage", CheckStatus.PASSED, null, "2"))
-        .isInstanceOf(IllegalArgumentException.class);
   }
 }

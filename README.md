@@ -57,8 +57,9 @@ L'adresse a la forme `https://github.com/auteur/depot`.
 La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par exemple
 `Projet  : Maven, Java 21 (lu dans pom.xml)`), puis le construit et le teste dans un bac à sable Docker :
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
-Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures.
-Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles et le verdict JSON viendront ensuite.
+Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures, puis le **verdict** : `publiable`, `refusé` ou `incertain`
+(voir « Le verdict » plus bas).
+Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles viendront ensuite.
 
 Seuls les projets **Maven** sont pris en charge (un `pom.xml` à la racine). Le Java est choisi parmi 17, 21 et 25 :
 GQS lit la version demandée par le `gqs.yml`, sinon par le `pom.xml`, sinon prend Java 21, puis choisit la première
@@ -78,14 +79,31 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 |---|---|
 | `--ref=<ref>` | Branche, étiquette ou commit complet, au lieu de la branche par défaut |
 | `--keep` | Garde le dossier du clone (sous `~/.gqs/work`) et affiche son chemin |
+| `--json=<fichier>` | Écrit le verdict en JSON dans ce fichier. Un ancien fichier est supprimé dès le début : s'il n'y a pas de fichier, l'analyse a échoué avant le verdict |
 | `-h`, `--help` | Affiche l'aide |
 
 | Code de sortie | Sens |
 |---|---|
-| 0 | Build, tests et analyse Sonar réussis (même si la barrière est refusée : elle est affichée, le verdict viendra plus tard) |
-| 1 | Échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, Sonar arrêté, jeton absent ou refusé, analyse en échec |
+| 0 | Verdict **publiable** : build, tests et analyse réussis, barrière « GQS » réussie, couverture d'au moins 80 % |
+| 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, Sonar arrêté, jeton absent ou refusé, analyse en échec |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
+
+### Le verdict
+
+Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Pour l'instant, deux contrôles sur le dépôt entier :
+la barrière « GQS » de Sonar et la couverture (au moins 80 %).
+
+| Verdict | Sens |
+|---|---|
+| `publiable` | Tous les contrôles ont été faits et sont réussis |
+| `refusé` | Au moins un contrôle est échoué |
+| `incertain` | Aucun échec, mais une mesure manque (par exemple pas de rapport de couverture) : on ne peut pas se fier au résultat |
+
+Une couverture absente ou impossible n'est jamais comptée comme zéro : elle est « non évaluée ». Avec `--json=<fichier>`,
+le verdict est écrit en JSON : numéro de format, dépôt, commit, verdict, code de sortie, la liste des contrôles (portée,
+nom, état, valeur, seuil, détail) et les mesures globales (la couverture d'un contrôle est arrondie à une décimale, celle des mesures globales est celle de Sonar). Une valeur absente est `null`. Le détail par techno
+(java, typescript) viendra dans une étape suivante.
 
 ## Serveur SonarQube local
 
