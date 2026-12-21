@@ -103,7 +103,7 @@ class SonarPropertiesTest {
 
   @Test
   void ourTsconfigLooksOnlyAtTheSourceOfTheWebModules() {
-    assertThat(SonarProperties.tsconfig(List.of("modules/web", ".")))
+    assertThat(SonarProperties.tsconfigJson(List.of("modules/web", ".")))
         .contains("\"include\": [\"src/modules/web/src/**/*\", \"src/src/**/*\"]", "\"strict\": true",
             "\"noEmit\": true", "\"types\": []")
         .doesNotContain("extends", "paths");

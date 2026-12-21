@@ -112,7 +112,7 @@ final class SonarProperties {
    * Le {@code tsconfig.json} de GQS : il ne regarde que le {@code src} des modules web, avec des réglages sûrs et
    * usuels. Les noms de modules ont été contrôlés par {@code ProjectDescription}.
    */
-  static String tsconfig(List<String> web) {
+  static String tsconfigJson(List<String> web) {
     // Le fichier est écrit dans /scan, les sources sont dans /scan/src : les chemins sont relatifs à /scan.
     String include = web.stream()
         .map(module -> "\"src/" + under(module, "src/**/*") + "\"")

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.core;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
@@ -34,9 +35,8 @@ public record ProjectDescription(JavaRuntime java, DetectionSource javaSource, L
   /** Les caractères admis écartent tout ce qui ressemblerait à une option de Maven. */
   private static final Pattern PROFILE = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
 
-  /** Un dossier ou une suite de dossiers : aucun segment ne commence par un point, donc ni {@code ..} ni option. */
-  private static final Pattern WEB_MODULE =
-      Pattern.compile("\\.|[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*");
+  /** Un segment de chemin : il ne commence pas par un point, donc ni {@code ..} ni option. */
+  private static final Pattern WEB_SEGMENT = Pattern.compile("[A-Za-z0-9_][A-Za-z0-9_.-]*");
 
   public ProjectDescription {
     mavenProfiles = List.copyOf(mavenProfiles);
@@ -51,7 +51,8 @@ public record ProjectDescription(JavaRuntime java, DetectionSource javaSource, L
 
   /** Dit si un nom de module web est sûr, sans lever d'exception. */
   public static boolean isSafeWebModule(String module) {
-    return WEB_MODULE.matcher(module).matches();
+    return module.equals(".") || Arrays.stream(module.split("/", -1)).allMatch(
+        segment -> WEB_SEGMENT.matcher(segment).matches());
   }
 
   /** Refuse un nom de module web qui n'est pas sûr : il finirait dans les propriétés et les arguments du scanner. */

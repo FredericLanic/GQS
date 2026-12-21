@@ -119,7 +119,7 @@ final class SonarScannerContainer {
     require("volume", "create", volume(name));
     List<String> create = new ArrayList<>(List.of("create", "--name", copy(name), "--network", "none", "--user", "0",
         "--volume", volume(name) + ":/scan", "--volume", buildVolume + ":" + SonarProperties.BUILD + ":ro",
-        "--entrypoint", "sh", image, "-c", PREPARATION, "sh", SonarProperties.tsconfig(webModules)));
+        "--entrypoint", "sh", image, "-c", PREPARATION, "sh", SonarProperties.tsconfigJson(webModules)));
     create.addAll(webModules);
     require(create.toArray(String[]::new));
     require("cp", sources.toAbsolutePath() + "/.", copy(name) + ":/scan/src");
