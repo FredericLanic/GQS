@@ -52,9 +52,13 @@ final class SonarProperties {
         "-Dsonar.projectVersion=" + request.commit().value(),
         "-Dsonar.sourceEncoding=UTF-8",
         "-Dsonar.projectBaseDir=" + SOURCES,
+        // Seuls les dossiers Maven de code et de tests, en Java : GQS juge du Java Maven. Le reste du dépôt (TypeScript,
+        // documentation, vieux code de référence) n'a ni classes ni rapport de couverture, et le dépôt exclut souvent
+        // lui-même ces fichiers par ses propres réglages, que GQS ne lit pas.
         "-Dsonar.sources=.",
         "-Dsonar.tests=.",
-        "-Dsonar.test.inclusions=**/src/test/**",
+        "-Dsonar.inclusions=**/src/main/java/**/*.java",
+        "-Dsonar.test.inclusions=**/src/test/java/**/*.java",
         "-Dsonar.exclusions=**/src/test/**",
         "-Dsonar.java.binaries=" + BUILD + "/src/**/target/classes",
         "-Dsonar.java.test.binaries=" + BUILD + "/src/**/target/test-classes",
