@@ -31,7 +31,14 @@ G7 : sources d'origine, jeton seulement dans le conteneur de confiance, aucun r�
   l'essai propre : les fichiers piégés ne sont ni lus ni exécutés.
 - Test avec un vrai Docker : le script de préparation écrit le `tsconfig`, garde les bons chemins du `lcov.info`
   (avec le dossier du module) et retire les mauvais.
-- **Pas encore fait** : essai sur Ladybug (à comparer à G3 : environ 17 465 lignes et 97,3 %).
+- **Couverture chiffrée** : le projet d'exemple a 1 ligne Java couverte sur 1 et 1 ligne TypeScript couverte sur 2 dans son
+  `lcov.info` : le test exige exactement 66,7 %, pas seulement « entre 1 et 99,9 % ».
+- **Cas du `lcov.info`** (vrai Docker) : fichier de plus de 8 Mio sans saut de ligne final (borné à 8 Mio, le suivant reste
+  lisible), fichier coupé en plein enregistrement, chemin piégé dans un fichier coupé. Le lien symbolique est essayé dans le test
+  de la préparation (copie des sources).
+- **Essai sur Ladybug (21/12/2026)** : barrière « GQS » réussie, 97,1 % de couverture, 18 482 lignes (java 15 939, ts 2 543),
+  0 bug, 0 vulnérabilité, notes A. G3 donnait 17 465 lignes et 97,3 % : l'écart vient de l'évolution de Ladybug depuis. Taille
+  de référence pour repérer plus tard un dépôt qui dépasserait les limites du scanner (`/tmp` de 1 Go, 4 Go de mémoire).
 
 ## Limites
 - `lcov.info` vient du build d'un inconnu : il peut être fabriqué (même limite que `jacoco.xml`, à regarder en G8).
