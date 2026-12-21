@@ -41,6 +41,7 @@ import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -107,14 +108,19 @@ public final class GqsCommand {
   static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
       BuildRecipe recipe, CodeAnalyser analyser, WorkingDirectories directories,
       Function<Runnable, Interruption> interruptions) {
-    BuildProject buildProject = new BuildProject(new InterruptibleSandbox(sandbox), recipe);
+    // Les traces s'écrivent sur la sortie d'erreur de la commande, qui n'existe qu'une fois celle-ci assemblée.
+    AtomicReference<CommandLine> line = new AtomicReference<>();
+    Progress progress = new Progress(() -> line.get().getErr(), Progress.HEARTBEAT);
+    BuildProject buildProject =
+        new BuildProject(new ProgressSandbox(new InterruptibleSandbox(sandbox), progress), recipe);
     AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject,
-        new InterruptibleAnalyser(analyser), directories, interruptions);
-    return new CommandLine(new GqsCommand())
+        new ProgressAnalyser(new InterruptibleAnalyser(analyser), progress), directories, interruptions, progress);
+    line.set(new CommandLine(new GqsCommand())
         .addSubcommand(analyse)
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
-        .setExecutionExceptionHandler(reportingExpectedFailures());
+        .setExecutionExceptionHandler(reportingExpectedFailures()));
+    return line.get();
   }
 
   /** Une valeur refusée par le cœur est une commande mal écrite : picocli affiche alors le message et l'aide. */
