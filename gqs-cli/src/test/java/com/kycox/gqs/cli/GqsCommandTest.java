@@ -28,6 +28,7 @@ import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.CommitSha;
+import com.kycox.gqs.core.CoverageCounts;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.InvalidProjectConfigurationException;
 import com.kycox.gqs.core.JavaRuntime;
@@ -146,7 +147,7 @@ class GqsCommandTest {
   private static QualityReport report(GateStatus gate, Optional<Double> coverage, List<GateCondition> conditions) {
     return new QualityReport(gate, conditions,
         new QualityMeasures(coverage, 0.5, 17465, 2, 1, 3, Rating.A, Rating.D, Rating.B,
-            Map.of("java", 17465)), "http://localhost:9000/d");
+            Map.of("java", 17465), Map.of("java", new CoverageCounts(100, 3))), "http://localhost:9000/d");
   }
 
   private final SourceRepository found = (url, ref, directory) -> {
@@ -308,7 +309,7 @@ class GqsCommandTest {
 
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("barrière « GQS » réussie", "Couverture  : 97,3 %", "Duplication : 0,5 %",
-        "17465 lignes (java 17465)", "Bugs 2, vulnérabilités 1, points sensibles à revoir 3",
+        "17465 lignes (java 17465)", "Par langage : java 97,0 %", "Bugs 2, vulnérabilités 1, points sensibles à revoir 3",
         "fiabilité A, sécurité D, maintenabilité B", "http://localhost:9000/d");
     assertThat(analysed).singleElement().satisfies(request -> {
       assertThat(request.repository()).hasToString("owner/repo");
@@ -332,6 +333,20 @@ class GqsCommandTest {
         "refusée : bugs = aucune mesure (seuil 0)", "Verdict : refusé",
         "global / gate : échec : coverage = 42.0 (seuil 70) ; bugs = aucune mesure (seuil 0)",
         "global / coverage : échec (42,0 %, minimum 80,0 %)").doesNotContain("duplicated_lines_density =");
+  }
+
+  @Test
+  void aPoorlyTestedTechnologyRejectsTheRepositoryEvenWhenTheGlobalCoverageIsEnough() {
+    sonarReport = () -> new QualityReport(GateStatus.PASSED, List.of(),
+        new QualityMeasures(Optional.of(97.3), 0.5, 100, 0, 0, 0, Rating.A, Rating.A, Rating.A,
+            Map.of("java", 80, "ts", 20), Map.of("java", new CoverageCounts(100, 3), "ts", new CoverageCounts(50, 40))),
+        "http://localhost:9000/d");
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Par langage : java 97,0 %, ts 20,0 %", "Verdict : refusé",
+        "typescript / coverage : échec (20,0 %, minimum 80,0 %)").doesNotContain("java / coverage");
   }
 
   @Test

@@ -17,6 +17,7 @@
 package com.kycox.gqs.adapters.sonar;
 
 import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.CoverageCounts;
 import com.kycox.gqs.core.GateCondition;
 import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.QualityMeasures;
@@ -59,6 +60,15 @@ public final class SonarClient {
       "vulnerabilities", "security_hotspots", "software_quality_reliability_rating", "reliability_rating",
       "software_quality_security_rating", "security_rating", "software_quality_maintainability_rating", "sqale_rating",
       "ncloc_language_distribution");
+
+  private static final List<String> COVERAGE_COUNTS = List.of("lines_to_cover", "uncovered_lines", "conditions_to_cover",
+      "uncovered_conditions");
+  private static final int FILES_PER_PAGE = 500;
+  /**
+   * Sonar ne rend jamais plus de 10 000 résultats par liste (pages × taille). Au-delà, la couverture par langage
+   * n'est pas lue : une somme partielle serait fausse.
+   */
+  private static final int MAXIMUM_PAGES = 20;
 
   private final URI baseUrl;
   private final String authorization;
@@ -167,10 +177,69 @@ public final class SonarClient {
           rating(values, "software_quality_reliability_rating", "reliability_rating"),
           rating(values, "software_quality_security_rating", "security_rating"),
           rating(values, "software_quality_maintainability_rating", "sqale_rating"),
-          languages(values.get("ncloc_language_distribution")));
+          languages(values.get("ncloc_language_distribution")), coverageByLanguage(projectKey));
     } catch (IllegalArgumentException e) {
       throw new AnalysisException("Mesures de Sonar inattendues.", e);
     }
+  }
+
+  /**
+   * La couverture de chaque langage, sommée fichier par fichier comme le fait Sonar : lignes et conditions à couvrir
+   * et non couvertes. Vide si Sonar ne connaît pas la liste, si une page manque ou si le projet a trop de fichiers
+   * pour tout lire : une somme partielle ne serait pas une couverture.
+   */
+  private Map<String, CoverageCounts> coverageByLanguage(String projectKey) {
+    Map<String, CoverageCounts> counts = new LinkedHashMap<>();
+    int read = 0;
+    for (int page = 1; page <= MAXIMUM_PAGES; page++) {
+      Optional<JsonNode> answer = find("/api/measures/component_tree?component=" + encode(projectKey)
+          + "&metricKeys=" + String.join(",", COVERAGE_COUNTS) + "&qualifiers=FIL&strategy=leaves&ps="
+          + FILES_PER_PAGE + "&p=" + page);
+      if (answer.isEmpty()) {
+        return Map.of();
+      }
+      for (JsonNode file : answer.get().path("components")) {
+        addFile(counts, file);
+        read++;
+      }
+      if (read >= answer.get().path("paging").path("total").asInt(0)) {
+        return counts;
+      }
+      if (answer.get().path("components").isEmpty()) {
+        return Map.of();
+      }
+    }
+    return Map.of();
+  }
+
+  private static void addFile(Map<String, CoverageCounts> counts, JsonNode file) {
+    String language = file.path("language").asString("");
+    if (!language.matches("[a-z0-9]{1,20}")) {
+      return;
+    }
+    Map<String, String> values = new HashMap<>();
+    for (JsonNode measure : file.path("measures")) {
+      values.put(measure.path("metric").asString(""), measure.path("value").asString(""));
+    }
+    if (!values.containsKey("lines_to_cover") && !values.containsKey("conditions_to_cover")) {
+      return;
+    }
+    CoverageCounts fileCounts = new CoverageCounts(
+        count(values, "lines_to_cover") + count(values, "conditions_to_cover"),
+        count(values, "uncovered_lines") + count(values, "uncovered_conditions"));
+    counts.merge(language, fileCounts, CoverageCounts::plus);
+  }
+
+  /** Un compte entier, 0 s'il manque ; une valeur qui n'est pas un entier est refusée (le rapport vient d'un inconnu). */
+  private static long count(Map<String, String> values, String metric) {
+    String value = values.get(metric);
+    if (value == null || value.isEmpty()) {
+      return 0;
+    }
+    if (!value.matches("\\d{1,9}")) {
+      throw new IllegalArgumentException("Mesure illisible : " + metric);
+    }
+    return Long.parseLong(value);
   }
 
   private static Optional<Double> number(Map<String, String> values, String metric) {

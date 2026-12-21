@@ -16,7 +16,9 @@
  */
 package com.kycox.gqs.core;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 
@@ -28,13 +30,30 @@ public final class QualityChecks {
   /** Le nom du contrôle de la barrière Sonar. */
   public static final String GATE = "gate";
 
+  /** Les technos jugées : clé de langage de Sonar, puis nom du scope dans le verdict. */
+  private static final Map<String, String> TECHNOLOGIES = Map.of("java", "java", "ts", "typescript");
+
   private QualityChecks() {
   }
 
-  /** La barrière Sonar, puis la couverture du dépôt entier. */
+  /**
+   * La barrière Sonar, la couverture du dépôt entier, puis la couverture de chaque techno que Sonar a comptée
+   * (java, typescript). Une techno présente sans rapport de couverture n'est pas évaluée : elle ne passe pas pour
+   * bien testée parce que le reste l'est.
+   */
   public static List<CheckResult> of(QualityReport report) {
-    return List.of(gate(report), CoverageCheck.evaluate(CheckResult.GLOBAL,
-        report.measures().coverageValue(), MINIMUM_COVERAGE));
+    QualityMeasures measures = report.measures();
+    List<CheckResult> checks = new ArrayList<>();
+    checks.add(gate(report));
+    checks.add(CoverageCheck.evaluate(CheckResult.GLOBAL, measures.coverageValue(), MINIMUM_COVERAGE));
+    TECHNOLOGIES.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(technology -> {
+      if (measures.linesByLanguage().containsKey(technology.getKey())) {
+        OptionalDouble coverage = measures.coverageByLanguage().containsKey(technology.getKey())
+            ? measures.coverageByLanguage().get(technology.getKey()).percent() : OptionalDouble.empty();
+        checks.add(CoverageCheck.evaluate(technology.getValue(), coverage, MINIMUM_COVERAGE));
+      }
+    });
+    return checks;
   }
 
   private static CheckResult gate(QualityReport report) {

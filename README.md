@@ -91,8 +91,12 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 ### Le verdict
 
-Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Pour l'instant, deux contrôles sur le dépôt entier :
-la barrière « GQS » de Sonar et la couverture (au moins 80 %).
+Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Quatre contrôles au plus :
+la barrière « GQS » de Sonar et la couverture du dépôt entier (au moins 80 %), puis la couverture de chaque techno que
+Sonar a comptée : `java` et `typescript` (au moins 80 % chacune). Une couverture globale élevée ne cache donc pas une
+techno mal testée. La couverture d'une techno est calculée comme Sonar le fait : lignes et conditions, additionnées
+fichier par fichier. Une techno sans rapport de couverture, ou avec trop de fichiers pour être lue (plus de 10 000, limite de Sonar),
+est « non évaluée » : le verdict est alors `incertain`.
 
 | Verdict | Sens |
 |---|---|
@@ -102,8 +106,11 @@ la barrière « GQS » de Sonar et la couverture (au moins 80 %).
 
 Une couverture absente ou impossible n'est jamais comptée comme zéro : elle est « non évaluée ». Avec `--json=<fichier>`,
 le verdict est écrit en JSON : numéro de format, dépôt, commit, verdict, code de sortie, la liste des contrôles (portée,
-nom, état, valeur, seuil, détail) et les mesures globales (la couverture d'un contrôle est arrondie à une décimale, celle des mesures globales est celle de Sonar). Une valeur absente est `null`. Le détail par techno
-(java, typescript) viendra dans une étape suivante.
+nom, état, valeur, seuil, détail) et les mesures globales (la couverture d'un contrôle est arrondie à une décimale, celle des mesures globales est celle de Sonar). Une valeur absente est `null` : pour la barrière, `actual`
+et `threshold` valent toujours `null` et `detail` est vide si elle est réussie. Les noms du JSON sont en anglais
+(`PUBLISHABLE`, `PASSED`, `gate`, `coverage`), l'écran est en français. Les contrôles par techno ont pour portée (`scope`)
+`java` ou `typescript` ; le numéro de format reste 1, car seuls des contrôles s'ajoutent à la liste. L'écran donne aussi
+la couverture de chaque langage mesuré (ligne « Par langage »).
 
 ## Serveur SonarQube local
 
