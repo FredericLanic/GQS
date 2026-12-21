@@ -319,7 +319,7 @@ class GqsCommandTest {
   }
 
   @Test
-  void aRefusedGateIsShownWithItsFailedConditionsButIsNotAFailureOfTheAnalysis() {
+  void aRefusedGateIsShownWithItsFailedConditionsAndRejectsTheRepository() {
     sonarReport = () -> report(GateStatus.FAILED, Optional.of(42.0), List.of(
         new GateCondition("coverage", false, "42.0", "70"),
         new GateCondition("duplicated_lines_density", true, "0.5", "3"),
@@ -327,18 +327,75 @@ class GqsCommandTest {
 
     int exitCode = run(found, "analyse", URL);
 
-    assertThat(exitCode).isZero();
+    assertThat(exitCode).isEqualTo(1);
     assertThat(out.toString()).contains("barrière « GQS » refusée", "refusée : coverage = 42.0 (seuil 70)",
-        "refusée : bugs = aucune mesure (seuil 0)").doesNotContain("duplicated_lines_density =");
+        "refusée : bugs = aucune mesure (seuil 0)", "Verdict : refusé",
+        "global / gate : échec : coverage = 42.0 (seuil 70) ; bugs = aucune mesure (seuil 0)",
+        "global / coverage : échec (42,0 %, minimum 80,0 %)").doesNotContain("duplicated_lines_density =");
   }
 
   @Test
-  void saysThatTheCoverageIsAbsent() {
+  void saysThatTheCoverageIsAbsentAndTheVerdictUncertain() {
     sonarReport = () -> report(GateStatus.PASSED, Optional.empty(), List.of());
 
-    run(found, "analyse", URL);
+    int exitCode = run(found, "analyse", URL);
 
-    assertThat(out.toString()).contains("Couverture  : absente");
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Couverture  : absente", "Verdict : incertain",
+        "global / coverage : non évalué : aucun rapport de couverture lu");
+  }
+
+  @Test
+  void aPublishableRepositoryExitsWithZero() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("Verdict : publiable").doesNotContain("Verdict JSON");
+  }
+
+  @Test
+  void writesTheVerdictAsJsonInTheRequestedFile() throws IOException {
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("Verdict JSON : " + file);
+    assertThat(Files.readString(file)).contains("\"format\"", "\"verdict\"", "PUBLISHABLE", "b9f40e4b637c", "owner/repo");
+  }
+
+  @Test
+  void theJsonOfARejectedRepositoryTellsWhy() throws IOException {
+    sonarReport = () -> report(GateStatus.FAILED, Optional.of(42.0), List.of(
+        new GateCondition("coverage", false, "42.0", "70")));
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(Files.readString(file)).contains("REJECTED", "FAILED", "coverage = 42.0 (seuil 70)");
+  }
+
+  @Test
+  void anOldJsonFileDoesNotSurviveAnAnalysisThatFailsBeforeTheVerdict() throws IOException {
+    Path file = parent.resolve("verdict.json");
+    Files.writeString(file, "verdict d'un autre commit");
+    recipe = (session, project) -> new BuildResult(BuildStatus.BUILD_FAILED, "échec");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(file).doesNotExist();
+  }
+
+  @Test
+  void aJsonFileThatCannotBeWrittenIsAFailure() {
+    Path file = parent.resolve("absent").resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString()).contains("Le fichier JSON n'a pas pu être écrit");
   }
 
   @Test

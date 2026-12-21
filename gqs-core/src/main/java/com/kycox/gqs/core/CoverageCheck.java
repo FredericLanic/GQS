@@ -16,7 +16,6 @@
  */
 package com.kycox.gqs.core;
 
-import java.util.Locale;
 import java.util.OptionalDouble;
 
 /**
@@ -43,23 +42,21 @@ public final class CoverageCheck {
     if (!isPercent(minimum)) {
       throw new IllegalArgumentException("Minimum hors de 0 à 100 : " + minimum);
     }
-    String threshold = "au moins " + percent(minimum);
+    OptionalDouble threshold = OptionalDouble.of(minimum);
     if (coverage.isEmpty()) {
-      return new CheckResult(scope, NAME, CheckStatus.NOT_EVALUATED, "absente", threshold);
+      return new CheckResult(scope, NAME, CheckStatus.NOT_EVALUATED, OptionalDouble.empty(), threshold,
+          "aucun rapport de couverture lu");
     }
     if (!isPercent(coverage.getAsDouble())) {
-      return new CheckResult(scope, NAME, CheckStatus.NOT_EVALUATED, "invalide", threshold);
+      return new CheckResult(scope, NAME, CheckStatus.NOT_EVALUATED, OptionalDouble.empty(), threshold,
+          "valeur impossible : " + coverage.getAsDouble());
     }
-    String actual = percent(coverage.getAsDouble());
-    boolean enough = Double.parseDouble(actual.replace(" %", "")) >= minimum;
-    return new CheckResult(scope, NAME, enough ? CheckStatus.PASSED : CheckStatus.FAILED, actual, threshold);
+    double rounded = Math.round(coverage.getAsDouble() * 10) / 10.0;
+    CheckStatus status = rounded >= minimum ? CheckStatus.PASSED : CheckStatus.FAILED;
+    return new CheckResult(scope, NAME, status, OptionalDouble.of(rounded), threshold, "");
   }
 
   private static boolean isPercent(double value) {
     return value >= 0 && value <= 100;
-  }
-
-  private static String percent(double value) {
-    return String.format(Locale.ROOT, "%.1f %%", value);
   }
 }

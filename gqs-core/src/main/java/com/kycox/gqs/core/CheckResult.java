@@ -17,27 +17,31 @@
 package com.kycox.gqs.core;
 
 import java.util.Objects;
+import java.util.OptionalDouble;
 
 /**
- * Le résultat d'un contrôle de qualité.
+ * Le résultat d'un contrôle de qualité. Les nombres restent des nombres : c'est l'affichage qui les met en forme.
  *
  * @param scope     ce qui est jugé : {@link #GLOBAL} ou une techno ({@code java}, {@code typescript})
  * @param name      le nom du contrôle, par exemple {@code coverage}
  * @param status    réussi, échoué ou non évalué
- * @param actual    la valeur mesurée, en texte ({@code absente} si elle manque)
- * @param threshold le seuil demandé, en texte
+ * @param actual    la valeur mesurée, vide si le contrôle n'est pas numérique ou si la mesure manque
+ * @param threshold le seuil demandé, vide si le contrôle n'est pas numérique
+ * @param detail    une explication courte, vide si le contrôle est réussi
  */
-public record CheckResult(String scope, String name, CheckStatus status, String actual, String threshold) {
+public record CheckResult(String scope, String name, CheckStatus status, OptionalDouble actual,
+    OptionalDouble threshold, String detail) {
 
   /** Le scope du dépôt entier. */
   public static final String GLOBAL = "global";
 
   public CheckResult {
     Objects.requireNonNull(status, "status");
+    Objects.requireNonNull(actual, "actual");
+    Objects.requireNonNull(threshold, "threshold");
+    Objects.requireNonNull(detail, "detail");
     requireText(scope, "scope");
     requireText(name, "name");
-    requireText(actual, "actual");
-    requireText(threshold, "threshold");
   }
 
   private static void requireText(String value, String field) {

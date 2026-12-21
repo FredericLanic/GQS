@@ -46,6 +46,12 @@ class QualityTest {
   }
 
   @Test
+  void theCoverageValueIsEmptyWhenAbsent() {
+    assertThat(measures(Optional.empty(), 0, 0).coverageValue()).isEmpty();
+    assertThat(measures(Optional.of(97.1), 0, 0).coverageValue()).hasValue(97.1);
+  }
+
+  @Test
   void refusesImpossibleMeasures() {
     assertThatThrownBy(() -> measures(Optional.of(100.1), 0, 0)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> measures(Optional.of(-1.0), 0, 0)).isInstanceOf(IllegalArgumentException.class);
