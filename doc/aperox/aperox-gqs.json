@@ -1,0 +1,897 @@
+{
+ "title": "GQS",
+ "titleComp": [
+  "Juger un projet à l'abri, avec Claude Code",
+  "aperOX"
+ ],
+ "code": "APEROX-GQS",
+ "footer": "aperOX · GQS, juger un projet à l'abri",
+ "comments": [
+  "Sujet : GQS, un outil qui juge la qualité et la sécurité d'un dépôt GitHub sans exécuter son code sur mon poste, construit avec Claude Code.",
+  "Même esprit que l'aperOX de Ladybug : un retour d'expérience honnête, avec une démo à la fin. Date de la présentation à confirmer."
+ ],
+ "pages": [
+  {
+   "style": "sommaire",
+   "title": "Au programme",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "GQS en bref",
+      "  Ce qu'il juge, le chemin d'une analyse",
+      "",
+      "Se méfier du dépôt",
+      "  Le bac à sable, le réseau fermé",
+      "",
+      "Juger avec Sonar",
+      "  Un conteneur de confiance, le jeton"
+     ]
+    },
+    {
+     "type": "text",
+     "lines": [
+      "Le TypeScript, prudemment",
+      "  Un dépôt piégé pour de faux",
+      "",
+      "Mon travail avec Claude Code",
+      "  Règles, relecteur, mémoire",
+      "",
+      "Ce qui a coincé, les limites, la suite",
+      "",
+      "Démo"
+     ]
+    }
+   ],
+   "comments": [
+    "Le fil : ce que fait GQS, comment il se protège, comment il juge, puis comment je l'ai construit avec Claude Code.",
+    "GQS est jeune : neuf étapes sur treize sont faites. Je montre l'état réel, y compris ce qui manque."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Pourquoi GQS ?",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Une question simple : ce projet est-il de bonne qualité ?",
+      "  Et peut-on le publier sans risque ?",
+      "On donne l'adresse d'un dépôt GitHub",
+      "  GQS le clone, le construit, le teste, l'analyse",
+      "Le dépôt vient d'un inconnu",
+      "  Donc GQS part du principe qu'il peut être hostile",
+      "Né le 13 décembre 2026, avec Claude Code",
+      "  Plus de 20 pull requests en une semaine et demie"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "GQS veut répondre à une question : un projet est-il assez sain pour être publié.",
+    "Le point de départ : un essai à la main sur Ladybug avec SonarQube, pour voir si Sonar tient ses promesses.",
+    "Toute la difficulté vient d'une idée : pour juger un projet, il faut le construire, donc exécuter son code."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "GQS en trois phrases",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Il clone un commit précis",
+      "  Ce qui est jugé ne peut plus bouger",
+      "Il construit et teste dans un bac à sable Docker",
+      "  Jetable, sans droits, sans réseau pendant les tests",
+      "Un conteneur de confiance lance Sonar",
+      "  Seul à détenir le jeton Sonar",
+      "Un verdict viendra ensuite (étape G8)"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Trois temps : figer, exécuter à l'abri, juger. Le verdict « publiable ou non » n'existe pas encore : c'est l'étape suivante.",
+    "Tout est en Java 25, en trois modules : le cœur ne connaît que le JDK, les adaptateurs parlent à Docker, Git et Sonar."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le chemin d'une analyse",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{10}}Étape||{{40}}Ce qui se passe||{{50}}Protection",
+      "G4||Clone sans sous-modules, figé sur un SHA||Ce qui est jugé ne bouge plus",
+      "G6||Lecture du pom.xml et de gqs.yml||Rien n'est exécuté, fichiers lus avec méfiance",
+      "G5||Build et tests dans Docker||Conteneur jetable, réseau fermé",
+      "G7||Analyse Sonar||Conteneur de confiance, jeton protégé",
+      "G7-ts||TypeScript des modules web||Node de l'image, tsconfig écrit par GQS"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Je suis l'ordre dans lequel les étapes ont été faites. Chacune a sa branche, sa pull request et sa fiche.",
+    "G1 à G3 ont posé les bases : Sonar en Docker, la CI, une barrière qualité « GQS », et un essai à la main sur Ladybug."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Une analyse vue de la console",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "code",
+     "language": "bash",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "java -jar gqs.jar analyse https://github.com/auteur/depot",
+      "",
+      "Dépôt   : auteur/depot",
+      "Commit  : b9f40e4b637c...",
+      "Projet  : Maven, Java 21 (lu dans pom.xml)",
+      "Build et tests en cours dans le bac à sable ...",
+      "Build   : réussi, tests compris",
+      "Sonar   : barrière « GQS » réussie",
+      "Couverture : 97,1 %"
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "gqs analyse",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Le code de sortie dit le résultat : 0 pour une réussite, 1 pour un échec de l'analyse, 2 pour une commande mal écrite.",
+    "Pendant le travail, l'avancement s'écrit sur la sortie d'erreur avec un signe de vie toutes les 30 secondes : un build peut durer plusieurs minutes."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le dépôt est écrit par un inconnu",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Construire un projet, c'est exécuter son code",
+      "  Y compris celui de ses plugins Maven",
+      "Donc tout ce qui vient du dépôt est suspect",
+      "  Ses fichiers sont lus, jamais crus",
+      "  Rien n'en est exécuté hors du bac à sable",
+      "Le jeton Sonar ne doit jamais l'atteindre",
+      "Un build piégé peut mentir sur ses propres résultats",
+      "  C'est une limite connue, à regarder en G8"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "C'est la règle numéro un du projet, écrite dans CLAUDE.md : le dépôt analysé vient d'un inconnu.",
+    "Un build piégé peut fabriquer un rapport de couverture à 100 %. GQS ne peut pas l'empêcher aujourd'hui : c'est écrit dans les limites, et noté comme idée pour G8."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le bac à sable",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{35}}Protection||{{65}}Effet",
+      "Conteneur jetable par étape||Rien ne reste : conteneurs, réseau et volumes détruits, même après Ctrl+C",
+      "Aucun dossier du poste monté||Les sources sont copiées dans un volume Docker neuf",
+      "Utilisateur sans privilèges||Aucun droit Linux, système en lecture seule",
+      "Limites||4 Go de mémoire, 4 processeurs, 1 024 processus, 20 minutes par étape",
+      "Réseau fermé||Build et tests sans réseau ; la préparation passe par un proxy limité",
+      "Aucun cache partagé||Un dépôt piégé ne peut pas fausser l'analyse suivante"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Chaque ligne a été vérifiée par un vrai Docker, pas seulement par des tests qui regardent les commandes envoyées.",
+    "Exemple : les tests avec alpine ne suffisaient pas, seul l'essai avec le vrai scanner a montré qu'il n'a pas la commande find."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Réseau fermé, proxy limité",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "La préparation télécharge les dépendances",
+      "  Sur un réseau fermé, par un proxy filtrant",
+      "  Seulement Maven Central, le registre npm et nodejs.org",
+      "Le build et les tests n'ont aucun réseau",
+      "  Les dépendances sont déjà là",
+      "Un build qui veut un autre site échoue",
+      "  C'est voulu"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Le proxy est un Squid. La préparation exécute déjà du code du projet (extensions et plugins Maven) : c'est une limite connue, avec le réseau filtré.",
+    "Une panne passagère de Maven Central a fait échouer une vérification : le même test repasse seul. Les 429 sont relancés une fois, rien d'autre."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Lire les fichiers avec méfiance",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Seulement par lecture de fichiers",
+      "  Pas de lien symbolique, pas de chemin hors du clone",
+      "  1 Mio au plus, XML sans déclaration de type",
+      "Un fichier gqs.yml facultatif",
+      "  Deux réglages seulement",
+      "  Aucune commande de test libre"
+     ],
+     "position": {
+      "width": 56,
+      "pos": "tl"
+     }
+    },
+    {
+     "type": "code",
+     "language": "yaml",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "java: 21",
+      "maven:",
+      "  profiles: [ci]"
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "gqs.yml",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Pourquoi pas de commande de test libre : un dépôt jugé pourrait écrire « true » et réussir.",
+    "Toute autre clé du gqs.yml est refusée. Le pom.xml et le gqs.yml viennent d'un inconnu : ils sont lus avec les mêmes précautions."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le conteneur de confiance",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Le scanner Sonar tourne dans un conteneur à part",
+      "  Image officielle, fixée par son empreinte",
+      "  Non-root, sans droit Linux, système en lecture seule",
+      "Il lit les sources d'origine du commit",
+      "  Copiées sans .git ni sonar-project.properties",
+      "Il lit le build en lecture seule",
+      "  Classes, bibliothèques, rapports de couverture",
+      "Jamais le plugin Maven de Sonar",
+      "  Il exécuterait le pom.xml du dépôt avec le jeton"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Les deux conteneurs ont des rôles opposés : le bac à sable exécute du code inconnu sans le jeton ; le conteneur de confiance a le jeton mais n'exécute rien du dépôt.",
+    "Les sources viennent du clone figé, pas du dossier du build : un build piégé peut changer ses propres sources, pas ce que Sonar voit."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le jeton Sonar ne va jamais au bac à sable",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Un compte technique : gqs-analyse",
+      "  Pas administrateur",
+      "  Droits : lancer des analyses, créer des projets",
+      "Le jeton est dans une variable : GQS_SONAR_TOKEN",
+      "Le jeton passe par l'environnement du processus",
+      "  Jamais dans un argument"
+     ],
+     "position": {
+      "width": 56,
+      "pos": "tl"
+     }
+    },
+    {
+     "type": "code",
+     "language": "bash",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "docker run --rm --init --user 1000:1000 \\",
+      "  --cap-drop ALL --read-only \\",
+      "  --security-opt no-new-privileges \\",
+      "  --network gqs-sonar_scan \\",
+      "  --env SONAR_TOKEN ..."
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "Le conteneur du scanner (extrait)",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "--env SONAR_TOKEN sans valeur : Docker prend la valeur dans l'environnement du processus. Elle n'apparaît dans aucune ligne de commande.",
+    "Le jeton administrateur ne sert qu'au script qui crée le compte. Il n'est jamais donné à GQS. Une règle de test d'architecture interdit au bac à sable de connaître le paquet Sonar."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Ce que le scanner lit",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{30}}Quoi||{{35}}D'où||{{35}}Comment",
+      "Les sources||Le clone figé||Copiées dans un volume neuf",
+      "Les classes||Le build||Lecture seule",
+      "La couverture||Le rapport JaCoCo du build||Lue, jamais crue",
+      "Les réglages||GQS seulement||Propriétés données une à une, fichier du dépôt ignoré",
+      "Le réseau||Sonar seul||Réseau interne, ni internet ni le poste"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Les propriétés sont données avec -D, qui passent avant tout fichier. Le réglage « project.settings » pointe un fichier vide : un sonar-project.properties piégé ne change rien.",
+    "Seuls src/main/java et src/test/java sont analysés au départ : l'essai sur Ladybug a montré que du TypeScript et du code de référence faisaient baisser la couverture."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Le TypeScript, prudemment",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Ladybug a un module web en TypeScript",
+      "  Il ne comptait pas dans l'analyse",
+      "Un module web = un module Maven",
+      "  Avec un package.json et un tsconfig.json",
+      "  Seule leur présence compte : on ne les lit pas",
+      "Node de l'image du scanner, jamais celui du build",
+      "Un tsconfig écrit par GQS, jamais celui du dépôt",
+      "La couverture : le lcov.info du build, nettoyé"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Je voulais ajouter le TypeScript sans élargir ce que le code d'un inconnu peut atteindre. D'où ces règles.",
+    "Le nettoyage du lcov.info se fait dans un conteneur sans réseau : coupé à 8 Mio, chemins absolus ou qui sortent du dépôt retirés, dossier du module ajouté devant chaque chemin."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Un dépôt piégé, pour de faux",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "code",
+     "language": "json",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "{ \"extends\": \"/etc/passwd\",",
+      "  \"include\": [\"/\", \"../../..\"] }"
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "tsconfig.json piégé",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    },
+    {
+     "type": "code",
+     "language": "bash",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "SF:/etc/passwd",
+      "SF:../../../../etc/shadow",
+      "SF:src/greeting.ts",
+      "DA:2,1",
+      "DA:6,0"
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "lcov.info piégé",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    },
+    {
+     "type": "text",
+     "lines": [
+      "Résultat : identique à l'essai propre",
+      "  Aucun de ces fichiers n'est lu ni exécuté"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "C'est un test de bout en bout avec un vrai Docker et un vrai Sonar : un petit projet, deux analyses de suite. On y plante les fichiers piégés.",
+    "Le test exige une couverture exacte : 66,7 % pour 1 ligne Java couverte sur 1 et 1 ligne TypeScript couverte sur 2."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Essai sur Ladybug",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{34}}Essai||{{22}}Lignes||{{22}}Couverture||{{22}}Défauts",
+      "À la main (G3)||17 465||97,3 %||0",
+      "Premier essai G7||22 805||73,9 %||8",
+      "Java seul (G7g)||15 354||96,7 %||0",
+      "Avec le TypeScript||18 482||97,1 %||0"
+     ]
+    },
+    {
+     "type": "text",
+     "lines": [
+      "Barrière « GQS » réussie, notes A partout"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Le premier essai donnait 8 défauts : tous dans des fichiers que Ladybug exclut lui-même (des tests TypeScript, du code de référence). GQS ignore les réglages Sonar du dépôt, à dessein.",
+    "Le dernier essai compte 2 543 lignes de TypeScript. Ladybug a évolué depuis l'essai à la main : l'écart de lignes n'est pas un défaut de GQS."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Une branche, une étape, une pull request",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Pas de modification sans mon « vas-y »",
+      "  Ni branche, ni build, ni commit, ni push",
+      "Le diff est montré avant chaque commit",
+      "Une pull request par étape, avec sa documentation",
+      "Je fusionne moi-même",
+      "  Claude prépare la PR et donne son lien, puis s'arrête"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "C'est la partie la plus utile du cadre : je garde la main sur ce qui part dans le dépôt.",
+    "Le mode automatique a bloqué deux commits faits sans « oui » récent de ma part : le garde-fou a servi."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "CLAUDE.md : les règles écrites",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Claude oublie d'une session à l'autre",
+      "  Alors on écrit ce qu'il doit respecter",
+      "Court, précis, relu"
+     ],
+     "position": {
+      "width": 40,
+      "pos": "tl"
+     }
+    },
+    {
+     "type": "code",
+     "language": "markdown",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "## Accord",
+      "- Aucune branche, modification, build, commit",
+      "  ou push sans un « vas-y » explicite.",
+      "- Montrer le diff avant chaque commit.",
+      "## Qualité",
+      "- Couverture d'au moins 80 % par classe.",
+      "- gqs-core ne dépend que du JDK.",
+      "- Avant une PR : relecture par gqs-reviewer."
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "CLAUDE.md (extrait)",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Les règles de travail sont dans un fichier du dépôt. Claude le lit au début de chaque session.",
+    "La relecture par l'agent avant chaque PR est une règle de ce fichier, ajoutée avec l'agent lui-même."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Un relecteur : l'agent gqs-reviewer",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Un agent du projet qui relit chaque diff avant la PR",
+      "  Sécurité du bac à sable et du jeton",
+      "  Architecture, noms, fonctions, tests",
+      "  Les règles du livre Clean Code",
+      "Il signale, il ne modifie rien",
+      "  Lecture seule par consigne",
+      "Ce qu'il a trouvé sur le TypeScript",
+      "  Un test de lien symbolique qui ne testait rien",
+      "  Un nom de module validé à un seul endroit"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Le relecteur ne remplace pas SonarCloud : il regarde la sécurité et les tests, et il est capable de dire « ce test ne prouve rien ».",
+    "Il est lecture seule par consigne seulement : l'interdiction d'écrire n'est pas garantie techniquement. C'est une limite à connaître."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "La mémoire, le journal, la clôture",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{30}}Où||{{70}}Quoi",
+      "CLAUDE.md||Les règles de travail",
+      "decisions.md||Le plan et les décisions, de D1 à D36",
+      "Une fiche par étape||Ce qui a été fait, vérifié, et les limites",
+      "La mémoire de Claude||Mes préférences et l'état des étapes",
+      "/gqs-cloture||Journal, tableau de bord, pages web, sauvegarde des sessions"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "La clôture de fin de session est un skill : il met à jour le journal, le tableau de bord et les pages, puis rend un rapport avec les chiffres de référence.",
+    "Une vérification par grep contrôle que le nombre de tests et la dernière PR sont les mêmes partout : elle a trouvé deux chiffres périmés."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Ce qui a coincé",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{40}}Quoi||{{60}}Leçon",
+      "L'image du scanner n'a pas find||Seul un essai avec le vrai scanner l'a montré",
+      "Gitleaks : faux positifs||Déclarés avec leur empreinte, pas ignorés en bloc",
+      "Un « … » affiché « ? »||Trois points simples dans la console",
+      "Java 21 contre Java 25||Le jar se lance avec le JDK 25",
+      "SonarCloud refuse la PR||Une regex et un nom trop proche : corrigés"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Chaque ligne est écrite quelque part : decisions.md, la fiche d'étape ou la mémoire.",
+    "Les barrières SonarCloud ont refusé deux de mes PR : le code que Claude écrit passe par les mêmes contrôles que le mien."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Les limites",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Seuls les projets Maven sont pris en charge",
+      "Les rapports de couverture viennent du build d'un inconnu",
+      "  Ils peuvent être fabriqués : à regarder en G8",
+      "La taille d'un dépôt cloné n'est pas limitée",
+      "  À traiter avec la file d'attente, avant tout accès web",
+      "Le TypeScript est jugé sans node_modules",
+      "  Un peu moins précis",
+      "Pas encore de verdict : seulement un rapport"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Je préfère montrer les limites avant qu'on me les montre.",
+    "La plus importante : un build piégé peut fabriquer un rapport de couverture. GQS lit le rapport, il ne le croit pas, mais il n'a pas encore de parade."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "La suite",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "table",
+     "border": true,
+     "header": {
+      "row": true,
+      "col": false
+     },
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "lines": [
+      "{{20}}Étape||{{80}}Contenu",
+      "G7b||Contrôles de sécurité en plus de Sonar : SpotBugs, Trivy, Gitleaks",
+      "G8||Verdict JSON : publiable ou non, avec les raisons",
+      "G9||File d'attente : les projets, un par un",
+      "W1 à W5||Service web : API, pages, comptes avec TOTP, hébergement"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Neuf étapes sur treize sont faites, avec 341 tests et 36 décisions écrites.",
+    "Le service web viendra en dernier : il demande une isolation renforcée, car c'est là que des inconnus pourront envoyer des dépôts."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Démo (5 minutes)",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "code",
+     "language": "bash",
+     "width": 100,
+     "numbering": false,
+     "lines": [
+      "$env:GQS_SONAR_TOKEN = \"squ_...\"",
+      "java -jar gqs-cli\\target\\gqs.jar analyse \\",
+      "  https://github.com/FredericLanic/ladybug"
+     ],
+     "position": {
+      "width": 100,
+      "pos": "tc"
+     },
+     "label": {
+      "text": "La commande",
+      "align": {
+       "horizontal": "left",
+       "vertical": "top"
+      }
+     }
+    },
+    {
+     "type": "text",
+     "lines": [
+      "Ce qu'on regarde pendant que ça tourne :",
+      "  Les étapes, le signe de vie toutes les 30 secondes",
+      "  La barrière, la couverture, les langages (java, ts)"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Prévoir un plan B : une capture du rapport, car le build de Ladybug dure plusieurs minutes.",
+    "Le jeton du compte gqs-analyse ne doit pas être visible à l'écran."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Mes conseils pour démarrer lundi",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "Un fichier de règles court, relu souvent",
+      "Un « vas-y » explicite avant toute modification",
+      "Un relecteur avant chaque PR",
+      "Écrire ce qui coince, tout de suite",
+      "Des essais réels, pas seulement des tests",
+      "  Les vrais outils ont trouvé ce que les doubles cachaient"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Ce qui m'a le plus servi : l'accord avant d'agir et le relecteur. Ce qui m'a le plus surpris : les essais réels trouvent des choses que les tests avec des doubles ne voient pas.",
+    "Conclusion honnête : Claude va vite, mais c'est le cadre qui rend le résultat fiable."
+   ]
+  },
+  {
+   "style": "contenu",
+   "title": "Merci, questions ?",
+   "titleComp": [
+    ""
+   ],
+   "blocks": [
+    {
+     "type": "text",
+     "lines": [
+      "GQS : github.com/FredericLanic/GQS",
+      "  Licence libre AGPL v3",
+      "Documentation : README, decisions.md, doc/etapes/",
+      "Contact : à compléter"
+     ]
+    }
+   ],
+   "tp": "",
+   "comments": [
+    "Laisser le dépôt à l'écran pendant les questions.",
+    "À compléter avant la présentation : l'adresse de contact."
+   ]
+  }
+ ]
+}
