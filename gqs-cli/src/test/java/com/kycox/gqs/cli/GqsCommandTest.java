@@ -44,6 +44,9 @@ import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
+import com.kycox.gqs.core.SecretFinding;
+import com.kycox.gqs.core.SecretFindings;
+import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.Sandbox;
@@ -82,7 +85,7 @@ class GqsCommandTest {
   /** Ce que la sortie d'erreur dit d'un échec ou d'un avertissement, sans les traces d'avancement. */
   private List<String> failures() {
     return err.toString().lines()
-        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse")
+        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse") && !line.startsWith("Gitleaks : recherche")
             && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  ..."))
         .toList();
   }
@@ -142,6 +145,23 @@ class GqsCommandTest {
     @Override
     public void cancel() {
       cancelled++;
+    }
+  };
+
+  private final List<Path> scannedForSecrets = new ArrayList<>();
+  private int secretScansCancelled;
+  private Supplier<SecretFindings> secretFindings = SecretFindings::none;
+
+  private final SecretScanner secretScanner = new SecretScanner() {
+    @Override
+    public SecretFindings scan(Path sources) {
+      scannedForSecrets.add(sources);
+      return secretFindings.get();
+    }
+
+    @Override
+    public void cancel() {
+      secretScansCancelled++;
     }
   };
 
@@ -367,6 +387,67 @@ class GqsCommandTest {
     assertThat(exitCode).isEqualTo(1);
     assertThat(out.toString()).contains("Couverture  : absente", "Verdict : incertain",
         "global / coverage : non évalué : aucun rapport de couverture lu");
+  }
+
+  @Test
+  void looksForSecretsInTheFrozenCloneAndSaysSo() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(scannedForSecrets).containsExactly(usedDirectories.getFirst());
+    assertThat(out.toString()).contains("Secrets : aucun trouvé (Gitleaks)");
+  }
+
+  @Test
+  void aSecretRejectsTheRepositoryWithoutShowingItsValue() throws IOException {
+    secretFindings = () -> SecretFindings.found(List.of(new SecretFinding("aws-access-token", "conf.properties", 3)));
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Secrets : trouvés, voir le verdict", "Verdict : refusé",
+        "global / secrets : échec : secrets trouvés : aws-access-token conf.properties:3");
+    assertThat(Files.readString(file)).contains("\"secrets\"", "FAILED", "REJECTED");
+  }
+
+  @Test
+  void aSearchThatCannotBeDoneMakesTheVerdictUncertainAndKeepsTheReport() throws IOException {
+    secretFindings = () -> {
+      throw new AnalysisException("Gitleaks a échoué (code 1).");
+    };
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Secrets : non évalués (recherche impossible : Gitleaks a échoué (code 1).)",
+        "Verdict : incertain", "global / secrets : non évalué");
+    assertThat(Files.readString(file)).contains("NOT_EVALUATED", "UNCERTAIN");
+  }
+
+  @Test
+  void aMissingDockerMakesTheSecretSearchNotEvaluatedInsteadOfCrashing() {
+    secretFindings = () -> {
+      throw new SandboxException("La commande docker ne peut pas être lancée", new java.io.IOException("absent"));
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Secrets : non évalués", "Verdict : incertain");
+  }
+
+  @Test
+  void cancelsTheSecretSearchWhenTheProgramIsStopped() {
+    secretFindings = () -> {
+      Cleanup.runPending();
+      return SecretFindings.none();
+    };
+
+    run(found, "analyse", URL);
+
+    assertThat(secretScansCancelled).isEqualTo(1);
   }
 
   @Test
@@ -655,7 +736,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, directories, notice -> {
+    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, secretScanner, directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
         })

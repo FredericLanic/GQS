@@ -29,6 +29,7 @@ import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.BuiltProject;
 import com.kycox.gqs.core.BuiltProject;
+import com.kycox.gqs.core.CheckResult;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.FetchedProject;
@@ -36,6 +37,9 @@ import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
+import com.kycox.gqs.core.SecretCheck;
+import com.kycox.gqs.core.SecretFindings;
+import com.kycox.gqs.core.SecretScanner;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
@@ -43,6 +47,7 @@ import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
@@ -67,6 +72,7 @@ final class AnalyseCommand implements Callable<Integer> {
   private final AnalyseRepository analyseRepository;
   private final BuildProject buildProject;
   private final CodeAnalyser analyser;
+  private final SecretScanner secrets;
   private final WorkingDirectories directories;
   private final Function<Runnable, Interruption> interruptions;
   private final Progress progress;
@@ -89,10 +95,12 @@ final class AnalyseCommand implements Callable<Integer> {
   private CommandSpec spec;
 
   AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
-      WorkingDirectories directories, Function<Runnable, Interruption> interruptions, Progress progress) {
+      SecretScanner secrets, WorkingDirectories directories, Function<Runnable, Interruption> interruptions,
+      Progress progress) {
     this.analyseRepository = analyseRepository;
     this.buildProject = buildProject;
     this.analyser = analyser;
+    this.secrets = secrets;
     this.directories = directories;
     this.interruptions = interruptions;
     this.progress = progress;
@@ -147,12 +155,30 @@ final class AnalyseCommand implements Callable<Integer> {
         new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs(),
             fetched.project().webModules()));
     QualityReportPrinter.print(out, report);
-    Judgement judgement = new Judgement(QualityChecks.of(report));
+    CheckResult secretCheck = secretCheck(repository);
+    QualityReportPrinter.printSecrets(out, secretCheck);
+    List<CheckResult> checks = new ArrayList<>(QualityChecks.of(report));
+    checks.add(secretCheck);
+    Judgement judgement = new Judgement(checks);
     QualityReportPrinter.printVerdict(out, judgement);
     if (jsonFile != null && !writeJson(repository, judgement, report)) {
       return CommandLine.ExitCode.SOFTWARE;
     }
     return judgement.exitCode();
+  }
+
+  /**
+   * La recherche de secrets dans le clone figé (D42). Une recherche impossible n'est pas « aucun secret » : le contrôle
+   * n'est pas évalué, et le verdict reste incertain.
+   */
+  private CheckResult secretCheck(ClonedRepository repository) {
+    try (var _ = Cleanup.onExit(secrets::cancel)) {
+      SecretFindings findings = progress.during("Gitleaks : recherche de secrets dans un conteneur de confiance",
+          () -> secrets.scan(repository.directory()));
+      return SecretCheck.evaluate(findings);
+    } catch (AnalysisException | SandboxException e) {
+      return SecretCheck.notEvaluated("recherche impossible : " + e.getMessage());
+    }
   }
 
   /** Un fichier demandé et non écrit est un échec : un lecteur du JSON ne doit pas croire à un ancien fichier. */

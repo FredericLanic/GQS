@@ -57,6 +57,15 @@ final class QualityReportPrinter {
     out.println("          Détail      : " + report.dashboard());
   }
 
+  /** Le résultat de la recherche de secrets, en une ligne : le détail est dans le verdict. */
+  static void printSecrets(PrintWriter out, CheckResult secrets) {
+    out.println("Secrets : " + switch (secrets.status()) {
+      case PASSED -> "aucun trouvé (Gitleaks)";
+      case FAILED -> "trouvés, voir le verdict";
+      case NOT_EVALUATED -> "non évalués (" + secrets.detail() + ")";
+    });
+  }
+
   static void printVerdict(PrintWriter out, Judgement judgement) {
     out.println("Verdict : " + switch (judgement.verdict()) {
       case PUBLISHABLE -> "publiable";

@@ -47,8 +47,15 @@ class ArchitectureTest {
   static final ArchRule THE_SANDBOX_NEVER_SEES_THE_SONAR_TOKEN =
       noClasses()
           .that().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..", "com.kycox.gqs.adapters.docker..",
-              "com.kycox.gqs.adapters.maven..")
+              "com.kycox.gqs.adapters.maven..", "com.kycox.gqs.adapters.gitleaks..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.sonar..");
+
+  /** Chaque outil de confiance est seul avec son conteneur : ni Sonar ni Gitleaks ne se connaissent. */
+  @ArchTest
+  static final ArchRule SONAR_DOES_NOT_KNOW_GITLEAKS =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.sonar..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.gitleaks..");
 
   @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =
