@@ -1,0 +1,59 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.cli;
+
+import com.kycox.gqs.core.GateCondition;
+import com.kycox.gqs.core.GateStatus;
+import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.QualityReport;
+import java.io.PrintWriter;
+import java.util.Locale;
+
+/** Ce que {@code gqs analyse} écrit du rapport de Sonar. */
+final class QualityReportPrinter {
+
+  private QualityReportPrinter() {
+  }
+
+  static void print(PrintWriter out, QualityReport report) {
+    QualityMeasures measures = report.measures();
+    out.println("Sonar   : barrière « GQS » " + (report.gate() == GateStatus.PASSED ? "réussie" : "refusée"));
+    for (GateCondition condition : report.conditions()) {
+      if (!condition.met()) {
+        out.println("          refusée : " + condition.metric() + " = " + shown(condition.actual())
+            + " (seuil " + condition.threshold() + ")");
+      }
+    }
+    out.println("          Couverture  : " + measures.coverage().map(QualityReportPrinter::percent)
+        .orElse("absente (aucun rapport JaCoCo lu : la barrière ne la voit pas)"));
+    out.println("          Duplication : " + percent(measures.duplication()));
+    out.println("          Code        : " + measures.linesOfCode() + " lignes");
+    out.println("          Bugs " + measures.bugs() + ", vulnérabilités " + measures.vulnerabilities()
+        + ", points sensibles à revoir " + measures.hotspotsToReview());
+    out.println("          Notes       : fiabilité " + measures.reliability() + ", sécurité " + measures.security()
+        + ", maintenabilité " + measures.maintainability());
+    out.println("          Détail      : " + report.dashboard());
+  }
+
+  private static String percent(double value) {
+    return String.format(Locale.FRANCE, "%.1f %%", value);
+  }
+
+  private static String shown(String value) {
+    return value.isEmpty() ? "aucune mesure" : value;
+  }
+}

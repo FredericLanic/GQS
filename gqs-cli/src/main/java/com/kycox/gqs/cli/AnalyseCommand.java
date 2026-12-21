@@ -17,6 +17,10 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.AnalyseRepository;
+import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.CodeAnalyser;
+import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
@@ -46,7 +50,7 @@ import picocli.CommandLine.Spec;
 
 /** {@code gqs analyse <url>} : lit les arguments, appelle le cas d'usage et affiche le résultat. */
 @Command(name = "analyse",
-    description = "Clone un dépôt GitHub public, puis le construit et le teste dans un bac à sable.")
+    description = "Clone un dépôt GitHub public, le construit et le teste dans un bac à sable, puis le fait analyser par Sonar.")
 final class AnalyseCommand implements Callable<Integer> {
 
   /** Ce qui suffit en général à comprendre un échec. */
@@ -57,6 +61,7 @@ final class AnalyseCommand implements Callable<Integer> {
 
   private final AnalyseRepository analyseRepository;
   private final BuildProject buildProject;
+  private final CodeAnalyser analyser;
   private final WorkingDirectories directories;
   private final Function<Runnable, Interruption> interruptions;
 
@@ -73,16 +78,19 @@ final class AnalyseCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject,
+  AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
       WorkingDirectories directories, Function<Runnable, Interruption> interruptions) {
     this.analyseRepository = analyseRepository;
     this.buildProject = buildProject;
+    this.analyser = analyser;
     this.directories = directories;
     this.interruptions = interruptions;
   }
 
   @Override
   public Integer call() throws IOException {
+    // Avant le clone et le build : sans Sonar ni jeton, rien ne sert de travailler plusieurs minutes.
+    analyser.checkReady();
     Path directory = directories.create();
     try (var _ = Cleanup.onExit(() -> release(directory))) {
       FetchedProject fetched = analyseRepository.analyse(url, ref, directory);
@@ -100,14 +108,26 @@ final class AnalyseCommand implements Callable<Integer> {
         if (result.status() != BuildStatus.SUCCEEDED && interruption.happened()) {
           return CommandLine.ExitCode.SOFTWARE;
         }
-        return report(result);
-      } catch (SandboxException e) {
+        int reported = report(result);
+        return reported == CommandLine.ExitCode.OK ? analyse(fetched, built) : reported;
+      } catch (SandboxException | AnalysisException e) {
         if (interruption.happened()) {
           return CommandLine.ExitCode.SOFTWARE;
         }
         throw e;
       }
     }
+  }
+
+  /** La barrière refusée n'est pas un échec de l'analyse : le code de sortie viendra du verdict (G8). */
+  private int analyse(FetchedProject fetched, BuiltProject built) {
+    PrintWriter out = spec.commandLine().getOut();
+    ClonedRepository repository = fetched.repository();
+    out.println("Sonar   : analyse en cours dans un conteneur de confiance.");
+    QualityReport report = analyser.analyse(
+        new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs()));
+    QualityReportPrinter.print(out, report);
+    return CommandLine.ExitCode.OK;
   }
 
   private void announce(ClonedRepository repository, ProjectDescription project) {

@@ -17,20 +17,29 @@
 package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.ClonedRepository;
+import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.InvalidProjectConfigurationException;
 import com.kycox.gqs.core.JavaRuntime;
+import com.kycox.gqs.core.GateCondition;
+import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.NetworkAccess;
 import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.ProjectDetector;
+import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
@@ -49,7 +58,9 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
@@ -97,6 +108,36 @@ class GqsCommandTest {
       }
     };
   };
+
+  private final List<AnalysisRequest> analysed = new ArrayList<>();
+  private int cancelled;
+  private AnalysisException notReady;
+  private Supplier<QualityReport> sonarReport = () -> report(GateStatus.PASSED, Optional.of(97.3), List.of());
+
+  private final CodeAnalyser analyser = new CodeAnalyser() {
+    @Override
+    public void checkReady() {
+      if (notReady != null) {
+        throw notReady;
+      }
+    }
+
+    @Override
+    public QualityReport analyse(AnalysisRequest request) {
+      analysed.add(request);
+      return sonarReport.get();
+    }
+
+    @Override
+    public void cancel() {
+      cancelled++;
+    }
+  };
+
+  private static QualityReport report(GateStatus gate, Optional<Double> coverage, List<GateCondition> conditions) {
+    return new QualityReport(gate, conditions,
+        new QualityMeasures(coverage, 0.5, 17465, 2, 1, 3, Rating.A, Rating.D, Rating.B), "http://localhost:9000/d");
+  }
 
   private final SourceRepository found = (url, ref, directory) -> {
     requestedRefs.add(ref);
@@ -227,6 +268,114 @@ class GqsCommandTest {
 
     assertThat(run(found, "analyse", URL)).isEqualTo(1);
     assertThat(err.toString()).contains("gqs.yml : clé inconnue.");
+  }
+
+  @Test
+  void showsTheReportOfSonarAfterTheBuild() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("barrière « GQS » réussie", "Couverture  : 97,3 %", "Duplication : 0,5 %",
+        "17465 lignes", "Bugs 2, vulnérabilités 1, points sensibles à revoir 3",
+        "fiabilité A, sécurité D, maintenabilité B", "http://localhost:9000/d");
+    assertThat(analysed).singleElement().satisfies(request -> {
+      assertThat(request.repository()).hasToString("owner/repo");
+      assertThat(request.commit()).isEqualTo(COMMIT);
+      assertThat(request.sources()).isEqualTo(usedDirectories.getFirst());
+      assertThat(request.outputs()).isNotNull();
+    });
+  }
+
+  @Test
+  void aRefusedGateIsShownWithItsFailedConditionsButIsNotAFailureOfTheAnalysis() {
+    sonarReport = () -> report(GateStatus.FAILED, Optional.of(42.0), List.of(
+        new GateCondition("coverage", false, "42.0", "70"),
+        new GateCondition("duplicated_lines_density", true, "0.5", "3"),
+        new GateCondition("bugs", false, "", "0")));
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("barrière « GQS » refusée", "refusée : coverage = 42.0 (seuil 70)",
+        "refusée : bugs = aucune mesure (seuil 0)").doesNotContain("duplicated_lines_density =");
+  }
+
+  @Test
+  void saysThatTheCoverageIsAbsent() {
+    sonarReport = () -> report(GateStatus.PASSED, Optional.empty(), List.of());
+
+    run(found, "analyse", URL);
+
+    assertThat(out.toString()).contains("Couverture  : absente");
+  }
+
+  @Test
+  void stopsBeforeTheCloneWhenSonarIsNotReady() {
+    notReady = new AnalysisException("Sonar est injoignable.");
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Sonar est injoignable.");
+    assertThat(requestedRefs).isEmpty();
+    assertThat(sandboxJava).isNull();
+  }
+
+  @Test
+  void doesNotAskSonarWhenTheBuildFails() {
+    recipe = (session, project) -> new BuildResult(BuildStatus.BUILD_FAILED, "échec");
+
+    assertThat(run(found, "analyse", URL)).isEqualTo(1);
+    assertThat(analysed).isEmpty();
+    assertThat(out.toString()).doesNotContain("Sonar");
+  }
+
+  @Test
+  void explainsAnAnalysisThatFailsAndDestroysTheSandbox() {
+    sonarReport = () -> {
+      throw new AnalysisException("Le scanner Sonar a échoué (code 3).");
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Le scanner Sonar a échoué (code 3).");
+    assertThat(destroyedSandboxes).isEqualTo(1);
+  }
+
+  @Test
+  void staysQuietAboutAnAnalysisStoppedByAnInterruption() {
+    sonarReport = () -> {
+      interruption.hook().run();
+      throw new AnalysisException("Le scanner Sonar a échoué (code 137).");
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(err.toString().lines()).containsExactly("Analyse interrompue : nettoyage en cours.");
+  }
+
+  @Test
+  void cancelsTheAnalysisWhenTheProgramIsStopped() {
+    sonarReport = () -> {
+      Cleanup.runPending();
+      return report(GateStatus.PASSED, Optional.of(97.3), List.of());
+    };
+
+    run(found, "analyse", URL);
+
+    assertThat(cancelled).isEqualTo(1);
+  }
+
+  @Test
+  void withoutATokenTheCommandSaysSoBeforeAnyWork() {
+    CodeAnalyser missing = new MissingTokenAnalyser();
+
+    assertThatThrownBy(missing::checkReady).isInstanceOf(AnalysisException.class)
+        .hasMessageContaining("GQS_SONAR_TOKEN");
+    assertThatThrownBy(() -> missing.analyse(null)).isInstanceOf(AnalysisException.class);
+    missing.cancel();
   }
 
   @Test
@@ -393,7 +542,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, directories, notice -> {
+    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
         })
