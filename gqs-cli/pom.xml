@@ -59,6 +59,26 @@
   <build>
     <finalName>gqs</finalName>
     <plugins>
+      <!-- Launcher est recompilée pour Java 8 : un Java trop ancien peut ainsi la charger et dire « GQS demande Java 25 ». -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>compile-launcher</id>
+            <phase>compile</phase>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <release>8</release>
+              <includes>
+                <include>**/Launcher.java</include>
+              </includes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- Un seul jar, lançable avec « java -jar gqs.jar ». -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
@@ -73,7 +93,7 @@
               <createDependencyReducedPom>false</createDependencyReducedPom>
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
-                  <mainClass>com.kycox.gqs.cli.GqsCommand</mainClass>
+                  <mainClass>com.kycox.gqs.cli.Launcher</mainClass>
                 </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>
