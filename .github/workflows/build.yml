@@ -51,6 +51,35 @@ jobs:
         java-version: 25
         cache: maven
 
+    # Les tests du bac à sable utilisent de vrais conteneurs : Java 17 et 21, et le proxy.
+    # On garde ces images d'une exécution à l'autre au lieu de les retélécharger. Sans cache, rien ne change.
+    - name: Lister les images du bac à sable
+      run: |
+        {
+          grep -oE '^FROM maven:[^ ]+temurin-(17|21)@sha256:[0-9a-f]+' infra/sandbox/Dockerfile | sed 's/^FROM //'
+          grep -oE 'ubuntu/squid@sha256:[0-9a-f]+' gqs-adapters/src/main/java/com/kycox/gqs/adapters/sandbox/DockerSandboxSession.java
+        } > "$RUNNER_TEMP/images.txt"
+        test "$(wc -l < "$RUNNER_TEMP/images.txt")" -eq 3
+        cat "$RUNNER_TEMP/images.txt"
+
+    - name: Retrouver les images en cache
+      id: images-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/images.tar
+        key: images-bac-a-sable-${{ hashFiles('infra/sandbox/Dockerfile', 'gqs-adapters/src/main/java/com/kycox/gqs/adapters/sandbox/DockerSandboxSession.java') }}
+
+    - name: Charger les images du cache
+      if: steps.images-cache.outputs.cache-hit == 'true'
+      run: docker load -i "$RUNNER_TEMP/images.tar"
+
+    - name: Télécharger les images et les mettre en cache
+      if: steps.images-cache.outputs.cache-hit != 'true'
+      continue-on-error: true   # échec ici = pas de cache, les tests téléchargeront eux-mêmes
+      run: |
+        xargs -n1 docker pull < "$RUNNER_TEMP/images.txt"
+        xargs docker save -o "$RUNNER_TEMP/images.tar" < "$RUNNER_TEMP/images.txt"
+
     - name: Compiler et vérifier
       run: ./mvnw -B verify
 
