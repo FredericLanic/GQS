@@ -1,5 +1,8 @@
-# Faux positifs vérifiés à la main : .github/workflows/barriere.yml passe à curl une variable
+# Faux positifs vérifiés à la main : .github/workflows/barriere.yml et analyse-sonar.yml passent à curl une variable
 # (mot de passe ou jeton jetable) ou le compte d'usine admin/admin d'un SonarQube neuf, jamais un secret.
 e5696a13be2d7332e9ce03054371626acc47ed4e:.github/workflows/barriere.yml:curl-auth-user:64
 e5696a13be2d7332e9ce03054371626acc47ed4e:.github/workflows/barriere.yml:curl-auth-user:90
 e5696a13be2d7332e9ce03054371626acc47ed4e:.github/workflows/barriere.yml:curl-auth-user:93
+0a2812ca1af0b3e3451ab0a6932c3f2d75bd8132:.github/workflows/analyse-sonar.yml:curl-auth-user:75
+0a2812ca1af0b3e3451ab0a6932c3f2d75bd8132:.github/workflows/analyse-sonar.yml:curl-auth-user:110
+0a2812ca1af0b3e3451ab0a6932c3f2d75bd8132:.github/workflows/analyse-sonar.yml:curl-auth-user:111
