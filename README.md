@@ -59,7 +59,7 @@ La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par 
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
 Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures, puis le **verdict** : `publiable`, `refusé` ou `incertain`
 (voir « Le verdict » plus bas).
-Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles viendront ensuite.
+Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles de sécurité (bibliothèques, code Java) viendront ensuite.
 
 Seuls les projets **Maven** sont pris en charge (un `pom.xml` à la racine). Le Java est choisi parmi 17, 21 et 25 :
 GQS lit la version demandée par le `gqs.yml`, sinon par le `pom.xml`, sinon prend Java 21, puis choisit la première
@@ -91,12 +91,17 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 ### Le verdict
 
-Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Quatre contrôles au plus :
+Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Cinq contrôles au plus :
 la barrière « GQS » de Sonar et la couverture du dépôt entier (au moins 80 %), puis la couverture de chaque techno que
 Sonar a comptée : `java` et `typescript` (au moins 80 % chacune). Une couverture globale élevée ne cache donc pas une
 techno mal testée. La couverture d'une techno est calculée comme Sonar le fait : lignes et conditions, additionnées
 fichier par fichier. Une techno sans rapport de couverture, ou avec trop de fichiers pour être lue (plus de 10 000, limite de Sonar),
 est « non évaluée » : le verdict est alors `incertain`.
+
+Le cinquième contrôle est `secrets` (portée `global`) : Gitleaks cherche les jetons et clés dans tout le dépôt, dans un
+conteneur sans réseau. Un seul secret trouvé **refuse** le verdict ; l'écran dit « Secrets : … » et donne la règle, le
+fichier et la ligne, jamais la valeur. Si la recherche est impossible, le contrôle est « non évalué ». Limites : l'historique Git, les archives et les binaires ne sont pas lus, et la liste
+d'oublis par défaut de Gitleaks laisse passer `node_modules`, les fichiers de verrouillage et les images (D42).
 
 | Verdict | Sens |
 |---|---|
@@ -182,7 +187,7 @@ Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell
 | Qualité, duplication, couverture | SonarQube Community |
 | Sécurité du code Java | SpotBugs avec Find Security Bugs |
 | Bibliothèques vulnérables | Trivy |
-| Jetons et clés dans le dépôt | Gitleaks |
+| Jetons et clés dans le dépôt | Gitleaks (fait : G7b-1) |
 
 SonarQube Community ne suffit pas pour la sécurité : voir l'[essai G3](doc/etapes/G3.md).
 
