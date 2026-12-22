@@ -150,7 +150,7 @@ class GqsCommandTest {
 
   private final List<Path> scannedForSecrets = new ArrayList<>();
   private int secretScansCancelled;
-  private Supplier<SecretFindings> secretFindings = SecretFindings::none;
+  private Supplier<SecretFindings> secretFindings = () -> SecretFindings.none(12);
 
   private final SecretScanner secretScanner = new SecretScanner() {
     @Override
@@ -395,12 +395,32 @@ class GqsCommandTest {
 
     assertThat(exitCode).isZero();
     assertThat(scannedForSecrets).containsExactly(usedDirectories.getFirst());
-    assertThat(out.toString()).contains("Secrets : aucun trouvé (Gitleaks)");
+    assertThat(out.toString()).contains("Secrets : aucun trouvé (Gitleaks ; 12 fichiers copiés pour la recherche)");
+  }
+
+  @Test
+  void anEmptyCopyIsNotCleanItIsNotEvaluated() {
+    secretFindings = () -> SecretFindings.none(0);
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Secrets : non évalués (aucun fichier copié pour la recherche)",
+        "Verdict : incertain");
+  }
+
+  @Test
+  void oneFileIsInTheSingularOnScreen() {
+    secretFindings = () -> SecretFindings.none(1);
+
+    run(found, "analyse", URL);
+
+    assertThat(out.toString()).contains("Secrets : aucun trouvé (Gitleaks ; 1 fichier copié pour la recherche)");
   }
 
   @Test
   void aSecretRejectsTheRepositoryWithoutShowingItsValue() throws IOException {
-    secretFindings = () -> SecretFindings.found(List.of(new SecretFinding("aws-access-token", "conf.properties", 3)));
+    secretFindings = () -> SecretFindings.found(List.of(new SecretFinding("aws-access-token", "conf.properties", 3)), 12);
     Path file = parent.resolve("verdict.json");
 
     int exitCode = run(found, "analyse", URL, "--json", file.toString());
@@ -442,7 +462,7 @@ class GqsCommandTest {
   void cancelsTheSecretSearchWhenTheProgramIsStopped() {
     secretFindings = () -> {
       Cleanup.runPending();
-      return SecretFindings.none();
+      return SecretFindings.none(12);
     };
 
     run(found, "analyse", URL);

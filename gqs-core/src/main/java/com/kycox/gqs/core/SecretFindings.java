@@ -24,23 +24,29 @@ import java.util.List;
  *
  * @param found au moins un secret a été trouvé
  * @param examples quelques secrets trouvés, vide si {@code found} est faux
+ * @param filesCopied combien de fichiers ont été donnés à l'outil : zéro dit que la copie a échoué en silence, et qu'un
+ *     « aucun secret » ne prouverait rien. Gitleaks en laisse certains de côté (voir D42) : c'est un nombre de fichiers
+ *     copiés, pas de fichiers lus.
  */
-public record SecretFindings(boolean found, List<SecretFinding> examples) {
+public record SecretFindings(boolean found, List<SecretFinding> examples, int filesCopied) {
 
   public SecretFindings {
     examples = List.copyOf(examples);
+    if (filesCopied < 0) {
+      throw new IllegalArgumentException("Nombre de fichiers impossible : " + filesCopied);
+    }
     if (!found && !examples.isEmpty()) {
       throw new IllegalArgumentException("Des exemples sans secret trouvé");
     }
   }
 
   /** Aucun secret. */
-  public static SecretFindings none() {
-    return new SecretFindings(false, List.of());
+  public static SecretFindings none(int filesCopied) {
+    return new SecretFindings(false, List.of(), filesCopied);
   }
 
   /** Au moins un secret trouvé ; les exemples peuvent être vides si l'outil n'en a pas rapporté de lisible. */
-  public static SecretFindings found(List<SecretFinding> examples) {
-    return new SecretFindings(true, examples);
+  public static SecretFindings found(List<SecretFinding> examples, int filesCopied) {
+    return new SecretFindings(true, examples, filesCopied);
   }
 }

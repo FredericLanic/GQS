@@ -100,7 +100,7 @@ est « non évaluée » : le verdict est alors `incertain`.
 
 Le cinquième contrôle est `secrets` (portée `global`) : Gitleaks cherche les jetons et clés dans tout le dépôt, dans un
 conteneur sans réseau. Un seul secret trouvé **refuse** le verdict ; l'écran dit « Secrets : … » et donne la règle, le
-fichier et la ligne, jamais la valeur. Si la recherche est impossible, le contrôle est « non évalué ». Limites : l'historique Git, les archives et les binaires ne sont pas lus, et la liste
+fichier et la ligne, jamais la valeur. Un « aucun trouvé » dit combien de fichiers ont été copiés pour la recherche (ils ne sont pas tous lus : voir les limites). Si la recherche est impossible, ou si aucun fichier n'a été copié, le contrôle est « non évalué ». Limites : l'historique Git, les archives et les binaires ne sont pas lus, et la liste
 d'oublis par défaut de Gitleaks laisse passer `node_modules`, les fichiers de verrouillage et les images (D42).
 
 | Verdict | Sens |

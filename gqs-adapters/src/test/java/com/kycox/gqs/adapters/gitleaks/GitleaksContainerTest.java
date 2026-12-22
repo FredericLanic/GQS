@@ -38,7 +38,7 @@ class GitleaksContainerTest {
   private final List<String> commands = new ArrayList<>();
   private final List<Map<String, String>> environments = new ArrayList<>();
   private final List<String> warnings = new ArrayList<>();
-  private Function<String, StepResult> answers = command -> OK;
+  private Function<String, StepResult> answers = GitleaksContainerTest::counted;
   private GitleaksContainer container;
 
   private final DockerCli docker = (arguments, environment, timeout) -> {
@@ -47,6 +47,11 @@ class GitleaksContainerTest {
     environments.add(environment);
     return answers.apply(command);
   };
+
+  /** La préparation écrit le nombre de fichiers copiés. */
+  private static StepResult counted(String command) {
+    return command.startsWith("start ") ? new StepResult(0, false, "12\n") : OK;
+  }
 
   private GitleaksContainer container() {
     container = new GitleaksContainer(docker, GitleaksSettings.defaults(), ResourceLimits.DEFAULTS, warnings::add);
@@ -64,6 +69,11 @@ class GitleaksContainerTest {
     assertThat(gitleaksCommand()).contains("--network none", "--user 1000:1000", "--cap-drop ALL",
         "no-new-privileges", "--read-only", "--memory 4g", "--pids-limit 1024", ":/scan:ro")
         .contains(GitleaksSettings.defaults().image());
+  }
+
+  @Test
+  void copySourcesGivesTheNumberOfFilesCopied() {
+    assertThat(container().copySources("gqs-x", Path.of("clone"), "alpine:3")).isEqualTo(12);
   }
 
   @Test
@@ -113,11 +123,12 @@ class GitleaksContainerTest {
 
   @Test
   void destroysEverythingEvenWhenTheScanFails() {
-    answers = command -> command.startsWith("run ") ? new StepResult(1, false, "boom") : OK;
+    answers = command -> command.startsWith("run ") ? new StepResult(1, false, "boom") : counted(command);
 
-    StepResult result = container().scan(Path.of("clone"));
+    GitleaksContainer.Scan scan = container().scan(Path.of("clone"));
 
-    assertThat(result.exitCode()).isEqualTo(1);
+    assertThat(scan.result().exitCode()).isEqualTo(1);
+    assertThat(scan.filesCopied()).isEqualTo(12);
     assertThat(commands.getLast()).startsWith("volume rm --force");
   }
 
@@ -132,7 +143,7 @@ class GitleaksContainerTest {
 
   @Test
   void aLeftoverIsOnlyAWarning() {
-    answers = command -> command.startsWith("volume rm") ? new StepResult(1, false, "occupé") : OK;
+    answers = command -> command.startsWith("volume rm") ? new StepResult(1, false, "occupé") : counted(command);
 
     container().scan(Path.of("clone"));
 
@@ -148,7 +159,7 @@ class GitleaksContainerTest {
       if (command.startsWith("run ")) {
         container.cancel();
       }
-      return OK;
+      return counted(command);
     };
     container().scan(Path.of("clone"));
 

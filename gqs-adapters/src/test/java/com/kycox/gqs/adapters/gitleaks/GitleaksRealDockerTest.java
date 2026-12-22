@@ -59,7 +59,7 @@ class GitleaksRealDockerTest {
     String name = "gqs-test" + System.nanoTime();
 
     try {
-      container.copySources(name, clone, "alpine:3");
+      assertThat(container.copySources(name, clone, "alpine:3")).isEqualTo(1);
 
       StepResult seen = RealDocker.run(TIMEOUT, "run", "--rm", "--network", "none", "--volume",
           name + "-gl:/scan:ro", "alpine:3", "sh", "-c",
@@ -104,6 +104,7 @@ class GitleaksRealDockerTest {
     assertThat(findings.found()).isTrue();
     assertThat(findings.examples()).extracting(example -> example.file()).containsExactlyInAnyOrder(
         "vendor/v.properties", "mon dossier/c l.properties", "allow.properties", "lock.properties");
+    assertThat(findings.filesCopied()).isEqualTo(4);
     assertThat(findings.examples()).allMatch(example -> example.line() == 1
         && example.rule().equals("aws-access-token"));
     assertThat(findings.toString()).doesNotContain("IOSFODNN7ABCDEFG");
@@ -119,6 +120,6 @@ class GitleaksRealDockerTest {
     SecretFindings findings = GitleaksSecretScanner.create(GitleaksSettings.defaults(),
         new ResourceLimits("1g", 2, 256), warning -> { }).scan(clean);
 
-    assertThat(findings).isEqualTo(SecretFindings.none());
+    assertThat(findings).isEqualTo(SecretFindings.none(1));
   }
 }
