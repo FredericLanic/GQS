@@ -87,10 +87,16 @@ public final class MavenBuildRecipe implements BuildRecipe {
     return result(verified, BuildStatus.BUILD_FAILED);
   }
 
-  /** {@code clean} est lancé ici aussi : sans cela, son plugin manquerait hors ligne. */
+  /**
+   * {@code clean} est lancé ici aussi : sans cela, son plugin manquerait hors ligne. Sans test lancé, la mesure de
+   * couverture est vide : le contrôle de couverture d'un projet lié à {@code verify} (comme celui de GQS) le
+   * refuserait à tort. {@code jacoco.skip} le saute ici, mais le plugin est téléchargé quand même pour l'étape suivante,
+   * qui lance les tests, hors ligne, avec son contrôle.
+   */
   private static BuildStep prepare(ProjectDescription project) {
     return new BuildStep(
-        mavenCommand(project, List.of("mvn", "-B", "-ntp", "-s", SETTINGS), "clean", "verify", "-DskipTests"),
+        mavenCommand(project, List.of("mvn", "-B", "-ntp", "-s", SETTINGS), "clean", "verify", "-DskipTests",
+            "-Djacoco.skip=true"),
         NetworkAccess.DEPENDENCIES_ONLY, STEP_TIMEOUT);
   }
 
