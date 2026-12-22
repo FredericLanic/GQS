@@ -49,6 +49,9 @@ import com.kycox.gqs.core.SecretFindings;
 import com.kycox.gqs.core.LibraryFinding;
 import com.kycox.gqs.core.LibraryFindings;
 import com.kycox.gqs.core.LibraryScanner;
+import com.kycox.gqs.core.CodeFinding;
+import com.kycox.gqs.core.CodeFindings;
+import com.kycox.gqs.core.CodeSecurityScanner;
 import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.BuildStep;
@@ -88,7 +91,7 @@ class GqsCommandTest {
   /** Ce que la sortie d'erreur dit d'un échec ou d'un avertissement, sans les traces d'avancement. */
   private List<String> failures() {
     return err.toString().lines()
-        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse") && !line.startsWith("Gitleaks : recherche") && !line.startsWith("Trivy : recherche")
+        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse") && !line.startsWith("Gitleaks : recherche") && !line.startsWith("Trivy : recherche") && !line.startsWith("SpotBugs : recherche")
             && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  ..."))
         .toList();
   }
@@ -169,6 +172,23 @@ class GqsCommandTest {
     @Override
     public void cancel() {
       libraryScansCancelled++;
+    }
+  };
+
+  private final List<BuildOutputs> scannedForCodeProblems = new ArrayList<>();
+  private int codeScansCancelled;
+  private Supplier<CodeFindings> codeFindings = () -> CodeFindings.none(30);
+
+  private final CodeSecurityScanner codeScanner = new CodeSecurityScanner() {
+    @Override
+    public CodeFindings scan(BuildOutputs outputs) {
+      scannedForCodeProblems.add(outputs);
+      return codeFindings.get();
+    }
+
+    @Override
+    public void cancel() {
+      codeScansCancelled++;
     }
   };
 
@@ -566,6 +586,80 @@ class GqsCommandTest {
   }
 
   @Test
+  void looksForSecurityProblemsInTheClassesTheBuildProducedAndSaysSo() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(scannedForCodeProblems).hasSize(1).first().isNotNull();
+    assertThat(out.toString()).contains(
+        "Code Java : aucun problème de sécurité haute ou moyenne (SpotBugs ; 30 classes lues pour la recherche)");
+  }
+
+  @Test
+  void aSecurityProblemInTheCodeRejectsTheRepository() throws IOException {
+    codeFindings = () -> CodeFindings.found(
+        List.of(new CodeFinding("SQL_INJECTION_JDBC", "com.example.Dao:42", false)), 30);
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Code Java : problèmes de sécurité, voir le verdict", "Verdict : refusé",
+        "java / security : échec : problèmes de sécurité : SQL_INJECTION_JDBC com.example.Dao:42 (moyenne)");
+    assertThat(Files.readString(file)).contains("\"security\"", "FAILED", "REJECTED");
+  }
+
+  @Test
+  void aCodeSearchThatCannotBeDoneMakesTheVerdictUncertainAndKeepsTheOtherChecks() throws IOException {
+    codeFindings = () -> {
+      throw new AnalysisException("SpotBugs a échoué (code 123).");
+    };
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Code Java : non évalué (recherche impossible : SpotBugs a échoué (code 123).)",
+        "Verdict : incertain", "Secrets : aucun trouvé", "Bibliothèques : aucune faille");
+    assertThat(Files.readString(file)).contains("NOT_EVALUATED", "UNCERTAIN");
+  }
+
+  @Test
+  void noClassReadIsNotAHealthyCodeItIsNotEvaluated() {
+    codeFindings = () -> CodeFindings.none(0);
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Code Java : non évalué (aucune classe lue pour la recherche)",
+        "Verdict : incertain");
+  }
+
+  @Test
+  void aMissingDockerMakesTheCodeSearchNotEvaluatedInsteadOfCrashing() {
+    codeFindings = () -> {
+      throw new SandboxException("La commande docker ne peut pas être lancée", new java.io.IOException("absent"));
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Code Java : non évalué", "Verdict : incertain");
+  }
+
+  @Test
+  void cancelsTheCodeSearchWhenTheProgramIsStopped() {
+    codeFindings = () -> {
+      Cleanup.runPending();
+      return CodeFindings.none(30);
+    };
+
+    run(found, "analyse", URL);
+
+    assertThat(codeScansCancelled).isEqualTo(1);
+  }
+
+  @Test
   void aPublishableRepositoryExitsWithZero() {
     int exitCode = run(found, "analyse", URL);
 
@@ -851,7 +945,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner), directories, notice -> {
+    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
         })

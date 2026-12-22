@@ -91,7 +91,7 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 ### Le verdict
 
-Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Six contrôles au plus :
+Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Sept contrôles au plus :
 la barrière « GQS » de Sonar et la couverture du dépôt entier (au moins 80 %), puis la couverture de chaque techno que
 Sonar a comptée : `java` et `typescript` (au moins 80 % chacune). Une couverture globale élevée ne cache donc pas une
 techno mal testée. La couverture d'une techno est calculée comme Sonar le fait : lignes et conditions, additionnées
@@ -109,6 +109,17 @@ dit « Bibliothèques : … » et donne l'identifiant, la bibliothèque et la gr
 à télécharger, 1,8 Go sur disque) est mise à jour avant chaque recherche dans le volume Docker `gqs-trivy-cache`, par un
 conteneur qui n'a aucune donnée du dépôt ; elle sert ensuite sans réseau. Si elle ne peut pas être mise à jour, le contrôle
 est « non évalué ». Limite : les dépendances de dépendances Maven ne sont pas vues (D43). Lancer une seule analyse à la fois.
+
+Le septième contrôle est `security` (portée `java`) : SpotBugs avec Find Security Bugs cherche les problèmes de sécurité dans
+les classes que le build a compilées (injection SQL ou de commande, hasard prévisible, expression régulière dangereuse...).
+Un seul problème de priorité haute ou moyenne **refuse** le verdict ; l'écran dit « Code Java : … » et donne le type, la
+classe et la ligne, jamais le code. Un « aucun problème » dit combien de classes ont été lues ; aucune classe lue, ou une
+recherche impossible, donne « non évalué ». Limites : seuls les projets Maven Java sont vus, et des fausses alertes sont
+possibles, sans liste d'oublis (D44). L'image se construit une fois, à la main :
+
+```
+docker build -t gqs-spotbugs:4.10.5-1.14.0 infra/spotbugs
+```
 
 | Verdict | Sens |
 |---|---|
@@ -192,7 +203,7 @@ Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell
 | Contrôle | Outil |
 |---|---|
 | Qualité, duplication, couverture | SonarQube Community |
-| Sécurité du code Java | SpotBugs avec Find Security Bugs |
+| Sécurité du code Java | SpotBugs avec Find Security Bugs (fait : G7b-3) |
 | Bibliothèques vulnérables | Trivy (fait : G7b-2) |
 | Jetons et clés dans le dépôt | Gitleaks (fait : G7b-1) |
 

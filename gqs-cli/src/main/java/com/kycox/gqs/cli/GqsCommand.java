@@ -19,6 +19,8 @@ package com.kycox.gqs.cli;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
+import com.kycox.gqs.adapters.spotbugs.SpotBugsCodeScanner;
+import com.kycox.gqs.adapters.spotbugs.SpotBugsSettings;
 import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
 import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
@@ -99,7 +101,8 @@ public final class GqsCommand {
         sonar(),
         new SecurityScanners(
             GitleaksSecretScanner.create(GitleaksSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
-            TrivyLibraryScanner.create(TrivySettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
+            TrivyLibraryScanner.create(TrivySettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
+            SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch);
   }

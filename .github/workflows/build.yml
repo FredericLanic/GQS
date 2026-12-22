@@ -80,6 +80,10 @@ jobs:
         xargs -n1 docker pull < "$RUNNER_TEMP/images.txt"
         xargs docker save -o "$RUNNER_TEMP/images.tar" < "$RUNNER_TEMP/images.txt"
 
+    # L'essai réel de SpotBugs a besoin de son image (versions fixées dans infra/spotbugs). Un échec ici se voit : l'essai ne doit pas être sauté sans bruit.
+    - name: Construire l'image de SpotBugs
+      run: docker build -t gqs-spotbugs:4.10.5-1.14.0 infra/spotbugs
+
     # Maven Central limite le débit par adresse : les machines de GitHub en partagent peu, et le bac à sable
     # n'a aucun cache (il retélécharge tout). Un échec dû à un « 429 Too Many Requests » est relancé une seule fois ;
     # tout autre échec reste un échec, et la deuxième exécution refait tous les tests.

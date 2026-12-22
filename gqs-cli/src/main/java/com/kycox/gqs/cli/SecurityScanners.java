@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.CodeSecurityScanner;
 import com.kycox.gqs.core.LibraryScanner;
 import com.kycox.gqs.core.SecretScanner;
 
@@ -25,6 +26,7 @@ import com.kycox.gqs.core.SecretScanner;
  *
  * @param secrets la recherche de secrets (Gitleaks)
  * @param libraries la recherche de bibliothèques vulnérables (Trivy)
+ * @param code la recherche de problèmes de sécurité dans le code Java compilé (SpotBugs)
  */
-record SecurityScanners(SecretScanner secrets, LibraryScanner libraries) {
+record SecurityScanners(SecretScanner secrets, LibraryScanner libraries, CodeSecurityScanner code) {
 }
