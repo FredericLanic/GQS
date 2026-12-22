@@ -55,8 +55,10 @@ class MavenBuildRecipeTest {
     assertThat(result).isEqualTo(new BuildResult(BuildStatus.SUCCEEDED, "BUILD SUCCESS"));
     assertThat(steps).extracting(BuildStep::network)
         .containsExactly(NetworkAccess.DEPENDENCIES_ONLY, NetworkAccess.NONE);
-    assertThat(steps.getFirst().command()).contains("-DskipTests");
-    assertThat(steps.getLast().command()).contains("-o", "verify").doesNotContain("-DskipTests");
+    assertThat(steps.getFirst().command()).contains("-DskipTests", "-Djacoco.skip=true");
+    // L'étape qui lance les tests garde son contrôle de couverture.
+    assertThat(steps.getLast().command()).contains("-o", "verify").doesNotContain("-DskipTests")
+        .doesNotContain("-Djacoco.skip=true");
   }
 
   @Test

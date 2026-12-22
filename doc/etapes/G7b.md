@@ -149,3 +149,13 @@ l'injection SQL, l'injection de commande et le hasard prévisible d'un faux proj
 - Les classes du build sont celles du dépôt : un build qui ne compile pas tout (modules ignorés) laisse des classes non lues.
 - Java 25 dans SpotBugs : à confirmer sur un projet réel.
 
+## Correction trouvée par l'essai sur GQS (22/12/2026)
+Essai de `gqs analyse` sur GQS lui-même : l'étape 1 du bac à sable (`mvn clean verify -DskipTests`, avec réseau) échouait.
+Les tests sont sautés, mais le contrôle de couverture JaCoCo de GQS, lié à `verify`, voyait 0 % et refusait : « préparation
+impossible ». Tout projet qui impose un seuil de couverture à `verify` aurait été arrêté à tort. L'étape 1 ajoute maintenant
+`-Djacoco.skip=true` ; l'étape 2 (build et tests, hors ligne) garde son contrôle. Essai réel dans le conteneur
+`gqs-maven:25` : étape 1 verte, puis un rattrapage de fichier (lanceur JUnit) et l'étape 2 passe avec les 533 tests et les
+contrôles de couverture. Limite : c'est une propriété de JaCoCo ; un autre outil de couverture lié à `verify` aurait le même
+défaut. Autre piège rencontré : l'image `gqs-maven:25` n'est pas téléchargée (elle se construit à la main, comme `:17` et
+`:21`, voir le README).
+
