@@ -91,7 +91,7 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 ### Le verdict
 
-Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Cinq contrôles au plus :
+Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Six contrôles au plus :
 la barrière « GQS » de Sonar et la couverture du dépôt entier (au moins 80 %), puis la couverture de chaque techno que
 Sonar a comptée : `java` et `typescript` (au moins 80 % chacune). Une couverture globale élevée ne cache donc pas une
 techno mal testée. La couverture d'une techno est calculée comme Sonar le fait : lignes et conditions, additionnées
@@ -102,6 +102,13 @@ Le cinquième contrôle est `secrets` (portée `global`) : Gitleaks cherche les 
 conteneur sans réseau. Un seul secret trouvé **refuse** le verdict ; l'écran dit « Secrets : … » et donne la règle, le
 fichier et la ligne, jamais la valeur. Un « aucun trouvé » dit combien de fichiers ont été copiés pour la recherche (ils ne sont pas tous lus : voir les limites). Si la recherche est impossible, ou si aucun fichier n'a été copié, le contrôle est « non évalué ». Limites : l'historique Git, les archives et les binaires ne sont pas lus, et la liste
 d'oublis par défaut de Gitleaks laisse passer `node_modules`, les fichiers de verrouillage et les images (D42).
+
+Le sixième contrôle est `libraries` (portée `global`) : Trivy cherche les failles de gravité haute ou critique dans les
+fichiers de dépendances du dépôt (`pom.xml`, `package-lock.json`, etc.). Une seule faille **refuse** le verdict ; l'écran
+dit « Bibliothèques : … » et donne l'identifiant, la bibliothèque et la gravité. La base de vulnérabilités (environ 150 Mo
+à télécharger, 1,8 Go sur disque) est mise à jour avant chaque recherche dans le volume Docker `gqs-trivy-cache`, par un
+conteneur qui n'a aucune donnée du dépôt ; elle sert ensuite sans réseau. Si elle ne peut pas être mise à jour, le contrôle
+est « non évalué ». Limite : les dépendances de dépendances Maven ne sont pas vues (D43). Lancer une seule analyse à la fois.
 
 | Verdict | Sens |
 |---|---|
@@ -186,7 +193,7 @@ Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell
 |---|---|
 | Qualité, duplication, couverture | SonarQube Community |
 | Sécurité du code Java | SpotBugs avec Find Security Bugs |
-| Bibliothèques vulnérables | Trivy |
+| Bibliothèques vulnérables | Trivy (fait : G7b-2) |
 | Jetons et clés dans le dépôt | Gitleaks (fait : G7b-1) |
 
 SonarQube Community ne suffit pas pour la sécurité : voir l'[essai G3](doc/etapes/G3.md).
