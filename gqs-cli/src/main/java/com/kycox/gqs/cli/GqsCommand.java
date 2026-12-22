@@ -19,6 +19,8 @@ package com.kycox.gqs.cli;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
+import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
+import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
@@ -38,7 +40,6 @@ import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxException;
-import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.SourceRepository;
 import java.io.OutputStream;
 import java.io.PrintWriter;
@@ -96,7 +97,9 @@ public final class GqsCommand {
         new DockerSandbox(BUILD_IMAGE, ResourceLimits.DEFAULTS, System.err::println),
         new MavenBuildRecipe(),
         sonar(),
-        GitleaksSecretScanner.create(GitleaksSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
+        new SecurityScanners(
+            GitleaksSecretScanner.create(GitleaksSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
+            TrivyLibraryScanner.create(TrivySettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch);
   }
@@ -110,7 +113,7 @@ public final class GqsCommand {
   }
 
   static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
-      BuildRecipe recipe, CodeAnalyser analyser, SecretScanner secrets, WorkingDirectories directories,
+      BuildRecipe recipe, CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
       Function<Runnable, Interruption> interruptions) {
     // Les traces s'écrivent sur la sortie d'erreur de la commande, qui n'existe qu'une fois celle-ci assemblée.
     AtomicReference<CommandLine> line = new AtomicReference<>();
@@ -118,7 +121,7 @@ public final class GqsCommand {
     BuildProject buildProject =
         new BuildProject(new ProgressSandbox(new InterruptibleSandbox(sandbox), progress), recipe);
     AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject,
-        new ProgressAnalyser(new InterruptibleAnalyser(analyser), progress), secrets, directories, interruptions,
+        new ProgressAnalyser(new InterruptibleAnalyser(analyser), progress), scanners, directories, interruptions,
         progress);
     line.set(new CommandLine(new GqsCommand())
         .addSubcommand(analyse)

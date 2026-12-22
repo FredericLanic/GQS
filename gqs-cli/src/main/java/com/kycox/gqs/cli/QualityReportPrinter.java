@@ -66,6 +66,15 @@ final class QualityReportPrinter {
     });
   }
 
+  /** Le résultat de la recherche de bibliothèques vulnérables, en une ligne : le détail est dans le verdict. */
+  static void printLibraries(PrintWriter out, CheckResult libraries) {
+    out.println("Bibliothèques : " + switch (libraries.status()) {
+      case PASSED -> "aucune faille haute ou critique (Trivy ; " + libraries.detail() + ")";
+      case FAILED -> "vulnérables, voir le verdict";
+      case NOT_EVALUATED -> "non évaluées (" + libraries.detail() + ")";
+    });
+  }
+
   static void printVerdict(PrintWriter out, Judgement judgement) {
     out.println("Verdict : " + switch (judgement.verdict()) {
       case PUBLISHABLE -> "publiable";

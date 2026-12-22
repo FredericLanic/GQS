@@ -47,7 +47,8 @@ class ArchitectureTest {
   static final ArchRule THE_SANDBOX_NEVER_SEES_THE_SONAR_TOKEN =
       noClasses()
           .that().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..", "com.kycox.gqs.adapters.docker..",
-              "com.kycox.gqs.adapters.maven..", "com.kycox.gqs.adapters.gitleaks..")
+              "com.kycox.gqs.adapters.maven..", "com.kycox.gqs.adapters.gitleaks..",
+              "com.kycox.gqs.adapters.trivy..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.sonar..");
 
   /** Chaque outil de confiance est seul avec son conteneur : ni Sonar ni Gitleaks ne se connaissent. */
@@ -55,6 +56,32 @@ class ArchitectureTest {
   static final ArchRule SONAR_DOES_NOT_KNOW_GITLEAKS =
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.adapters.sonar..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.gitleaks..");
+
+  /** Pas de cycle entre paquets : Docker est en bas, le bac à sable et la copie de confiance au-dessus. */
+  @ArchTest
+  static final ArchRule DOCKER_IS_BELOW_SANDBOX_AND_TRUSTED_COPY =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.docker..")
+          .should().dependOnClassesThat().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..",
+              "com.kycox.gqs.adapters.trusted..");
+
+  @ArchTest
+  static final ArchRule SONAR_DOES_NOT_KNOW_TRIVY =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.sonar..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.trivy..");
+
+  @ArchTest
+  static final ArchRule GITLEAKS_AND_TRIVY_DO_NOT_KNOW_EACH_OTHER =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.gitleaks..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.trivy..");
+
+  @ArchTest
+  static final ArchRule TRIVY_DOES_NOT_KNOW_GITLEAKS =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.trivy..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.gitleaks..");
 
   @ArchTest

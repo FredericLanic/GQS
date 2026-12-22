@@ -46,6 +46,9 @@ import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.SecretFinding;
 import com.kycox.gqs.core.SecretFindings;
+import com.kycox.gqs.core.LibraryFinding;
+import com.kycox.gqs.core.LibraryFindings;
+import com.kycox.gqs.core.LibraryScanner;
 import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.BuildStep;
@@ -85,7 +88,7 @@ class GqsCommandTest {
   /** Ce que la sortie d'erreur dit d'un échec ou d'un avertissement, sans les traces d'avancement. */
   private List<String> failures() {
     return err.toString().lines()
-        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse") && !line.startsWith("Gitleaks : recherche")
+        .filter(line -> !line.startsWith("Clone :") && !line.startsWith("Étape ") && !line.startsWith("Sonar : analyse") && !line.startsWith("Gitleaks : recherche") && !line.startsWith("Trivy : recherche")
             && !line.startsWith("Sonar   : serveur et jeton") && !line.startsWith("  terminé") && !line.startsWith("  ..."))
         .toList();
   }
@@ -151,6 +154,23 @@ class GqsCommandTest {
   private final List<Path> scannedForSecrets = new ArrayList<>();
   private int secretScansCancelled;
   private Supplier<SecretFindings> secretFindings = () -> SecretFindings.none(12);
+
+  private final List<Path> scannedForLibraries = new ArrayList<>();
+  private int libraryScansCancelled;
+  private Supplier<LibraryFindings> libraryFindings = () -> LibraryFindings.none(12);
+
+  private final LibraryScanner libraryScanner = new LibraryScanner() {
+    @Override
+    public LibraryFindings scan(Path sources) {
+      scannedForLibraries.add(sources);
+      return libraryFindings.get();
+    }
+
+    @Override
+    public void cancel() {
+      libraryScansCancelled++;
+    }
+  };
 
   private final SecretScanner secretScanner = new SecretScanner() {
     @Override
@@ -471,6 +491,81 @@ class GqsCommandTest {
   }
 
   @Test
+  void looksForVulnerableLibrariesInTheFrozenCloneAndSaysSo() {
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isZero();
+    assertThat(scannedForLibraries).containsExactly(usedDirectories.getFirst());
+    assertThat(out.toString()).contains(
+        "Bibliothèques : aucune faille haute ou critique (Trivy ; 12 fichiers copiés pour la recherche)");
+  }
+
+  @Test
+  void aVulnerableLibraryRejectsTheRepository() throws IOException {
+    libraryFindings = () -> LibraryFindings.found(
+        List.of(new LibraryFinding("CVE-2021-44228", "org.apache.logging.log4j:log4j-core", true)), 12);
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Bibliothèques : vulnérables, voir le verdict", "Verdict : refusé",
+        "global / libraries : échec : bibliothèques vulnérables : CVE-2021-44228"
+            + " org.apache.logging.log4j:log4j-core (critique)");
+    assertThat(Files.readString(file)).contains("\"libraries\"", "FAILED", "REJECTED");
+  }
+
+  @Test
+  void aLibrarySearchThatCannotBeDoneMakesTheVerdictUncertainAndKeepsTheOtherChecks() throws IOException {
+    libraryFindings = () -> {
+      throw new AnalysisException("Trivy a échoué (code 1).");
+    };
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Bibliothèques : non évaluées (recherche impossible : Trivy a échoué (code 1).)",
+        "Verdict : incertain", "Secrets : aucun trouvé");
+    assertThat(Files.readString(file)).contains("NOT_EVALUATED", "UNCERTAIN");
+  }
+
+  @Test
+  void anEmptyCopyIsNotAHealthyLibraryListItIsNotEvaluated() {
+    libraryFindings = () -> LibraryFindings.none(0);
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Bibliothèques : non évaluées (aucun fichier copié pour la recherche)",
+        "Verdict : incertain");
+  }
+
+  @Test
+  void aMissingDockerMakesTheLibrarySearchNotEvaluatedInsteadOfCrashing() {
+    libraryFindings = () -> {
+      throw new SandboxException("La commande docker ne peut pas être lancée", new java.io.IOException("absent"));
+    };
+
+    int exitCode = run(found, "analyse", URL);
+
+    assertThat(exitCode).isEqualTo(1);
+    assertThat(out.toString()).contains("Bibliothèques : non évaluées", "Verdict : incertain");
+  }
+
+  @Test
+  void cancelsTheLibrarySearchWhenTheProgramIsStopped() {
+    libraryFindings = () -> {
+      Cleanup.runPending();
+      return LibraryFindings.none(12);
+    };
+
+    run(found, "analyse", URL);
+
+    assertThat(libraryScansCancelled).isEqualTo(1);
+  }
+
+  @Test
   void aPublishableRepositoryExitsWithZero() {
     int exitCode = run(found, "analyse", URL);
 
@@ -756,7 +851,7 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, secretScanner, directories, notice -> {
+    CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
         })

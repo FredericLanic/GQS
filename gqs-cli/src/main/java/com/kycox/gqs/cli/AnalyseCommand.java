@@ -37,9 +37,10 @@ import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
+import com.kycox.gqs.core.LibraryCheck;
+import com.kycox.gqs.core.LibraryFindings;
 import com.kycox.gqs.core.SecretCheck;
 import com.kycox.gqs.core.SecretFindings;
-import com.kycox.gqs.core.SecretScanner;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
@@ -72,7 +73,7 @@ final class AnalyseCommand implements Callable<Integer> {
   private final AnalyseRepository analyseRepository;
   private final BuildProject buildProject;
   private final CodeAnalyser analyser;
-  private final SecretScanner secrets;
+  private final SecurityScanners scanners;
   private final WorkingDirectories directories;
   private final Function<Runnable, Interruption> interruptions;
   private final Progress progress;
@@ -95,12 +96,12 @@ final class AnalyseCommand implements Callable<Integer> {
   private CommandSpec spec;
 
   AnalyseCommand(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
-      SecretScanner secrets, WorkingDirectories directories, Function<Runnable, Interruption> interruptions,
+      SecurityScanners scanners, WorkingDirectories directories, Function<Runnable, Interruption> interruptions,
       Progress progress) {
     this.analyseRepository = analyseRepository;
     this.buildProject = buildProject;
     this.analyser = analyser;
-    this.secrets = secrets;
+    this.scanners = scanners;
     this.directories = directories;
     this.interruptions = interruptions;
     this.progress = progress;
@@ -159,6 +160,9 @@ final class AnalyseCommand implements Callable<Integer> {
     QualityReportPrinter.printSecrets(out, secretCheck);
     List<CheckResult> checks = new ArrayList<>(QualityChecks.of(report));
     checks.add(secretCheck);
+    CheckResult libraryCheck = libraryCheck(repository);
+    QualityReportPrinter.printLibraries(out, libraryCheck);
+    checks.add(libraryCheck);
     Judgement judgement = new Judgement(checks);
     QualityReportPrinter.printVerdict(out, judgement);
     if (jsonFile != null && !writeJson(repository, judgement, report)) {
@@ -172,12 +176,27 @@ final class AnalyseCommand implements Callable<Integer> {
    * n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult secretCheck(ClonedRepository repository) {
-    try (var _ = Cleanup.onExit(secrets::cancel)) {
+    try (var _ = Cleanup.onExit(scanners.secrets()::cancel)) {
       SecretFindings findings = progress.during("Gitleaks : recherche de secrets dans un conteneur de confiance",
-          () -> secrets.scan(repository.directory()));
+          () -> scanners.secrets().scan(repository.directory()));
       return SecretCheck.evaluate(findings);
     } catch (AnalysisException | SandboxException e) {
       return SecretCheck.notEvaluated("recherche impossible : " + e.getMessage());
+    }
+  }
+
+  /**
+   * La recherche de bibliothèques vulnérables dans le clone figé (D43). Une recherche impossible n'est pas « aucune
+   * faille » : le contrôle n'est pas évalué, et le verdict reste incertain.
+   */
+  private CheckResult libraryCheck(ClonedRepository repository) {
+    try (var _ = Cleanup.onExit(scanners.libraries()::cancel)) {
+      LibraryFindings findings = progress.during(
+          "Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance",
+          () -> scanners.libraries().scan(repository.directory()));
+      return LibraryCheck.evaluate(findings);
+    } catch (AnalysisException | SandboxException e) {
+      return LibraryCheck.notEvaluated("recherche impossible : " + e.getMessage());
     }
   }
 
