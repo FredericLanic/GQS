@@ -1,7 +1,7 @@
 # G7b : les contrôles de sécurité en plus de Sonar
 
 Date : 22/12/2026. Étape en trois PR, une par outil (D14) : G7b-1 Gitleaks, G7b-2 Trivy, G7b-3 SpotBugs avec Find
-Security Bugs. G7b-1 (Gitleaks) et G7b-2 (Trivy) sont fusionnées (PR 30, 31 et 32) ; G7b-3 reste à faire.
+Security Bugs. G7b-1 (Gitleaks) et G7b-2 (Trivy) sont fusionnées (PR 30, 31, 32 et 33) ; G7b-3 est codée, l'essai réel sur Ladybug reste à faire.
 
 ## Objectif
 Sonar Community ne suffit pas pour la sécurité (essai G3). Le verdict doit aussi juger les secrets, les bibliothèques
@@ -112,3 +112,40 @@ cli 89), `verify` complet vert.
 ## Limites déjà connues
 - Gitleaks ne voit que les secrets au format connu (G3), pas un mot de passe quelconque.
 - Un rapport d'outil ne vient jamais du dépôt analysé : GQS lance l'outil lui-même (parade de I08 pour ces contrôles).
+
+## Choix de Frédéric pour G7b-3 (22/12/2026)
+Essai à la main avant de choisir : SpotBugs 4.10.5 avec Find Security Bugs 1.14.0 tourne sans réseau ; il trouve en 4 secondes
+l'injection SQL, l'injection de commande et le hasard prévisible d'un faux projet. Sur les classes de GQS lui-même (avec le
+`.m2` comme bibliothèques), environ 1 minute et 2 alertes de sécurité de priorité moyenne, des fausses alertes.
+1. Le seuil : **haute et moyenne** (catégorie sécurité seulement). Conséquence assumée : GQS serait refusé s'il s'analysait
+   lui-même (une injection de commande sur l'appel à Docker, voulue, et une expression régulière).
+2. L'outil : une **image construite à la main** (`infra/spotbugs`), comme `gqs-maven`. Écarté : un conteneur avec réseau qui
+   télécharge les jars avant chaque analyse (un deuxième conteneur avec réseau, versions moins fixées).
+
+## G7b-3 : ce qui a été fait (D44)
+- `infra/spotbugs` : `Dockerfile` et `pom.xml` (SpotBugs 4.10.5, greffon Find Security Bugs 1.14.0 contrôlé par SHA-256, Java
+  21 LTS) ; la CI construit l'image avant le `verify`.
+- `gqs-core` : port `CodeSecurityScanner`, `CodeFinding`, `CodeFindings` et le contrôle `CodeSecurityCheck` (`java / security`).
+- `gqs-adapters`, paquet `spotbugs` : conteneur sans réseau, sans droit, sans les sources ni jeton, qui lit en lecture seule le
+  volume du build (`target/classes` et `.m2`), filtre de catégorie sécurité écrit par GQS, un seul lancement de SpotBugs ;
+  rapport réduit à ses lignes utiles, lu ligne à ligne (type, classe, ligne, nombre de classes lues) ; image absente : message
+  avec la commande pour la construire.
+- `gqs-cli` : ligne « Code Java : … » ; les trois recherches de sécurité passent par une seule méthode (reste de la
+  duplication notée par le reviewer de G7b-2) ; ArchUnit : SpotBugs et les autres outils ne se connaissent pas.
+
+## Vérifications de G7b-3
+- `gqs-reviewer` : relecture faite, remarques reprises (test sans assertion, en-tête du Dockerfile, version du plugin Maven,
+  un seul lancement de SpotBugs, échec de l'image visible en CI).
+- Test réel avec le vrai SpotBugs et un vrai Docker : une classe compilée avec injection SQL et injection de commande est
+  trouvée (alertes de style ignorées), une classe saine passe et compte pour 1, un build sans classes en lit zéro.
+- `mvnw verify` complet : 533 tests (core 158, adapters 268 dont 5 sautés, cli 107), couverture de 80 % par classe tenue.
+- Pas vu : l'essai réel de `gqs analyse` sur Ladybug avec ce contrôle (le temps de SpotBugs sur un vrai projet et son verdict).
+
+## Limites de G7b-3
+- Seuls les projets Maven Java sont vus ; le TypeScript reste à Sonar.
+- Des fausses alertes refusent à tort, et il n'y a pas de liste d'oublis : le dépôt inconnu ne règle pas l'outil.
+- Une analyse à la fois ; une image à construire à la main (pas suivie par Dependabot : versions et empreinte à mettre à jour
+  avec un essai sur un code connu pour ses problèmes).
+- Les classes du build sont celles du dépôt : un build qui ne compile pas tout (modules ignorés) laisse des classes non lues.
+- Java 25 dans SpotBugs : à confirmer sur un projet réel.
+
