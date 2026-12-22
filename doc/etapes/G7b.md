@@ -1,7 +1,7 @@
 # G7b : les contrôles de sécurité en plus de Sonar
 
 Date : 22/12/2026. Étape en trois PR, une par outil (D14) : G7b-1 Gitleaks, G7b-2 Trivy, G7b-3 SpotBugs avec Find
-Security Bugs. G7b-1 (Gitleaks) est codée et vérifiée en local (PR en attente de fusion) ; G7b-2 et G7b-3 restent à faire.
+Security Bugs. G7b-1 (Gitleaks) est fusionnée (PR 30 et 31) ; G7b-2 (Trivy) est codée et vérifiée en local ; G7b-3 reste à faire.
 
 ## Objectif
 Sonar Community ne suffit pas pour la sécurité (essai G3). Le verdict doit aussi juger les secrets, les bibliothèques
@@ -61,12 +61,51 @@ cli 89), `verify` complet vert.
 - Archives, binaires et historique Git ne sont pas lus ; un secret au format inconnu n'est pas vu.
 - Le nombre de fichiers copiés compte les lignes de `find` : un nom de fichier avec retour à la ligne le gonfle un peu. Les fichiers que Gitleaks laisse de côté sont comptés comme copiés.
 - L'image n'est pas suivie par Dependabot : empreinte à mettre à jour à la main, avec un essai sur un faux secret.
-- `AnalyseCommand` prend 7 arguments et `GqsCommand.commandLine` 8 : un objet « outils d'analyse » sera à prévoir avec
-  Trivy et SpotBugs.
+- `AnalyseCommand` prenait 7 arguments : l'objet `SecurityScanners` l'a réglé en G7b-2.
 
-## Pour G7b-2 (plus tard)
-La base des vulnérabilités de Trivy demande un téléchargement : chargée à l'avance par une étape à part, ou téléchargée
-au besoin par un conteneur avec un réseau limité. À décider avec elle.
+## Choix de Frédéric pour G7b-2 (22/12/2026)
+1. La base de vulnérabilités : **une étape à part** (un conteneur sans donnée du dépôt la télécharge dans un volume de GQS ;
+   le scan tourne sans réseau). Écarté : un réseau limité pendant le scan, qui aurait donné un réseau au conteneur qui lit
+   le dépôt inconnu et allongé la liste du proxy.
+2. Ce que Trivy lit : **seulement les fichiers de dépendances des sources** (`pom.xml`, `package-lock.json`...). Écarté :
+   lire les jars téléchargés. Essai du 22/12/2026 : il verrait les dépendances de dépendances (75 trouvailles contre 8 sur un
+   faux projet), mais il faut une 2e base (Java DB, 1,5 Go sur disque), deux passes, et le dépôt Maven contient aussi les
+   outils du build : `plexus-utils` 4.0.1 (HAUTE) vient de Maven lui-même et ferait refuser un projet propre.
+3. Une faille haute ou critique : **verdict refusé**, sans exiger de correctif.
+
+## G7b-2 : ce qui a été fait (D43)
+- `gqs-core` : port `LibraryScanner`, `LibraryFinding`, `LibraryFindings` et le contrôle `LibraryCheck` (`global / libraries`).
+- `gqs-adapters`, paquet `trivy` : mise à jour de la base (volume `gqs-trivy-cache`), puis scan sans réseau d'une copie neuve
+  des sources, sans `.git`, `.trivyignore` ni `trivy.yaml` ; rapport « faille, bibliothèque, gravité » ; verdict tiré du code
+  de sortie (0, 7, autre = panne).
+- `gqs-adapters`, paquet `trusted` : `SourceCopy`, la copie des sources dans un volume neuf, partagée avec Gitleaks (le code
+  était le même, avec un nom d'outil et un suffixe en plus).
+- `gqs-cli` : l'objet `SecurityScanners` regroupe les contrôles de sécurité (règle l'idée I13) ; ligne « Bibliothèques : … » ;
+  ArchUnit : Sonar, Gitleaks et Trivy ne se connaissent pas, et Docker ne dépend ni du bac à sable ni de la copie de confiance.
+
+## Vérifications de G7b-2
+- `gqs-reviewer` : relecture faite, remarques reprises (cycle de paquets, jar dans le dépôt, message d'échec de la base,
+  exemples en double, `--cpus`, test sauté sans base).
+- Essai à la main avec le vrai Trivy : hors réseau et base préchargée, 8 trouvailles en environ 1 seconde sur un faux projet
+  (log4j-core 2.14.1, lodash 4.17.15) ; la base avait besoin de 1 Go de `/tmp` pour se télécharger (256 Mo ne suffisaient pas).
+- Test réel (`TrivyRealDockerTest`) : un dépôt qui tente de cacher ses failles (`.trivyignore`, `trivy.yaml`, un jar de
+  wrapper Maven) est refusé ; un dépôt propre passe.
+- `mvnw verify` complet : 489 tests (core 150, adapters 240 dont 5 sautés, cli 99), couverture de 80 % par classe tenue.
+- Pas d'essai réel de `gqs analyse` sur Ladybug avec ce contrôle : non vérifié.
+
+## Limites de G7b-2
+- Les dépendances de dépendances Maven ne sont pas vues (seul le `pom.xml` du dépôt est lu) ; npm est vu en entier.
+- Trivy lit tous les fichiers de dépendances qu'il connaît (`yarn.lock`, `go.mod`, `Gemfile.lock`...), pas seulement ceux de
+  Maven et npm : une faille dans l'un d'eux refuse le dépôt.
+- Un dépôt sans fichier de dépendances lisible (par exemple Gradle) passe : « N fichiers copiés » ne dit pas que Trivy a lu
+  des dépendances.
+- Le conteneur de mise à jour de la base est le seul de GQS qui a le réseau (ouvert) ; il n'a aucune donnée du dépôt, aucun
+  jeton, aucun droit Linux, et seul son volume est en écriture.
+- Une analyse à la fois : deux analyses en parallèle partagent le volume de la base, et l'une peut échouer (non évalué).
+- L'image n'est pas suivie par Dependabot : empreinte à mettre à jour à la main, avec le test réel.
+- La base fait 147 Mo à télécharger et 1,8 Go sur disque ; le premier essai de GQS la télécharge, les suivants ne la
+  retéléchargent que si elle est périmée.
+- Un secret ou une faille que l'outil ne connaît pas n'est pas vu : « aucune faille » ne veut pas dire « aucune faille ».
 
 ## Limites déjà connues
 - Gitleaks ne voit que les secrets au format connu (G3), pas un mot de passe quelconque.
