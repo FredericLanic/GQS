@@ -48,7 +48,7 @@ class ArchitectureTest {
       noClasses()
           .that().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..", "com.kycox.gqs.adapters.docker..",
               "com.kycox.gqs.adapters.maven..", "com.kycox.gqs.adapters.gitleaks..",
-              "com.kycox.gqs.adapters.trivy..")
+              "com.kycox.gqs.adapters.trivy..", "com.kycox.gqs.adapters.spotbugs..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.sonar..");
 
   /** Chaque outil de confiance est seul avec son conteneur : ni Sonar ni Gitleaks ne se connaissent. */
@@ -83,6 +83,21 @@ class ArchitectureTest {
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.adapters.trivy..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.gitleaks..");
+
+  /** SpotBugs lit le volume du build : il ne connaît ni Gitleaks ni Trivy (et eux ne le connaissent pas). */
+  @ArchTest
+  static final ArchRule SPOTBUGS_DOES_NOT_KNOW_THE_OTHER_TOOLS =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.adapters.spotbugs..")
+          .should().dependOnClassesThat().resideInAnyPackage("com.kycox.gqs.adapters.gitleaks..",
+              "com.kycox.gqs.adapters.trivy..", "com.kycox.gqs.adapters.sonar..");
+
+  @ArchTest
+  static final ArchRule THE_OTHER_TOOLS_DO_NOT_KNOW_SPOTBUGS =
+      noClasses()
+          .that().resideInAnyPackage("com.kycox.gqs.adapters.gitleaks..", "com.kycox.gqs.adapters.trivy..",
+              "com.kycox.gqs.adapters.sonar..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.spotbugs..");
 
   @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =

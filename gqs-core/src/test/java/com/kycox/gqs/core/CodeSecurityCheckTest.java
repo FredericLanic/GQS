@@ -1,0 +1,102 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.core;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class CodeSecurityCheckTest {
+
+  private static CodeFinding finding(int number, boolean high) {
+    return new CodeFinding("SQL_INJECTION_JDBC", "com.example.Dao:" + number, high);
+  }
+
+  @Test
+  void noProblemPasses() {
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.none(12));
+
+    assertThat(result.status()).isEqualTo(CheckStatus.PASSED);
+    assertThat(result.scope()).isEqualTo("java");
+    assertThat(result.name()).isEqualTo("security");
+    assertThat(result.detail()).isEqualTo("12 classes lues pour la recherche");
+  }
+
+  @Test
+  void oneClassIsInTheSingular() {
+    assertThat(CodeSecurityCheck.evaluate(CodeFindings.none(1)).detail()).isEqualTo("1 classe lue pour la recherche");
+  }
+
+  @Test
+  void noClassReadProvesNothingSoItIsNotEvaluated() {
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.none(0));
+
+    assertThat(result.status()).isEqualTo(CheckStatus.NOT_EVALUATED);
+    assertThat(result.detail()).isEqualTo("aucune classe lue pour la recherche");
+  }
+
+  @Test
+  void aHighOrMediumProblemRejects() {
+    CheckResult result = CodeSecurityCheck.evaluate(
+        CodeFindings.found(List.of(finding(1, true), finding(2, false)), 12));
+
+    assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
+    assertThat(result.detail()).isEqualTo("problèmes de sécurité : SQL_INJECTION_JDBC com.example.Dao:1 (haute)"
+        + " ; SQL_INJECTION_JDBC com.example.Dao:2 (moyenne)");
+  }
+
+  @Test
+  void aProblemWithoutReadableExampleStillRejects() {
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(List.of(), 12));
+
+    assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
+    assertThat(result.detail()).isEqualTo("au moins un problème de sécurité trouvé");
+  }
+
+  @Test
+  void onlyTheFirstExamplesAreShownAndTheRestIsCounted() {
+    List<CodeFinding> many = new ArrayList<>();
+    for (int number = 1; number <= CodeSecurityCheck.SHOWN_EXAMPLES + 3; number++) {
+      many.add(finding(number, false));
+    }
+
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(many, 12));
+
+    assertThat(result.detail()).contains("Dao:5").doesNotContain("Dao:6").endsWith("et au moins 3 de plus");
+  }
+
+  @Test
+  void aSearchThatCouldNotHappenIsNotEvaluated() {
+    CheckResult result = CodeSecurityCheck.notEvaluated("recherche impossible : Docker absent");
+
+    assertThat(result.status()).isEqualTo(CheckStatus.NOT_EVALUATED);
+    assertThat(result.scope()).isEqualTo("java");
+    assertThat(result.detail()).isEqualTo("recherche impossible : Docker absent");
+  }
+
+  @Test
+  void findingsAreConsistent() {
+    assertThatThrownBy(() -> new CodeFindings(false, List.of(finding(1, true)), 1))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> CodeFindings.none(-1)).isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new CodeFinding(null, "a:1", true)).isInstanceOf(NullPointerException.class);
+    assertThatThrownBy(() -> new CodeFinding("T", null, true)).isInstanceOf(NullPointerException.class);
+  }
+}

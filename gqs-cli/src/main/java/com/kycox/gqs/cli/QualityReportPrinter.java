@@ -59,19 +59,27 @@ final class QualityReportPrinter {
 
   /** Le résultat de la recherche de secrets, en une ligne : le détail est dans le verdict. */
   static void printSecrets(PrintWriter out, CheckResult secrets) {
-    out.println("Secrets : " + switch (secrets.status()) {
-      case PASSED -> "aucun trouvé (Gitleaks ; " + secrets.detail() + ")";
-      case FAILED -> "trouvés, voir le verdict";
-      case NOT_EVALUATED -> "non évalués (" + secrets.detail() + ")";
-    });
+    printSearch(out, "Secrets", secrets, "aucun trouvé (Gitleaks ; ", "trouvés, voir le verdict", "non évalués");
   }
 
   /** Le résultat de la recherche de bibliothèques vulnérables, en une ligne : le détail est dans le verdict. */
   static void printLibraries(PrintWriter out, CheckResult libraries) {
-    out.println("Bibliothèques : " + switch (libraries.status()) {
-      case PASSED -> "aucune faille haute ou critique (Trivy ; " + libraries.detail() + ")";
-      case FAILED -> "vulnérables, voir le verdict";
-      case NOT_EVALUATED -> "non évaluées (" + libraries.detail() + ")";
+    printSearch(out, "Bibliothèques", libraries, "aucune faille haute ou critique (Trivy ; ",
+        "vulnérables, voir le verdict", "non évaluées");
+  }
+
+  /** Le résultat de la recherche de problèmes de sécurité dans le code Java, en une ligne : le détail est dans le verdict. */
+  static void printCodeSecurity(PrintWriter out, CheckResult code) {
+    printSearch(out, "Code Java", code, "aucun problème de sécurité haute ou moyenne (SpotBugs ; ",
+        "problèmes de sécurité, voir le verdict", "non évalué");
+  }
+
+  private static void printSearch(PrintWriter out, String subject, CheckResult check, String passedStart,
+      String failed, String notEvaluated) {
+    out.println(subject + " : " + switch (check.status()) {
+      case PASSED -> passedStart + check.detail() + ")";
+      case FAILED -> failed;
+      case NOT_EVALUATED -> notEvaluated + " (" + check.detail() + ")";
     });
   }
 

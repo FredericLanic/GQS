@@ -28,8 +28,8 @@ import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.BuiltProject;
-import com.kycox.gqs.core.BuiltProject;
 import com.kycox.gqs.core.CheckResult;
+import com.kycox.gqs.core.CodeSecurityCheck;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.FetchedProject;
@@ -38,9 +38,7 @@ import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.LibraryCheck;
-import com.kycox.gqs.core.LibraryFindings;
 import com.kycox.gqs.core.SecretCheck;
-import com.kycox.gqs.core.SecretFindings;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.charset.StandardCharsets;
@@ -52,6 +50,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
@@ -156,13 +155,16 @@ final class AnalyseCommand implements Callable<Integer> {
         new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs(),
             fetched.project().webModules()));
     QualityReportPrinter.print(out, report);
+    List<CheckResult> checks = new ArrayList<>(QualityChecks.of(report));
     CheckResult secretCheck = secretCheck(repository);
     QualityReportPrinter.printSecrets(out, secretCheck);
-    List<CheckResult> checks = new ArrayList<>(QualityChecks.of(report));
     checks.add(secretCheck);
     CheckResult libraryCheck = libraryCheck(repository);
     QualityReportPrinter.printLibraries(out, libraryCheck);
     checks.add(libraryCheck);
+    CheckResult codeCheck = codeCheck(built);
+    QualityReportPrinter.printCodeSecurity(out, codeCheck);
+    checks.add(codeCheck);
     Judgement judgement = new Judgement(checks);
     QualityReportPrinter.printVerdict(out, judgement);
     if (jsonFile != null && !writeJson(repository, judgement, report)) {
@@ -176,13 +178,8 @@ final class AnalyseCommand implements Callable<Integer> {
    * n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult secretCheck(ClonedRepository repository) {
-    try (var _ = Cleanup.onExit(scanners.secrets()::cancel)) {
-      SecretFindings findings = progress.during("Gitleaks : recherche de secrets dans un conteneur de confiance",
-          () -> scanners.secrets().scan(repository.directory()));
-      return SecretCheck.evaluate(findings);
-    } catch (AnalysisException | SandboxException e) {
-      return SecretCheck.notEvaluated("recherche impossible : " + e.getMessage());
-    }
+    return search("Gitleaks : recherche de secrets dans un conteneur de confiance", scanners.secrets()::cancel,
+        () -> SecretCheck.evaluate(scanners.secrets().scan(repository.directory())), SecretCheck::notEvaluated);
   }
 
   /**
@@ -190,13 +187,28 @@ final class AnalyseCommand implements Callable<Integer> {
    * faille » : le contrôle n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult libraryCheck(ClonedRepository repository) {
-    try (var _ = Cleanup.onExit(scanners.libraries()::cancel)) {
-      LibraryFindings findings = progress.during(
-          "Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance",
-          () -> scanners.libraries().scan(repository.directory()));
-      return LibraryCheck.evaluate(findings);
+    return search("Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance",
+        scanners.libraries()::cancel, () -> LibraryCheck.evaluate(scanners.libraries().scan(repository.directory())),
+        LibraryCheck::notEvaluated);
+  }
+
+  /**
+   * La recherche de problèmes de sécurité dans les classes que le build a produites (D44). Une recherche impossible
+   * n'est pas « aucun problème » : le contrôle n'est pas évalué, et le verdict reste incertain.
+   */
+  private CheckResult codeCheck(BuiltProject built) {
+    return search("SpotBugs : recherche de problèmes de sécurité dans un conteneur de confiance",
+        scanners.code()::cancel, () -> CodeSecurityCheck.evaluate(scanners.code().scan(built.outputs())),
+        CodeSecurityCheck::notEvaluated);
+  }
+
+  /** Lance une recherche de sécurité avec son avancement ; si elle ne peut pas se faire, le contrôle n'est pas évalué. */
+  private CheckResult search(String title, Runnable cancel, Supplier<CheckResult> search,
+      Function<String, CheckResult> notEvaluated) {
+    try (var _ = Cleanup.onExit(cancel)) {
+      return progress.during(title, search);
     } catch (AnalysisException | SandboxException e) {
-      return LibraryCheck.notEvaluated("recherche impossible : " + e.getMessage());
+      return notEvaluated.apply("recherche impossible : " + e.getMessage());
     }
   }
 
