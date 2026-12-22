@@ -1,7 +1,7 @@
 # G7b : les contrôles de sécurité en plus de Sonar
 
 Date : 22/12/2026. Étape en trois PR, une par outil (D14) : G7b-1 Gitleaks, G7b-2 Trivy, G7b-3 SpotBugs avec Find
-Security Bugs. G7b-1 (Gitleaks) est fusionnée (PR 30 et 31) ; G7b-2 (Trivy) est codée et vérifiée en local ; G7b-3 reste à faire.
+Security Bugs. G7b-1 (Gitleaks) et G7b-2 (Trivy) sont fusionnées (PR 30, 31 et 32) ; G7b-3 reste à faire.
 
 ## Objectif
 Sonar Community ne suffit pas pour la sécurité (essai G3). Le verdict doit aussi juger les secrets, les bibliothèques
@@ -91,7 +91,9 @@ cli 89), `verify` complet vert.
 - Test réel (`TrivyRealDockerTest`) : un dépôt qui tente de cacher ses failles (`.trivyignore`, `trivy.yaml`, un jar de
   wrapper Maven) est refusé ; un dépôt propre passe.
 - `mvnw verify` complet : 489 tests (core 150, adapters 240 dont 5 sautés, cli 99), couverture de 80 % par classe tenue.
-- Pas d'essai réel de `gqs analyse` sur Ladybug avec ce contrôle : non vérifié.
+- Essai réel sur Ladybug (22/12/2026, commit `a9b25fb`) : publiable, code 0, six contrôles verts, aucun secret (Gitleaks,
+  10 s), aucune faille haute ou critique (Trivy, 22 s, base téléchargée au premier lancement), 1 813 fichiers copiés.
+- Pas vu en réel : une faille trouvée (seulement dans les tests avec le vrai Trivy).
 
 ## Limites de G7b-2
 - Les dépendances de dépendances Maven ne sont pas vues (seul le `pom.xml` du dépôt est lu) ; npm est vu en entier.
