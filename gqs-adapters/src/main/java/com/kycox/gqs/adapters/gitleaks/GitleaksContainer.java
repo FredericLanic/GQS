@@ -127,8 +127,9 @@ final class GitleaksContainer {
   private void require(String... arguments) {
     StepResult result = docker.run(List.of(arguments), SETUP_TIMEOUT);
     if (!result.succeeded()) {
-      throw new AnalysisException("Gitleaks impossible à préparer (docker " + arguments[0] + ") : "
-          + result.output().strip());
+      // La sortie de Docker peut citer des noms de fichiers du dépôt : elle n'est pas reprise.
+      throw new AnalysisException("Gitleaks impossible à préparer (docker " + arguments[0] + ", code "
+          + result.exitCode() + ").");
     }
   }
 

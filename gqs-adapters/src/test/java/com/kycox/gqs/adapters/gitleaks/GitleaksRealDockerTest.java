@@ -42,7 +42,7 @@ class GitleaksRealDockerTest {
   private static final Duration TIMEOUT = Duration.ofMinutes(5);
 
   @TempDir
-  private Path clone;
+  Path clone;
 
   @Test
   void copiesTheSourcesWithoutGitNorGitleaksSettingsAndWritesOurOwn() throws IOException {

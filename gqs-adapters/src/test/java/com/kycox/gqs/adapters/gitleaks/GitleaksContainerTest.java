@@ -67,6 +67,15 @@ class GitleaksContainerTest {
   }
 
   @Test
+  void theCopyContainerHasNoNetworkAndOnlyTheRightsItNeeds() {
+    container().scan(Path.of("clone"));
+
+    String create = commands.stream().filter(command -> command.startsWith("create ")).findFirst().orElseThrow();
+    assertThat(create).contains("--network none", "--user 0", "--cap-drop ALL", "--cap-add CHOWN",
+        "--cap-add DAC_OVERRIDE", "--cap-add FOWNER", "no-new-privileges", "--memory 4g", "--pids-limit 1024");
+  }
+
+  @Test
   void theRepositoryCannotConfigureOrSilenceGitleaks() {
     container().scan(Path.of("clone"));
 
@@ -117,7 +126,7 @@ class GitleaksContainerTest {
     answers = command -> command.startsWith("volume create") ? new StepResult(1, false, "plus de place") : OK;
 
     assertThatThrownBy(() -> container().scan(Path.of("clone"))).isInstanceOf(AnalysisException.class)
-        .hasMessageContaining("Gitleaks impossible à préparer").hasMessageContaining("plus de place");
+        .hasMessage("Gitleaks impossible à préparer (docker volume, code 1).");
     assertThat(commands.getLast()).startsWith("volume rm --force");
   }
 
