@@ -60,7 +60,7 @@ final class QualityReportPrinter {
   /** Le résultat de la recherche de secrets, en une ligne : le détail est dans le verdict. */
   static void printSecrets(PrintWriter out, CheckResult secrets) {
     out.println("Secrets : " + switch (secrets.status()) {
-      case PASSED -> "aucun trouvé (Gitleaks)";
+      case PASSED -> "aucun trouvé (Gitleaks ; " + secrets.detail() + ")";
       case FAILED -> "trouvés, voir le verdict";
       case NOT_EVALUATED -> "non évalués (" + secrets.detail() + ")";
     });

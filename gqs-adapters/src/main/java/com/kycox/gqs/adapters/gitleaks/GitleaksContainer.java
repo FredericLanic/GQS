@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * Le conteneur de confiance de Gitleaks. Il lit une copie neuve des sources d'origine, sans réseau, sans droit Linux,
@@ -38,6 +39,8 @@ final class GitleaksContainer {
   private static final Duration SETUP_TIMEOUT = Duration.ofMinutes(10);
   private static final Duration SCAN_TIMEOUT = Duration.ofMinutes(20);
   private static final String USER = "1000:1000";
+  /** Un nombre de fichiers : des chiffres seulement, pas de taille démesurée. */
+  private static final Pattern FILE_COUNT = Pattern.compile("[0-9]{1,9}");
   /** Le code de sortie de Gitleaks quand il a trouvé un secret (il vaut 1 par défaut, comme une panne). */
   static final int LEAKS_FOUND = 2;
   /** Où Gitleaks voit les sources, dans le conteneur. */
@@ -50,13 +53,15 @@ final class GitleaksContainer {
 
   /**
    * Le script de préparation, lancé sans réseau. Il retire le {@code .git} et les réglages de Gitleaks que le dépôt
-   * pourrait contenir à sa racine, écrit les nôtres, puis donne les fichiers à l'utilisateur du conteneur.
+   * pourrait contenir à sa racine, écrit les nôtres, puis donne les fichiers à l'utilisateur du conteneur. Il écrit
+   * enfin le nombre de fichiers copiés : une copie vide ne doit pas passer pour « aucun secret ».
    */
   private static final String PREPARATION = "rm -rf /scan/src/.git /scan/src/.gitleaks.toml /scan/src/.gitleaksignore"
       + " && printf '" + REPORT_TEMPLATE + "' > /scan/report.tmpl"
       + " && printf '[extend]\\nuseDefault = true\\n' > /scan/gqs.toml"
       + " && : > /scan/empty"
-      + " && chown -R " + USER + " /scan";
+      + " && chown -R " + USER + " /scan"
+      + " && find /scan/src -type f | wc -l";
 
   private final DockerCli docker;
   private final GitleaksSettings settings;
@@ -76,12 +81,12 @@ final class GitleaksContainer {
    *
    * @throws AnalysisException Docker n'a pas pu préparer la copie des sources
    */
-  StepResult scan(Path sources) {
+  Scan scan(Path sources) {
     String name = "gqs-" + UUID.randomUUID().toString().substring(0, 8);
     active = name;
     try {
-      copySources(name, sources, settings.image());
-      return docker.run(gitleaksArguments(name), SCAN_TIMEOUT);
+      int filesCopied = copySources(name, sources, settings.image());
+      return new Scan(docker.run(gitleaksArguments(name), SCAN_TIMEOUT), filesCopied);
     } finally {
       destroy(name);
       active = null;
@@ -96,7 +101,8 @@ final class GitleaksContainer {
     }
   }
 
-  void copySources(String name, Path sources, String image) {
+  /** @return le nombre de fichiers copiés */
+  int copySources(String name, Path sources, String image) {
     require("volume", "create", volume(name));
     // Root, mais sans réseau et avec seulement les droits qu'il faut pour retirer des fichiers et les donner.
     require("create", "--name", copy(name), "--network", "none", "--user", "0",
@@ -106,8 +112,23 @@ final class GitleaksContainer {
         "--pids-limit", String.valueOf(limits.processes()),
         "--volume", volume(name) + ":/scan", "--entrypoint", "sh", image, "-c", PREPARATION);
     require("cp", sources.toAbsolutePath() + "/.", copy(name) + ":" + SOURCES);
-    require("start", "--attach", copy(name));
+    int filesCopied = countFiles(require("start", "--attach", copy(name)));
     require("rm", "--volumes", copy(name));
+    return filesCopied;
+  }
+
+  /** Le dernier mot de la préparation : un entier. Autre chose, c'est que la préparation n'a pas fait ce qu'on croit. */
+  private static int countFiles(StepResult preparation) {
+    String last = preparation.output().lines().map(String::strip).filter(line -> !line.isEmpty())
+        .reduce((first, second) -> second).orElse("");
+    if (!FILE_COUNT.matcher(last).matches()) {
+      throw new AnalysisException("Gitleaks impossible à préparer : nombre de fichiers copiés illisible.");
+    }
+    return Integer.parseInt(last);
+  }
+
+  /** Ce que Gitleaks a rendu, et combien de fichiers on lui a donnés. */
+  record Scan(StepResult result, int filesCopied) {
   }
 
   private List<String> gitleaksArguments(String name) {
@@ -124,13 +145,14 @@ final class GitleaksContainer {
     return arguments;
   }
 
-  private void require(String... arguments) {
+  private StepResult require(String... arguments) {
     StepResult result = docker.run(List.of(arguments), SETUP_TIMEOUT);
     if (!result.succeeded()) {
       // La sortie de Docker peut citer des noms de fichiers du dépôt : elle n'est pas reprise.
       throw new AnalysisException("Gitleaks impossible à préparer (docker " + arguments[0] + ", code "
           + result.exitCode() + ").");
     }
+    return result;
   }
 
   void destroy(String name) {

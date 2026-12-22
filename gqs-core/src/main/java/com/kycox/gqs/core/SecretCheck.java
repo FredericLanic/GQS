@@ -35,7 +35,10 @@ public final class SecretCheck {
 
   public static CheckResult evaluate(SecretFindings findings) {
     if (!findings.found()) {
-      return result(CheckStatus.PASSED, "");
+      // Rien à chercher n'est pas « rien trouvé » : une copie vide ne prouve pas que le dépôt est sans secret.
+      return findings.filesCopied() == 0 ? notEvaluated("aucun fichier copié pour la recherche")
+          : result(CheckStatus.PASSED, findings.filesCopied() == 1 ? "1 fichier copié pour la recherche"
+              : findings.filesCopied() + " fichiers copiés pour la recherche");
     }
     return result(CheckStatus.FAILED, detail(findings));
   }

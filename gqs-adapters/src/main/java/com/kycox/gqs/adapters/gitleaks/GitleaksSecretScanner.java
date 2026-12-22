@@ -47,13 +47,14 @@ public final class GitleaksSecretScanner implements SecretScanner {
 
   @Override
   public SecretFindings scan(Path sources) {
-    StepResult result = container.scan(sources);
+    GitleaksContainer.Scan scan = container.scan(sources);
+    StepResult result = scan.result();
     if (result.timedOut()) {
       throw new AnalysisException("Gitleaks a dépassé sa durée maximale.");
     }
     return switch (result.exitCode()) {
-      case 0 -> SecretFindings.none();
-      case GitleaksContainer.LEAKS_FOUND -> SecretFindings.found(GitleaksReport.read(result.output()));
+      case 0 -> SecretFindings.none(scan.filesCopied());
+      case GitleaksContainer.LEAKS_FOUND -> SecretFindings.found(GitleaksReport.read(result.output()), scan.filesCopied());
       // Le journal de l'outil peut citer des noms de fichiers choisis par le dépôt : il n'est pas repris.
       default -> throw new AnalysisException("Gitleaks a échoué (code " + result.exitCode() + ").");
     };

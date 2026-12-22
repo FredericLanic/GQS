@@ -31,17 +31,30 @@ class SecretCheckTest {
 
   @Test
   void noSecretPasses() {
-    CheckResult result = SecretCheck.evaluate(SecretFindings.none());
+    CheckResult result = SecretCheck.evaluate(SecretFindings.none(12));
 
     assertThat(result.status()).isEqualTo(CheckStatus.PASSED);
     assertThat(result.scope()).isEqualTo(CheckResult.GLOBAL);
     assertThat(result.name()).isEqualTo("secrets");
-    assertThat(result.detail()).isEmpty();
+    assertThat(result.detail()).isEqualTo("12 fichiers copiés pour la recherche");
+  }
+
+  @Test
+  void oneFileIsInTheSingular() {
+    assertThat(SecretCheck.evaluate(SecretFindings.none(1)).detail()).isEqualTo("1 fichier copié pour la recherche");
+  }
+
+  @Test
+  void anEmptyCopyProvesNothingSoItIsNotEvaluated() {
+    CheckResult result = SecretCheck.evaluate(SecretFindings.none(0));
+
+    assertThat(result.status()).isEqualTo(CheckStatus.NOT_EVALUATED);
+    assertThat(result.detail()).isEqualTo("aucun fichier copié pour la recherche");
   }
 
   @Test
   void aSecretRejectsTheRepositoryAndSaysWhereWithoutShowingIt() {
-    CheckResult result = SecretCheck.evaluate(SecretFindings.found(List.of(finding(3))));
+    CheckResult result = SecretCheck.evaluate(SecretFindings.found(List.of(finding(3)), 12));
 
     assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
     assertThat(result.detail()).isEqualTo("secrets trouvés : aws-access-token src/conf.properties:3");
@@ -49,7 +62,7 @@ class SecretCheckTest {
 
   @Test
   void aSecretWithoutReadableExampleStillRejects() {
-    CheckResult result = SecretCheck.evaluate(SecretFindings.found(List.of()));
+    CheckResult result = SecretCheck.evaluate(SecretFindings.found(List.of(), 12));
 
     assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
     assertThat(result.detail()).isEqualTo("au moins un secret trouvé");
@@ -62,7 +75,7 @@ class SecretCheckTest {
       many.add(finding(line));
     }
 
-    CheckResult result = SecretCheck.evaluate(SecretFindings.found(many));
+    CheckResult result = SecretCheck.evaluate(SecretFindings.found(many, 12));
 
     assertThat(result.detail()).contains("src/conf.properties:5").doesNotContain("src/conf.properties:6")
         .endsWith("; et au moins 3 de plus");
@@ -78,8 +91,13 @@ class SecretCheckTest {
 
   @Test
   void examplesWithoutSecretAreRefused() {
-    assertThatThrownBy(() -> new SecretFindings(false, List.of(finding(1))))
+    assertThatThrownBy(() -> new SecretFindings(false, List.of(finding(1)), 1))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void aNegativeCountIsRefused() {
+    assertThatThrownBy(() -> SecretFindings.none(-1)).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test

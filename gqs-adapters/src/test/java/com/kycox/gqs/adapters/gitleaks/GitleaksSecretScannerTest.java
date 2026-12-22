@@ -34,11 +34,15 @@ import org.junit.jupiter.api.Test;
 class GitleaksSecretScannerTest {
 
   private StepResult gitleaks = new StepResult(0, false, "");
+  private String preparation = "12\n";
   private final List<String> commands = new ArrayList<>();
 
   private GitleaksSecretScanner scanner() {
     DockerCli docker = (arguments, environment, timeout) -> {
       commands.add(String.join(" ", arguments));
+      if (arguments.getFirst().equals("start")) {
+        return new StepResult(0, false, preparation);
+      }
       return arguments.getFirst().equals("run") ? gitleaks : new StepResult(0, false, "");
     };
     return new GitleaksSecretScanner(
@@ -47,7 +51,7 @@ class GitleaksSecretScannerTest {
 
   @Test
   void exitCodeZeroMeansNoSecret() {
-    assertThat(scanner().scan(Path.of("clone"))).isEqualTo(SecretFindings.none());
+    assertThat(scanner().scan(Path.of("clone"))).isEqualTo(SecretFindings.none(12));
   }
 
   @Test
@@ -58,6 +62,41 @@ class GitleaksSecretScannerTest {
 
     assertThat(findings.found()).isTrue();
     assertThat(findings.examples()).isEmpty();
+    assertThat(findings.filesCopied()).isEqualTo(12);
+  }
+
+  @Test
+  void anUnreadableCountMeansThePreparationDidNotDoWhatWeThink() {
+    preparation = "plus de place\n";
+
+    assertThatThrownBy(() -> scanner().scan(Path.of("clone"))).isInstanceOf(AnalysisException.class)
+        .hasMessage("Gitleaks impossible à préparer : nombre de fichiers copiés illisible.");
+  }
+
+  @Test
+  void anEmptyOrOversizedCountIsUnreadable() {
+    for (String unreadable : List.of("", "1234567890\n", "-3\n", "1e3\n")) {
+      preparation = unreadable;
+
+      assertThatThrownBy(() -> scanner().scan(Path.of("clone"))).as(unreadable)
+          .isInstanceOf(AnalysisException.class).hasMessageContaining("illisible");
+    }
+  }
+
+  @Test
+  void anEmptyCopyEndsUpNotEvaluatedNotClean() {
+    preparation = "0\n";
+
+    SecretFindings findings = scanner().scan(Path.of("clone"));
+
+    assertThat(findings).isEqualTo(SecretFindings.none(0));
+  }
+
+  @Test
+  void theCountIsTheLastLineWhateverComesBefore() {
+    preparation = "avertissement\n\n 7 \n";
+
+    assertThat(scanner().scan(Path.of("clone")).filesCopied()).isEqualTo(7);
   }
 
   @Test
