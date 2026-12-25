@@ -85,7 +85,7 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 | Code de sortie | Sens |
 |---|---|
 | 0 | Verdict **publiable** (avec ou sans avertissements) : build, tests et analyse réussis, barrière « GQS » réussie, couverture d'au moins 80 % |
-| 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, une autre analyse GQS déjà en cours, Sonar arrêté, jeton absent ou refusé, analyse en échec |
+| 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, dépôt trop gros, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, une autre analyse GQS déjà en cours, Sonar arrêté, jeton absent ou refusé, analyse en échec |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
 
@@ -158,13 +158,16 @@ commit jugé et le même JSON que `--json`.
 | Ce qui arrive | Ce que fait `gqs traite` |
 |---|---|
 | Verdict, quel qu'il soit (même `refusé`) | Le garde, puis passe au suivant |
-| Dépôt ou référence introuvable, projet non pris en charge, build ou tests en échec, scanner en échec alors que Docker et Sonar répondent | Note l'échec et sa raison, puis passe au suivant |
+| Dépôt ou référence introuvable, dépôt trop gros ou nom de fichier interdit ou trop long, projet non pris en charge, build ou tests en échec, scanner en échec ou mesures impossibles alors que Docker et Sonar répondent | Note l'échec et sa raison, puis passe au suivant |
 | Panne : Docker, Sonar, réseau pendant le clone, durée du clone dépassée | S'arrête ; le dépôt reste en attente |
 | Ctrl+C ou arrêt brutal | S'arrête (code 130) ; le dépôt reste en attente, rien n'est enregistré pour lui |
 
 Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs traite`, plusieurs fois si la panne revient. Une demande notée
 en échec peut être remise dans la file avec `gqs ajoute`. Code de sortie : 0 si toute la file a été traitée, même avec des
 dépôts refusés ; 1 si une panne l'a arrêtée.
+
+**Taille d'un dépôt :** au plus 1 Go à télécharger (historique compris), 1 Go de fichiers et 100 000 fichiers et dossiers.
+Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 
 **Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs traite` tourne déjà, l'autre commande le dit et
 s'arrête avec le code 1. `gqs ajoute` marche à tout moment.
@@ -210,11 +213,26 @@ langages comptés (`java 13254, ts 2100`). Le code du dépôt n'est jamais exéc
 Pendant le travail, l'avancement s'écrit sur la sortie d'erreur (clone, étapes du bac à sable, Sonar), avec un signe de vie
 toutes les 30 secondes ; le rapport seul est sur la sortie standard.
 Chaque dépôt devient un projet Sonar `gqs:auteur:depot`. Sans rapport JaCoCo dans le build du projet, la couverture est
-annoncée « absente » (la barrière ne la voit pas). Les projets de Sonar ne sont pas supprimés.
+annoncée « absente » (la barrière ne la voit pas). GQS ne supprime jamais un projet de Sonar :
+voir « Ménage des projets Sonar ».
 
 Un essai de bout en bout (vrai Docker, vrai Sonar, petit projet avec JaCoCo, deux analyses de suite) est le test
 `SonarEndToEndTest` : sauté sans les variables `GQS_E2E_SONAR_URL`, `GQS_E2E_SONAR_NETWORK` (réseau fermé où Sonar a l'alias
 `sonarqube`) et `GQS_SONAR_TOKEN`. La CI le lance avec un SonarQube neuf (`analyse-sonar.yml`).
+
+## Ménage des projets Sonar
+
+Un script d'administration, à lancer à la main, supprime les projets `gqs:auteur:depot` sans analyse depuis 90 jours. Il
+utilise le jeton d'administration (`SONAR_TOKEN` dans `infra/sonar/.env`) ; les autres projets de Sonar ne sont jamais touchés.
+
+| Action | PC (PowerShell) | Mac, Linux |
+|---|---|---|
+| Voir ce qui serait supprimé | `.\infra\sonar\menage-projets-gqs.ps1` | `./infra/sonar/menage-projets-gqs.sh` |
+| Changer la durée | `… -Jours 30` | `… --jours 30` |
+| Supprimer | `… -Supprimer` | `… --supprimer` |
+
+Supprimer un projet efface son historique et les points sensibles déjà revus dans Sonar, et c'est définitif. Les verdicts de
+la file restent, et une nouvelle analyse recrée le projet. Ne pas supprimer pendant `gqs analyse` ou `gqs traite`.
 
 ## Barrière qualité « GQS »
 
