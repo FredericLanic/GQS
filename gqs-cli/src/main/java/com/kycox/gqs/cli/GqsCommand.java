@@ -19,10 +19,6 @@ package com.kycox.gqs.cli;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
-import com.kycox.gqs.adapters.spotbugs.SpotBugsCodeScanner;
-import com.kycox.gqs.adapters.spotbugs.SpotBugsSettings;
-import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
-import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
@@ -31,21 +27,20 @@ import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.adapters.sonar.SonarCodeAnalyser;
 import com.kycox.gqs.adapters.sonar.SonarSettings;
 import com.kycox.gqs.adapters.sonar.SonarToken;
+import com.kycox.gqs.adapters.spotbugs.SpotBugsCodeScanner;
+import com.kycox.gqs.adapters.spotbugs.SpotBugsSettings;
+import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
+import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.AnalysisException;
-import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.BuildProject;
-import com.kycox.gqs.core.BuildRecipe;
+import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectDetectionException;
-import com.kycox.gqs.core.ProjectDetector;
-import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
-import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxException;
-import com.kycox.gqs.core.SourceRepository;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
@@ -100,7 +95,7 @@ public final class GqsCommand {
 
   /** La commande avec ses vrais adaptateurs. */
   static CommandLine assembled() {
-    return commandLine(
+    return commandLine(new Adapters(
         new JGitSourceRepository(MAXIMUM_CLONE_DURATION),
         new MavenProjectDetector(),
         new DockerSandbox(BUILD_IMAGE, ResourceLimits.DEFAULTS, System.err::println),
@@ -112,7 +107,7 @@ public final class GqsCommand {
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch,
-        new SqliteProjectQueue(queueFile()));
+        new SqliteProjectQueue(queueFile())));
   }
 
   /** {@code ~/.gqs/queue.db}, à côté des dossiers de travail. */
@@ -128,20 +123,18 @@ public final class GqsCommand {
         .orElseGet(MissingTokenAnalyser::new);
   }
 
-  static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
-      BuildRecipe recipe, CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
-      Function<Runnable, Interruption> interruptions, ProjectQueue queue) {
+  static CommandLine commandLine(Adapters adapters) {
     // Les traces s'écrivent sur la sortie d'erreur de la commande, qui n'existe qu'une fois celle-ci assemblée.
     AtomicReference<CommandLine> line = new AtomicReference<>();
     Progress progress = new Progress(() -> line.get().getErr(), Progress.HEARTBEAT);
-    BuildProject buildProject =
-        new BuildProject(new ProgressSandbox(new InterruptibleSandbox(sandbox), progress), recipe);
-    AnalyseCommand analyse = new AnalyseCommand(new AnalyseRepository(source, detector), buildProject,
-        new ProgressAnalyser(new InterruptibleAnalyser(analyser), progress), scanners, directories, interruptions,
-        progress);
+    BuildProject buildProject = new BuildProject(
+        new ProgressSandbox(new InterruptibleSandbox(adapters.sandbox()), progress), adapters.recipe());
+    CodeAnalyser analyser = new ProgressAnalyser(new InterruptibleAnalyser(adapters.analyser()), progress);
+    AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
+        analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
     line.set(new CommandLine(new GqsCommand())
-        .addSubcommand(analyse)
-        .addSubcommand(new AddCommand(queue))
+        .addSubcommand(new AnalyseCommand(analysis, analyser))
+        .addSubcommand(new AddCommand(adapters.queue()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));
