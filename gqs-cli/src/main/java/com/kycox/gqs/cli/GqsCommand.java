@@ -25,6 +25,7 @@ import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
 import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
+import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.adapters.sonar.SonarCodeAnalyser;
@@ -38,6 +39,8 @@ import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectDetectionException;
 import com.kycox.gqs.core.ProjectDetector;
+import com.kycox.gqs.core.ProjectQueue;
+import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Sandbox;
@@ -46,6 +49,7 @@ import com.kycox.gqs.core.SourceRepository;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -78,6 +82,9 @@ public final class GqsCommand {
   }
 
   public static void main(String[] args) {
+    // SQLite extrait son code natif avant de le charger : dans le dossier de GQS, pas dans le dossier temporaire du
+    // système, que d'autres comptes peuvent écrire.
+    System.setProperty("org.sqlite.tmpdir", queueFile().getParent().toString());
     System.exit(assembled()
         .setOut(consoleWriter(System.out, System.getProperty("stdout.encoding")))
         .setErr(consoleWriter(System.err, System.getProperty("stderr.encoding")))
@@ -104,7 +111,13 @@ public final class GqsCommand {
             TrivyLibraryScanner.create(TrivySettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
-        Interruption::watch);
+        Interruption::watch,
+        new SqliteProjectQueue(queueFile()));
+  }
+
+  /** {@code ~/.gqs/queue.db}, à côté des dossiers de travail. */
+  private static Path queueFile() {
+    return LocalWorkingDirectories.defaultParent().resolveSibling("queue.db");
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
@@ -117,7 +130,7 @@ public final class GqsCommand {
 
   static CommandLine commandLine(SourceRepository source, ProjectDetector detector, Sandbox sandbox,
       BuildRecipe recipe, CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
-      Function<Runnable, Interruption> interruptions) {
+      Function<Runnable, Interruption> interruptions, ProjectQueue queue) {
     // Les traces s'écrivent sur la sortie d'erreur de la commande, qui n'existe qu'une fois celle-ci assemblée.
     AtomicReference<CommandLine> line = new AtomicReference<>();
     Progress progress = new Progress(() -> line.get().getErr(), Progress.HEARTBEAT);
@@ -128,6 +141,7 @@ public final class GqsCommand {
         progress);
     line.set(new CommandLine(new GqsCommand())
         .addSubcommand(analyse)
+        .addSubcommand(new AddCommand(queue))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));
@@ -146,13 +160,14 @@ public final class GqsCommand {
   }
 
   /**
-   * Un dépôt impossible à récupérer, un projet non pris en charge ou un bac à sable en panne s'annoncent
-   * simplement ; toute autre erreur garde sa pile d'appels.
+   * Un dépôt impossible à récupérer, un projet non pris en charge, un bac à sable en panne ou une file d'attente
+   * illisible s'annoncent simplement ; toute autre erreur garde sa pile d'appels.
    */
   private static IExecutionExceptionHandler reportingExpectedFailures() {
     return (error, command, arguments) -> {
       if (!(error instanceof RepositoryFetchException || error instanceof ProjectDetectionException
-          || error instanceof SandboxException || error instanceof AnalysisException)) {
+          || error instanceof SandboxException || error instanceof AnalysisException
+          || error instanceof QueueException)) {
         throw error;
       }
       command.getErr().println(error.getMessage());

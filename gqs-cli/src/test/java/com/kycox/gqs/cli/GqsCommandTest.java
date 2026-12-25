@@ -19,6 +19,7 @@ package com.kycox.gqs.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.BuildOutputs;
@@ -964,7 +965,7 @@ class GqsCommandTest {
     CommandLine command = GqsCommand.commandLine(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
-        })
+        }, new SqliteProjectQueue(parent.resolve("queue.db")))
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);

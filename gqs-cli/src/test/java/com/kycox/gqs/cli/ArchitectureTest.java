@@ -48,7 +48,8 @@ class ArchitectureTest {
       noClasses()
           .that().resideInAnyPackage("com.kycox.gqs.adapters.sandbox..", "com.kycox.gqs.adapters.docker..",
               "com.kycox.gqs.adapters.maven..", "com.kycox.gqs.adapters.gitleaks..",
-              "com.kycox.gqs.adapters.trivy..", "com.kycox.gqs.adapters.spotbugs..")
+              "com.kycox.gqs.adapters.trivy..", "com.kycox.gqs.adapters.spotbugs..",
+              "com.kycox.gqs.adapters.queue..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.sonar..");
 
   /** Chaque outil de confiance est seul avec son conteneur : ni Sonar ni Gitleaks ne se connaissent. */

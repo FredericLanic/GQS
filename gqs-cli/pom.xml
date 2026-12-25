@@ -94,6 +94,10 @@
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>com.kycox.gqs.cli.Launcher</mainClass>
+                  <manifestEntries>
+                    <!-- SQLite charge du code natif : sans cette ligne, Java 25 affiche un avertissement. -->
+                    <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                  </manifestEntries>
                 </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>
