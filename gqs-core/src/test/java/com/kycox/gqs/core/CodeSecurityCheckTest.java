@@ -53,33 +53,61 @@ class CodeSecurityCheckTest {
   }
 
   @Test
-  void aHighOrMediumProblemRejects() {
+  void aHighProblemRejectsAndTheMediumOnesAreCountedToo() {
     CheckResult result = CodeSecurityCheck.evaluate(
-        CodeFindings.found(List.of(finding(1, true), finding(2, false)), 12));
+        CodeFindings.found(1, 1, List.of(finding(1, true), finding(2, false)), 12));
 
     assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
-    assertThat(result.detail()).isEqualTo("problèmes de sécurité : SQL_INJECTION_JDBC com.example.Dao:1 (haute)"
-        + " ; SQL_INJECTION_JDBC com.example.Dao:2 (moyenne)");
+    assertThat(result.detail()).isEqualTo("1 problème de sécurité de priorité haute : SQL_INJECTION_JDBC "
+        + "com.example.Dao:1 ; 1 de priorité moyenne à relire");
   }
 
   @Test
-  void aProblemWithoutReadableExampleStillRejects() {
-    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(List.of(), 12));
+  void onlyMediumProblemsAreWarningsThatDoNotReject() {
+    CheckResult result = CodeSecurityCheck.evaluate(
+        CodeFindings.found(0, 2, List.of(finding(1, false), finding(2, false)), 12));
 
-    assertThat(result.status()).isEqualTo(CheckStatus.FAILED);
-    assertThat(result.detail()).isEqualTo("au moins un problème de sécurité trouvé");
+    assertThat(result.status()).isEqualTo(CheckStatus.WARNING);
+    assertThat(result.detail()).isEqualTo("2 problèmes de sécurité de priorité moyenne à relire : "
+        + "SQL_INJECTION_JDBC com.example.Dao:1 ; SQL_INJECTION_JDBC com.example.Dao:2");
   }
 
   @Test
-  void onlyTheFirstExamplesAreShownAndTheRestIsCounted() {
+  void oneMediumProblemIsInTheSingular() {
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(0, 1, List.of(finding(1, false)), 12));
+
+    assertThat(result.detail()).startsWith("1 problème de sécurité de priorité moyenne à relire : ");
+  }
+
+  @Test
+  void aProblemWithoutReadableExampleStillRejectsOrWarns() {
+    CheckResult rejected = CodeSecurityCheck.evaluate(CodeFindings.found(1, 0, List.of(), 12));
+    CheckResult warned = CodeSecurityCheck.evaluate(CodeFindings.found(0, 3, List.of(), 12));
+
+    assertThat(rejected.status()).isEqualTo(CheckStatus.FAILED);
+    assertThat(rejected.detail()).isEqualTo("1 problème de sécurité de priorité haute");
+    assertThat(warned.status()).isEqualTo(CheckStatus.WARNING);
+    assertThat(warned.detail()).isEqualTo("3 problèmes de sécurité de priorité moyenne à relire");
+  }
+
+  @Test
+  void onlyTheFirstExamplesAreShownAndTheRestIsCountedFromTheTotal() {
     List<CodeFinding> many = new ArrayList<>();
     for (int number = 1; number <= CodeSecurityCheck.SHOWN_EXAMPLES + 3; number++) {
       many.add(finding(number, false));
     }
 
-    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(many, 12));
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(0, 12, many, 12));
 
-    assertThat(result.detail()).contains("Dao:5").doesNotContain("Dao:6").endsWith("et au moins 3 de plus");
+    assertThat(result.detail()).contains("Dao:5").doesNotContain("Dao:6").endsWith("et 7 de plus");
+  }
+
+  @Test
+  void aWarningDoesNotHideAnotherPriorityInTheExamples() {
+    CheckResult result = CodeSecurityCheck.evaluate(
+        CodeFindings.found(1, 1, List.of(finding(1, false), finding(2, true)), 12));
+
+    assertThat(result.detail()).contains("Dao:2").doesNotContain("Dao:1");
   }
 
   @Test
@@ -93,8 +121,9 @@ class CodeSecurityCheckTest {
 
   @Test
   void findingsAreConsistent() {
-    assertThatThrownBy(() -> new CodeFindings(false, List.of(finding(1, true)), 1))
+    assertThatThrownBy(() -> new CodeFindings(0, 0, List.of(finding(1, true)), 1))
         .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> new CodeFindings(-1, 0, List.of(), 1)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> CodeFindings.none(-1)).isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> new CodeFinding(null, "a:1", true)).isInstanceOf(NullPointerException.class);
     assertThatThrownBy(() -> new CodeFinding("T", null, true)).isInstanceOf(NullPointerException.class);

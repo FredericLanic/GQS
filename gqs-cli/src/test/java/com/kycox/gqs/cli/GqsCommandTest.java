@@ -592,21 +592,37 @@ class GqsCommandTest {
     assertThat(exitCode).isZero();
     assertThat(scannedForCodeProblems).hasSize(1).first().isNotNull();
     assertThat(out.toString()).contains(
-        "Code Java : aucun problème de sécurité haute ou moyenne (SpotBugs ; 30 classes lues pour la recherche)");
+        "Code Java : aucun problème de sécurité (SpotBugs ; 30 classes lues pour la recherche)");
   }
 
   @Test
-  void aSecurityProblemInTheCodeRejectsTheRepository() throws IOException {
-    codeFindings = () -> CodeFindings.found(
-        List.of(new CodeFinding("SQL_INJECTION_JDBC", "com.example.Dao:42", false)), 30);
+  void aHighSecurityProblemInTheCodeRejectsTheRepository() throws IOException {
+    codeFindings = () -> CodeFindings.found(1, 0,
+        List.of(new CodeFinding("SQL_INJECTION_JDBC", "com.example.Dao:42", true)), 30);
     Path file = parent.resolve("verdict.json");
 
     int exitCode = run(found, "analyse", URL, "--json", file.toString());
 
     assertThat(exitCode).isEqualTo(1);
     assertThat(out.toString()).contains("Code Java : problèmes de sécurité, voir le verdict", "Verdict : refusé",
-        "java / security : échec : problèmes de sécurité : SQL_INJECTION_JDBC com.example.Dao:42 (moyenne)");
+        "java / security : échec : 1 problème de sécurité de priorité haute : SQL_INJECTION_JDBC com.example.Dao:42");
     assertThat(Files.readString(file)).contains("\"security\"", "FAILED", "REJECTED");
+  }
+
+  @Test
+  void aMediumSecurityProblemIsAWarningThatStillPublishes() throws IOException {
+    codeFindings = () -> CodeFindings.found(0, 1,
+        List.of(new CodeFinding("REDOS", "com.example.GitRef:24", false)), 30);
+    Path file = parent.resolve("verdict.json");
+
+    int exitCode = run(found, "analyse", URL, "--json", file.toString());
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("Code Java : des avertissements, voir le verdict",
+        "Verdict : publiable avec avertissements",
+        "java / security : avertissement : 1 problème de sécurité de priorité moyenne à relire : REDOS "
+            + "com.example.GitRef:24");
+    assertThat(Files.readString(file)).contains("\"format\" : 2", "WARNING", "PUBLISHABLE_WITH_WARNINGS");
   }
 
   @Test

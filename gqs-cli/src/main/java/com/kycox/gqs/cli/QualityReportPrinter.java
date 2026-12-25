@@ -70,7 +70,7 @@ final class QualityReportPrinter {
 
   /** Le résultat de la recherche de problèmes de sécurité dans le code Java, en une ligne : le détail est dans le verdict. */
   static void printCodeSecurity(PrintWriter out, CheckResult code) {
-    printSearch(out, "Code Java", code, "aucun problème de sécurité haute ou moyenne (SpotBugs ; ",
+    printSearch(out, "Code Java", code, "aucun problème de sécurité (SpotBugs ; ",
         "problèmes de sécurité, voir le verdict", "non évalué");
   }
 
@@ -78,6 +78,7 @@ final class QualityReportPrinter {
       String failed, String notEvaluated) {
     out.println(subject + " : " + switch (check.status()) {
       case PASSED -> passedStart + check.detail() + ")";
+      case WARNING -> "des avertissements, voir le verdict";
       case FAILED -> failed;
       case NOT_EVALUATED -> notEvaluated + " (" + check.detail() + ")";
     });
@@ -86,6 +87,7 @@ final class QualityReportPrinter {
   static void printVerdict(PrintWriter out, Judgement judgement) {
     out.println("Verdict : " + switch (judgement.verdict()) {
       case PUBLISHABLE -> "publiable";
+      case PUBLISHABLE_WITH_WARNINGS -> "publiable avec avertissements";
       case REJECTED -> "refusé";
       case UNCERTAIN -> "incertain (une mesure manque ou n'est pas évaluée)";
     });
@@ -93,6 +95,9 @@ final class QualityReportPrinter {
       out.println("          " + reason.scope() + " / " + reason.name() + " : "
           + (reason.status() == CheckStatus.FAILED ? "échec" : "non évalué") + numbers(reason)
           + (reason.detail().isEmpty() ? "" : " : " + reason.detail()));
+    }
+    for (CheckResult warning : judgement.warnings()) {
+      out.println("          " + warning.scope() + " / " + warning.name() + " : avertissement : " + warning.detail());
     }
   }
 

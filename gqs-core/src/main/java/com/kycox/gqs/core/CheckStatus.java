@@ -19,6 +19,8 @@ package com.kycox.gqs.core;
 /** Le résultat d'un contrôle. */
 public enum CheckStatus {
   PASSED,
+  /** Le contrôle est réussi, mais il y a quelque chose à revoir : cela ne refuse pas le verdict. */
+  WARNING,
   FAILED,
   /** Le contrôle n'a pas pu être fait : mesure absente, outil en panne. */
   NOT_EVALUATED

@@ -62,14 +62,14 @@ class SpotBugsCodeScannerTest {
         + "<FindBugsSummary total_classes=\"30\" total_bugs=\"1\">\n");
 
     assertThat(scanner().scan(OUTPUTS)).isEqualTo(
-        CodeFindings.found(List.of(new CodeFinding("REDOS", "a.B:7", false)), 30));
+        CodeFindings.found(0, 1, List.of(new CodeFinding("REDOS", "a.B:7", false)), 30));
   }
 
   @Test
-  void theSummaryAloneIsEnoughToSayThereAreProblems() {
+  void aProblemWhosePriorityCannotBeReadCountsAsHighToStaySafe() {
     spotBugs = new StepResult(0, false, "<FindBugsSummary total_classes=\"30\" total_bugs=\"4\">\n");
 
-    assertThat(scanner().scan(OUTPUTS)).isEqualTo(CodeFindings.found(List.of(), 30));
+    assertThat(scanner().scan(OUTPUTS)).isEqualTo(CodeFindings.found(4, 0, List.of(), 30));
   }
 
   @Test

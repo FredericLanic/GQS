@@ -119,7 +119,7 @@ class SpotBugsRealDockerTest {
     try {
       CodeFindings findings = scanner(warnings).scan(new DockerBuildOutputs(buildWith("Dao", VULNERABLE)));
 
-      assertThat(findings.found()).isTrue();
+      assertThat(findings.hasProblems()).isTrue();
       assertThat(findings.classesRead()).isEqualTo(1);
       assertThat(findings.examples()).extracting(CodeFinding::type)
           .contains("SQL_INJECTION_JDBC", "COMMAND_INJECTION")

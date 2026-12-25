@@ -20,6 +20,8 @@ package com.kycox.gqs.core;
 public enum Verdict {
   /** Tous les contrôles ont été faits et sont réussis. */
   PUBLISHABLE(0),
+  /** Aucun échec et toutes les mesures sont là, mais au moins un contrôle demande une relecture. */
+  PUBLISHABLE_WITH_WARNINGS(0),
   /** Au moins un contrôle est échoué. */
   REJECTED(1),
   /** Aucun échec, mais au moins une mesure manque : on ne peut pas se fier au résultat. */
@@ -31,7 +33,7 @@ public enum Verdict {
     this.exitCode = exitCode;
   }
 
-  /** Le code de sortie de la commande (D15) : 0 pour une réussite, 1 sinon. */
+  /** Le code de sortie de la commande (D15) : 0 si le dépôt est publiable (avec ou sans avertissements), 1 sinon. */
   public int exitCode() {
     return exitCode;
   }
