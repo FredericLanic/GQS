@@ -97,9 +97,22 @@ class CodeSecurityCheckTest {
       many.add(finding(number, false));
     }
 
-    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(0, 12, many, 12));
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(0, 60, many, 12));
 
-    assertThat(result.detail()).contains("Dao:5").doesNotContain("Dao:6").endsWith("et 7 de plus");
+    assertThat(result.detail()).contains("Dao:50").doesNotContain("Dao:51").endsWith("et 10 de plus");
+  }
+
+  @Test
+  void aDozenWarningsAreAllListedToBeReviewed() {
+    List<CodeFinding> twelve = new ArrayList<>();
+    for (int number = 1; number <= 12; number++) {
+      twelve.add(finding(number, false));
+    }
+
+    CheckResult result = CodeSecurityCheck.evaluate(CodeFindings.found(0, 12, twelve, 30));
+
+    assertThat(result.detail()).startsWith("12 problèmes de sécurité de priorité moyenne à relire : ")
+        .contains("Dao:1 ;", "Dao:12").doesNotContain("de plus");
   }
 
   @Test
