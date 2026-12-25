@@ -57,7 +57,7 @@ L'adresse a la forme `https://github.com/auteur/depot`.
 La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par exemple
 `Projet  : Maven, Java 21 (lu dans pom.xml)`), puis le construit et le teste dans un bac à sable Docker :
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
-Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures, puis le **verdict** : `publiable`, `refusé` ou `incertain`
+Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures, puis le **verdict** : `publiable`, `publiable avec avertissements`, `refusé` ou `incertain`
 (voir « Le verdict » plus bas).
 Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles de sécurité (bibliothèques, code Java) viendront ensuite.
 
@@ -84,14 +84,14 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 
 | Code de sortie | Sens |
 |---|---|
-| 0 | Verdict **publiable** : build, tests et analyse réussis, barrière « GQS » réussie, couverture d'au moins 80 % |
+| 0 | Verdict **publiable** (avec ou sans avertissements) : build, tests et analyse réussis, barrière « GQS » réussie, couverture d'au moins 80 % |
 | 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, Sonar arrêté, jeton absent ou refusé, analyse en échec |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
 
 ### Le verdict
 
-Le verdict se déduit de contrôles, chacun réussi, échoué ou non évalué. Sept contrôles au plus :
+Le verdict se déduit de contrôles, chacun réussi, réussi avec avertissements, échoué ou non évalué. Sept contrôles au plus :
 la barrière « GQS » de Sonar et la couverture du dépôt entier (au moins 80 %), puis la couverture de chaque techno que
 Sonar a comptée : `java` et `typescript` (au moins 80 % chacune). Une couverture globale élevée ne cache donc pas une
 techno mal testée. La couverture d'une techno est calculée comme Sonar le fait : lignes et conditions, additionnées
@@ -112,10 +112,12 @@ est « non évalué ». Limite : les dépendances de dépendances Maven ne sont 
 
 Le septième contrôle est `security` (portée `java`) : SpotBugs avec Find Security Bugs cherche les problèmes de sécurité dans
 les classes que le build a compilées (injection SQL ou de commande, hasard prévisible, expression régulière dangereuse...).
-Un seul problème de priorité haute ou moyenne **refuse** le verdict ; l'écran dit « Code Java : … » et donne le type, la
-classe et la ligne, jamais le code. Un « aucun problème » dit combien de classes ont été lues ; aucune classe lue, ou une
-recherche impossible, donne « non évalué ». Limites : seuls les projets Maven Java sont vus, et des fausses alertes sont
-possibles, sans liste d'oublis (D44). L'image se construit une fois, à la main :
+Un seul problème de priorité **haute** **refuse** le verdict. Des problèmes de priorité **moyenne** seuls (souvent de
+fausses alertes) sont des **avertissements** : le verdict est « publiable avec avertissements », le code de sortie reste 0
+et le verdict les liste pour qu'on les relise (D45). L'écran dit « Code Java : … » et donne le type, la classe et la ligne,
+jamais le code. Un « aucun problème » dit combien de classes ont été lues ; aucune classe lue, ou une recherche
+impossible, donne « non évalué ». Limites : seuls les projets Maven Java sont vus, et des fausses alertes sont possibles,
+sans liste d'oublis (D44). L'image se construit une fois, à la main :
 
 ```
 docker build -t gqs-spotbugs:4.10.5-1.14.0 infra/spotbugs
@@ -124,6 +126,7 @@ docker build -t gqs-spotbugs:4.10.5-1.14.0 infra/spotbugs
 | Verdict | Sens |
 |---|---|
 | `publiable` | Tous les contrôles ont été faits et sont réussis |
+| `publiable avec avertissements` | Aucun échec, toutes les mesures sont là, mais au moins un contrôle demande une relecture (pour l'instant : problèmes de sécurité de priorité moyenne dans le code Java). Code de sortie 0 |
 | `refusé` | Au moins un contrôle est échoué |
 | `incertain` | Aucun échec, mais une mesure manque (par exemple pas de rapport de couverture) : on ne peut pas se fier au résultat |
 
@@ -131,8 +134,8 @@ Une couverture absente ou impossible n'est jamais comptée comme zéro : elle es
 le verdict est écrit en JSON : numéro de format, dépôt, commit, verdict, code de sortie, la liste des contrôles (portée,
 nom, état, valeur, seuil, détail) et les mesures globales (la couverture d'un contrôle est arrondie à une décimale, celle des mesures globales est celle de Sonar). Une valeur absente est `null` : pour la barrière, `actual`
 et `threshold` valent toujours `null` et `detail` est vide si elle est réussie. Les noms du JSON sont en anglais
-(`PUBLISHABLE`, `PASSED`, `gate`, `coverage`), l'écran est en français. Les contrôles par techno ont pour portée (`scope`)
-`java` ou `typescript` ; le numéro de format reste 1, car seuls des contrôles s'ajoutent à la liste. L'écran donne aussi
+(`PUBLISHABLE`, `PUBLISHABLE_WITH_WARNINGS`, `PASSED`, `WARNING`, `gate`, `coverage`), l'écran est en français. Les contrôles par techno ont pour portée (`scope`)
+`java` ou `typescript` ; le numéro de format est **2** depuis D45 (le verdict `PUBLISHABLE_WITH_WARNINGS` et l'état `WARNING` sont nouveaux : un lecteur du format 1 ne les connaît pas). L'écran donne aussi
 la couverture de chaque langage mesuré (ligne « Par langage »).
 
 ## Serveur SonarQube local
