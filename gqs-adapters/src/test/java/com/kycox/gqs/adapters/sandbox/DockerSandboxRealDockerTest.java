@@ -96,7 +96,7 @@ class DockerSandboxRealDockerTest {
         ask repo.maven.apache.org:443
         ask example.com:443
         ask host.docker.internal:443
-        wget -q -T 5 -O - --proxy off https://repo.maven.apache.org/maven2/ || echo no-direct-access
+        wget -q -T 5 -O - --proxy off https://repo.maven.apache.org/maven2/ 2>&1 || echo no-direct-access
         """);
 
     assertThat(result.output().lines()).satisfiesExactly(

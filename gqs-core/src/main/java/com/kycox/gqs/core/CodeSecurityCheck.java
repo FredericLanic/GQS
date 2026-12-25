@@ -31,8 +31,8 @@ public final class CodeSecurityCheck {
   public static final String SCOPE = "java";
   /** Le nom du contrôle dans le verdict. */
   public static final String NAME = "security";
-  /** Combien d'exemples le détail en montre. */
-  static final int SHOWN_EXAMPLES = 5;
+  /** Combien d'exemples le détail en montre : tous ceux que la recherche garde (50 par priorité), pour les relire. */
+  static final int SHOWN_EXAMPLES = 50;
 
   private CodeSecurityCheck() {
   }
