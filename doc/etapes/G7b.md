@@ -1,7 +1,7 @@
 # G7b : les contrôles de sécurité en plus de Sonar
 
 Date : 22/12/2026. Étape en trois PR, une par outil (D14) : G7b-1 Gitleaks, G7b-2 Trivy, G7b-3 SpotBugs avec Find
-Security Bugs. G7b-1 (Gitleaks) et G7b-2 (Trivy) sont fusionnées (PR 30, 31, 32 et 33) ; G7b-3 est codée, l'essai réel sur Ladybug reste à faire.
+Security Bugs. G7b-1 (Gitleaks), G7b-2 (Trivy), G7b-3 (SpotBugs) et G7b-4 (avertissements) sont fusionnées (PR 30 à 39) ; l'étape est terminée, essais réels du 25/12/2026 faits.
 
 ## Objectif
 Sonar Community ne suffit pas pour la sécurité (essai G3). Le verdict doit aussi juger les secrets, les bibliothèques
@@ -147,7 +147,7 @@ l'injection SQL, l'injection de commande et le hasard prévisible d'un faux proj
 - Une analyse à la fois ; une image à construire à la main (pas suivie par Dependabot : versions et empreinte à mettre à jour
   avec un essai sur un code connu pour ses problèmes).
 - Les classes du build sont celles du dépôt : un build qui ne compile pas tout (modules ignorés) laisse des classes non lues.
-- Java 25 dans SpotBugs : à confirmer sur un projet réel.
+- Java 25 dans SpotBugs : confirmé par l'essai du 25/12/2026 (classes Java 25 lues, 11 s sur GQS).
 
 ## Correction trouvée par l'essai sur GQS (22/12/2026)
 Essai de `gqs analyse` sur GQS lui-même : l'étape 1 du bac à sable (`mvn clean verify -DskipTests`, avec réseau) échouait.
@@ -171,3 +171,23 @@ le niveau **haute** refuse ; les moyennes sont des **avertissements**, avec un n
 - Écran : « Verdict : publiable avec avertissements » puis une ligne « avertissement » par contrôle ; JSON : format 2.
 - Limites : une alerte moyenne vraie ne refuse plus ; elle est seulement signalée. Seul `java / security` peut avertir. Un rapport
   coupé au début peut faire passer des moyennes pour hautes (côté prudent, texte trop affirmatif).
+
+## Essais réels du 25/12/2026 et clôture de G7b
+Essais de `gqs analyse` avec les sept contrôles :
+- GQS (commit `f7d3fb9`) : publiable avec avertissements, code 0, couverture 96,6 %, 3 682 lignes, secrets et bibliothèques
+  verts, un avertissement `COMMAND_INJECTION` sur `ProcessDockerCli:53` (l'appel à Docker, voulu). Avant D45, GQS était refusé
+  (6 faux positifs Gitleaks `curl-auth-user`, puis 2 alertes moyennes de SpotBugs).
+- Ladybug (commit `584bbf1`) : publiable avec avertissements, code 0, couverture 97,2 % (java 97,0 %, ts 98,8 %), 19 771 lignes,
+  12 avertissements SpotBugs de priorité moyenne (avant D45 : refusé). JSON de référence dans les essais locaux.
+- SpotBugs a lu des classes Java 25 : le doute de D44 est levé.
+
+PR de la série : 34 (G7b-3), 35 (préparation du bac à sable : JaCoCo sauté à l'étape 1), 36 (G7b-4), 37 (workflows :
+en-têtes `Authorization` au lieu de `curl -u`), 38 (`[Nettoyage]` `GitRef` sans expression régulière), 39 (`[Nettoyage]`
+détail SpotBugs complet et `[Correction]` du test du bac à sable `DockerSandboxRealDockerTest` stabilisé avec `2>&1`).
+Dernier commit de `develop` : `9b01b4b`.
+
+`mvnw verify` complet : 555 tests (core 177, adapters 270 dont 5 sautés, cli 108), couverture de 80 % par classe tenue dans
+les trois modules ; mesuré le 25/12/2026 sur la branche de la PR 39 avant sa dernière ligne de test, non remesuré sur
+`develop` fusionné.
+
+Pas vu : une faille Trivy trouvée de bout en bout sur un dépôt réel. Suite : G9 (file d'attente).
