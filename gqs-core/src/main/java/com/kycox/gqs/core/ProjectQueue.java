@@ -16,14 +16,35 @@
  */
 package com.kycox.gqs.core;
 
-/** La file d'attente des dépôts à juger, traités plus tard un par un. */
+import java.util.Optional;
+
+/**
+ * La file d'attente des dépôts à juger, traités plus tard un par un. Chaque méthode lève une {@link QueueException} si
+ * la file ne peut pas être lue ou écrite.
+ */
 public interface ProjectQueue {
 
   /**
    * Met un dépôt en attente. Un même dépôt (sans tenir compte de la casse, comme GitHub) et une même référence déjà en
-   * attente ne sont pas ajoutés deux fois.
-   *
-   * @throws QueueException si la file ne peut pas être lue ou écrite
+   * attente ne sont pas ajoutés deux fois. Une demande en cours de traitement attend encore.
    */
   QueueAddition add(RepositoryUrl url, GitRef ref);
+
+  boolean hasWaiting();
+
+  /**
+   * La prochaine demande : la moins souvent essayée, puis la plus ancienne. Elle reste en attente tant qu'aucun
+   * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres.
+   */
+  Optional<QueuedProject> takeNext();
+
+  /**
+   * Termine une demande par un verdict, quel qu'il soit.
+   *
+   * @param report le verdict détaillé, en JSON
+   */
+  void recordVerdict(long id, CommitSha commit, Verdict verdict, String report);
+
+  /** Termine une demande dont le dépôt n'a pas pu être jugé, par sa faute et non par une panne de GQS. */
+  void recordFailure(long id, String reason);
 }

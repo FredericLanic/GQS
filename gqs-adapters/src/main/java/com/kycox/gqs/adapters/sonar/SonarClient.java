@@ -23,6 +23,7 @@ import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.Rating;
+import com.kycox.gqs.core.RepositoryAnalysisException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -125,8 +126,11 @@ public final class SonarClient {
           if ("SUCCESS".equals(status)) {
             return;
           }
-          if ("FAILED".equals(status) || "CANCELED".equals(status)) {
-            throw new AnalysisException("Sonar n'a pas pu calculer l'analyse (état : " + status + ").");
+          if ("FAILED".equals(status)) {
+            throw new RepositoryAnalysisException("Sonar n'a pas pu calculer l'analyse (état : FAILED).");
+          }
+          if ("CANCELED".equals(status)) {
+            throw new AnalysisException("Le calcul de l'analyse a été annulé dans Sonar (état : CANCELED).");
           }
         }
       }

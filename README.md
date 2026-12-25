@@ -79,13 +79,13 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 |---|---|
 | `--ref=<ref>` | Branche, étiquette ou commit complet, au lieu de la branche par défaut |
 | `--keep` | Garde le dossier du clone (sous `~/.gqs/work`) et affiche son chemin |
-| `--json=<fichier>` | Écrit le verdict en JSON dans ce fichier. Un ancien fichier est supprimé dès le début : s'il n'y a pas de fichier, l'analyse a échoué avant le verdict |
+| `--json=<fichier>` | Écrit le verdict en JSON dans ce fichier. Un ancien fichier est supprimé dès le début (sauf si une autre analyse tourne déjà : GQS s'arrête alors sans rien toucher) : s'il n'y a pas de fichier, l'analyse a échoué avant le verdict |
 | `-h`, `--help` | Affiche l'aide |
 
 | Code de sortie | Sens |
 |---|---|
 | 0 | Verdict **publiable** (avec ou sans avertissements) : build, tests et analyse réussis, barrière « GQS » réussie, couverture d'au moins 80 % |
-| 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, Sonar arrêté, jeton absent ou refusé, analyse en échec |
+| 1 | Verdict **refusé** ou **incertain** (barrière refusée, couverture trop basse ou absente), ou échec : dépôt introuvable ou privé, référence absente, clone impossible, projet non pris en charge ou `gqs.yml` refusé, préparation, build ou tests en échec, durée dépassée, Docker ou image absente, une autre analyse GQS déjà en cours, Sonar arrêté, jeton absent ou refusé, analyse en échec |
 | 2 | Commande mal écrite : adresse refusée, option inconnue |
 | 130 | Analyse interrompue (Ctrl+C) |
 
@@ -149,7 +149,25 @@ la couverture de chaque langage mesuré (ligne « Par langage »).
 L'option `--ref=<ref>` choisit une branche, une étiquette ou un commit ; son existence n'est pas vérifiée à l'ajout.
 Un même dépôt (majuscules ignorées) et une même référence déjà en attente ne sont pas ajoutés deux fois : GQS répond
 « Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est un fichier SQLite,
-`~/.gqs/queue.db`. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée. La commande qui la traitera (`gqs traite`) n'existe pas encore.
+`~/.gqs/queue.db`. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée.
+
+`gqs traite` (sans argument) juge les dépôts de la file un par un, comme `gqs analyse`, puis s'arrête avec un résumé. Il
+lui faut Docker, Sonar et le jeton, sauf si la file est vide. Le verdict de chaque dépôt est gardé dans la file, avec le
+commit jugé et le même JSON que `--json`.
+
+| Ce qui arrive | Ce que fait `gqs traite` |
+|---|---|
+| Verdict, quel qu'il soit (même `refusé`) | Le garde, puis passe au suivant |
+| Dépôt ou référence introuvable, projet non pris en charge, build ou tests en échec, scanner en échec alors que Docker et Sonar répondent | Note l'échec et sa raison, puis passe au suivant |
+| Panne : Docker, Sonar, réseau pendant le clone, durée du clone dépassée | S'arrête ; le dépôt reste en attente |
+| Ctrl+C ou arrêt brutal | S'arrête (code 130) ; le dépôt reste en attente, rien n'est enregistré pour lui |
+
+Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs traite`, plusieurs fois si la panne revient. Une demande notée
+en échec peut être remise dans la file avec `gqs ajoute`. Code de sortie : 0 si toute la file a été traitée, même avec des
+dépôts refusés ; 1 si une panne l'a arrêtée.
+
+**Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs traite` tourne déjà, l'autre commande le dit et
+s'arrête avec le code 1. `gqs ajoute` marche à tout moment.
 
 ## Serveur SonarQube local
 

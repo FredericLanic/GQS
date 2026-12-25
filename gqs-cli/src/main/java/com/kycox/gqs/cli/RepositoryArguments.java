@@ -30,4 +30,9 @@ final class RepositoryArguments {
   @Option(names = "--ref", paramLabel = "<ref>",
       description = "Branche, étiquette ou commit complet ; la branche par défaut sinon.")
   GitRef ref = GitRef.DEFAULT_BRANCH;
+
+  /** Une référence telle qu'on la montre à l'utilisateur. */
+  static String label(GitRef ref) {
+    return GitRef.DEFAULT_BRANCH.equals(ref) ? "branche par défaut" : ref.name();
+  }
 }

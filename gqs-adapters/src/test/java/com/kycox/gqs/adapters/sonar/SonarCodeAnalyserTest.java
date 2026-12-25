@@ -25,6 +25,7 @@ import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.StepResult;
+import com.kycox.gqs.core.RepositoryAnalysisException;
 import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
@@ -87,7 +88,16 @@ class SonarCodeAnalyserTest {
     scannerResult = new StepResult(3, false, "ligne 1\nERREUR : projet refusé");
 
     assertThatThrownBy(() -> analyser.analyse(SonarPropertiesTest.request("auteur", "depot")))
-        .isInstanceOf(AnalysisException.class).hasMessageContaining("code 3").hasMessageContaining("projet refusé");
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("code 3").hasMessageContaining("projet refusé");
+  }
+
+  @Test
+  void doesNotBlameTheRepositoryWhenDockerCannotRunTheScanner() {
+    prepareSonar();
+    scannerResult = new StepResult(125, false, "network gqs-sonar_scan not found");
+
+    assertThatThrownBy(() -> analyser.analyse(SonarPropertiesTest.request("auteur", "depot")))
+        .isExactlyInstanceOf(AnalysisException.class).hasMessageContaining("gqs-sonar_scan not found");
   }
 
   @Test
@@ -96,7 +106,7 @@ class SonarCodeAnalyserTest {
     scannerResult = new StepResult(-1, true, "");
 
     assertThatThrownBy(() -> analyser.analyse(SonarPropertiesTest.request("auteur", "depot")))
-        .isInstanceOf(AnalysisException.class).hasMessageContaining("durée maximale");
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("durée maximale");
   }
 
   @Test

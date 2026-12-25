@@ -1,0 +1,444 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.cli;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.core.AnalysisException;
+import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.BuildOutputs;
+import com.kycox.gqs.core.BuildResult;
+import com.kycox.gqs.core.BuildStatus;
+import com.kycox.gqs.core.BuildStep;
+import com.kycox.gqs.core.ClonedRepository;
+import com.kycox.gqs.core.CodeAnalyser;
+import com.kycox.gqs.core.CodeFindings;
+import com.kycox.gqs.core.CodeSecurityScanner;
+import com.kycox.gqs.core.CommitSha;
+import com.kycox.gqs.core.CoverageCounts;
+import com.kycox.gqs.core.DetectionSource;
+import com.kycox.gqs.core.GateStatus;
+import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.JavaRuntime;
+import com.kycox.gqs.core.LibraryFindings;
+import com.kycox.gqs.core.LibraryScanner;
+import com.kycox.gqs.core.ProjectDescription;
+import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.Rating;
+import com.kycox.gqs.core.RepositoryAnalysisException;
+import com.kycox.gqs.core.RepositoryFetchException;
+import com.kycox.gqs.core.RepositoryNotFoundException;
+import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.SandboxException;
+import com.kycox.gqs.core.SandboxSession;
+import com.kycox.gqs.core.SecretFindings;
+import com.kycox.gqs.core.SecretScanner;
+import com.kycox.gqs.core.StepResult;
+import com.kycox.gqs.core.UnknownRefException;
+import com.kycox.gqs.core.UnsupportedProjectException;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
+
+class TreatCommandTest {
+
+  private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
+  private static final RepositoryUrl FIRST = new RepositoryUrl("owner", "first");
+  private static final RepositoryUrl SECOND = new RepositoryUrl("owner", "second");
+
+  @TempDir
+  private Path folder;
+
+  private final StringWriter out = new StringWriter();
+  private final StringWriter err = new StringWriter();
+  private final List<Interruption> interruptions = new ArrayList<>();
+  private final List<RepositoryUrl> cloned = new ArrayList<>();
+
+  /** Ce qui se passe quand un dépôt donné arrive au clone, au build, dans Sonar ou à la recherche de secrets. */
+  private final Map<RepositoryUrl, Runnable> atClone = new HashMap<>();
+  private final Map<RepositoryUrl, BuildStatus> builds = new HashMap<>();
+  private final Map<RepositoryUrl, Runnable> atAnalysis = new HashMap<>();
+  private Runnable atSecretScan = () -> { };
+  private Runnable atBuild = () -> { };
+  private GateStatus gate = GateStatus.PASSED;
+  private boolean sonarDown;
+
+  private SqliteProjectQueue queue;
+
+  @BeforeEach
+  void fillTheQueue() {
+    queue = new SqliteProjectQueue(folder.resolve("queue.db"));
+    queue.add(FIRST, GitRef.DEFAULT_BRANCH);
+    queue.add(SECOND, new GitRef("main"));
+  }
+
+  @Test
+  void judgesEveryRepositoryThenStops() throws SQLException {
+    int exitCode = run("traite");
+
+    assertThat(exitCode).isZero();
+    assertThat(cloned).containsExactly(FIRST, SECOND);
+    assertThat(statuses()).containsExactly("DONE PUBLISHABLE", "DONE PUBLISHABLE");
+    assertThat(out.toString()).contains("=== n° 1 : owner/first (branche par défaut)", "Demandes traitées : 2",
+        "  n° 2 : owner/second (main) : publiable");
+  }
+
+  @Test
+  void saysThatTheQueueIsEmptyWithoutNeedingSonar() {
+    run("traite");
+    sonarDown = true;
+
+    int exitCode = run("traite");
+
+    assertThat(exitCode).isZero();
+    assertThat(out.toString()).contains("La file d'attente est vide.");
+  }
+
+  @Test
+  void goesOnAfterAnUncertainVerdict() throws SQLException {
+    atSecretScan = () -> {
+      atSecretScan = () -> { };
+      throw new AnalysisException("Gitleaks a échoué.");
+    };
+
+    int exitCode = run("traite");
+
+    assertThat(exitCode).isZero();
+    assertThat(statuses()).containsExactly("DONE UNCERTAIN", "DONE PUBLISHABLE");
+  }
+
+  @Test
+  void succeedsEvenWhenARepositoryIsRejected() throws SQLException {
+    atAnalysis.put(FIRST, () -> gate = GateStatus.FAILED);
+    atAnalysis.put(SECOND, () -> gate = GateStatus.PASSED);
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).containsExactly("DONE REJECTED", "DONE PUBLISHABLE");
+  }
+
+  @Test
+  void recordsNoUncertainVerdictWhenDockerAndSonarWentDown() throws SQLException {
+    atSecretScan = () -> {
+      sonarDown = true;
+      throw new AnalysisException("Gitleaks a échoué (code 1).");
+    };
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void recordsNoFailedBuildWhenDockerAndSonarWentDown() throws SQLException {
+    builds.put(FIRST, BuildStatus.BUILD_FAILED);
+    atBuild = () -> sonarDown = true;
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void recordsNoFailedBuildWhenInterrupted() throws SQLException {
+    builds.put(FIRST, BuildStatus.BUILD_FAILED);
+    atBuild = this::interrupt;
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).containsExactly(FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void stopsWhenTheScannerCannotStartEvenThoughSonarAnswers() throws SQLException {
+    atAnalysis.put(FIRST, () -> {
+      throw new AnalysisException("Le scanner Sonar a échoué (code 125) : network gqs-sonar_scan not found");
+    });
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).containsExactly(FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void marksAFailedBuildAndGoesOn() throws SQLException {
+    builds.put(FIRST, BuildStatus.BUILD_FAILED);
+
+    int exitCode = run("traite");
+
+    assertThat(exitCode).isZero();
+    assertThat(statuses()).containsExactly(
+        "FAILED échec du build ou des tests (commit " + COMMIT.value() + ")", "DONE PUBLISHABLE");
+  }
+
+  @Test
+  void marksARepositoryThatDoesNotExistAndGoesOn() throws SQLException {
+    atClone.put(FIRST, () -> {
+      throw new RepositoryNotFoundException(FIRST, null);
+    });
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).containsExactly("FAILED Dépôt introuvable ou privé : owner/first", "DONE PUBLISHABLE");
+    assertThat(err.toString()).contains("Dépôt introuvable ou privé : owner/first");
+  }
+
+  @Test
+  void marksAMissingReferenceAndAnUnsupportedProject() throws SQLException {
+    atClone.put(FIRST, () -> {
+      throw new UnsupportedProjectException("Pas de pom.xml");
+    });
+    atClone.put(SECOND, () -> {
+      throw new UnknownRefException(SECOND, new GitRef("main"));
+    });
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).allMatch(status -> status.startsWith("FAILED"));
+  }
+
+  @Test
+  void stopsWhenTheNetworkFailsAndTriesTheOthersFirstNextTime() throws SQLException {
+    atClone.put(FIRST, () -> {
+      throw new RepositoryFetchException("Clone impossible", null);
+    });
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).containsExactly(FIRST, SECOND, FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "DONE PUBLISHABLE");
+    assertThat(out.toString()).contains("Demandes traitées : 1");
+  }
+
+  @Test
+  void stopsWhenDockerFails() throws SQLException {
+    atAnalysis.put(FIRST, () -> {
+      throw new SandboxException("Docker est-il installé ?", null);
+    });
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void stopsWhenSonarGoesDownDuringAnAnalysis() throws SQLException {
+    atAnalysis.put(FIRST, () -> {
+      sonarDown = true;
+      throw new RepositoryAnalysisException("Le scanner Sonar a échoué (code 1) : Sonar est injoignable");
+    });
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).containsExactly(FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void blamesTheRepositoryWhenItsAnalysisFailsWhileSonarIsHealthy() throws SQLException {
+    atAnalysis.put(FIRST, () -> {
+      throw new RepositoryAnalysisException("Le scanner Sonar a échoué (code 1) :\ndétail");
+    });
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).containsExactly("FAILED Le scanner Sonar a échoué (code 1) :\ndétail", "DONE PUBLISHABLE");
+  }
+
+  @Test
+  void takesNothingWhenSonarIsAlreadyDown() throws SQLException {
+    sonarDown = true;
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).isEmpty();
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void recordsNoVerdictWhenInterruptedDuringASecurityScan() throws SQLException {
+    atSecretScan = () -> {
+      interrupt();
+      throw new AnalysisException("Gitleaks a échoué (code 137).");
+    };
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(cloned).containsExactly(FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void recordsNoFailureWhenInterruptedDuringTheClone() throws SQLException {
+    atClone.put(FIRST, () -> {
+      interrupt();
+      throw new UnsupportedProjectException("Pas de pom.xml");
+    });
+
+    assertThat(run("traite")).isEqualTo(1);
+    assertThat(statuses()).containsExactly("WAITING", "WAITING");
+  }
+
+  @Test
+  void doesNothingWhileAnotherAnalysisRuns() throws Exception {
+    Path verdict = Files.writeString(folder.resolve("verdict.json"), "le verdict de l'autre analyse");
+
+    new AnalysisLock(folder.resolve("analyse.lock")).whileHeld(new PrintWriter(err), () -> {
+      assertThat(run("traite")).isEqualTo(1);
+      assertThat(run("analyse", "https://github.com/owner/first", "--json", verdict.toString())).isEqualTo(1);
+      return 0;
+    });
+
+    assertThat(cloned).isEmpty();
+    assertThat(verdict).exists();
+    assertThat(err.toString().lines()).containsExactly(AnalysisLock.BUSY, AnalysisLock.BUSY);
+  }
+
+  private void interrupt() {
+    interruptions.forEach(interruption -> interruption.hook().run());
+  }
+
+  private List<String> statuses() throws SQLException {
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("queue.db"));
+        Statement query = connection.createStatement();
+        ResultSet row = query.executeQuery("SELECT status, coalesce(' ' || verdict, ' ' || failure, '') AS detail "
+            + "FROM queued_project ORDER BY id")) {
+      List<String> statuses = new ArrayList<>();
+      while (row.next()) {
+        statuses.add(row.getString("status") + row.getString("detail"));
+      }
+      return statuses;
+    }
+  }
+
+  private int run(String... arguments) {
+    Adapters adapters = new Adapters(
+        (url, ref, directory) -> {
+          cloned.add(url);
+          atClone.getOrDefault(url, () -> { }).run();
+          return new ClonedRepository(url, COMMIT, directory);
+        },
+        sources -> new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of()),
+        (sources, java) -> new IdleSession(),
+        (session, project) -> {
+          atBuild.run();
+          return new BuildResult(builds.getOrDefault(cloned.getLast(), BuildStatus.SUCCEEDED), "");
+        },
+        new FakeSonar(), new SecurityScanners(new FakeGitleaks(), new FakeTrivy(), new FakeSpotBugs()),
+        new LocalWorkingDirectories(folder.resolve("work")),
+        notice -> {
+          Interruption interruption = Interruption.watch(notice);
+          interruptions.add(interruption);
+          return interruption;
+        },
+        queue, new AnalysisLock(folder.resolve("analyse.lock")));
+    CommandLine command = GqsCommand.commandLine(adapters)
+        .setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
+    return command.execute(arguments);
+  }
+
+  private static final class IdleSession implements SandboxSession {
+
+    @Override
+    public StepResult run(BuildStep step) {
+      return new StepResult(0, false, "");
+    }
+
+    @Override
+    public BuildOutputs outputs() {
+      return new BuildOutputs() {
+      };
+    }
+
+    @Override
+    public void close() {
+      // Rien à détruire.
+    }
+  }
+
+  private final class FakeSonar implements CodeAnalyser {
+
+    @Override
+    public void checkReady() {
+      if (sonarDown) {
+        throw new AnalysisException("Sonar est injoignable");
+      }
+    }
+
+    @Override
+    public QualityReport analyse(AnalysisRequest request) {
+      atAnalysis.getOrDefault(request.repository(), () -> { }).run();
+      return new QualityReport(gate, List.of(),
+          new QualityMeasures(Optional.of(97.3), 0.5, 100, 0, 0, 0, Rating.A, Rating.A, Rating.A,
+              Map.of("java", 100), Map.of("java", new CoverageCounts(100, 3))), "http://localhost:9000/d");
+    }
+
+    @Override
+    public void cancel() {
+      // Rien à arrêter.
+    }
+  }
+
+  private final class FakeGitleaks implements SecretScanner {
+
+    @Override
+    public SecretFindings scan(Path sources) {
+      atSecretScan.run();
+      return SecretFindings.none(12);
+    }
+
+    @Override
+    public void cancel() {
+      // Rien à arrêter.
+    }
+  }
+
+  private static final class FakeTrivy implements LibraryScanner {
+
+    @Override
+    public LibraryFindings scan(Path sources) {
+      return LibraryFindings.none(12);
+    }
+
+    @Override
+    public void cancel() {
+      // Rien à arrêter.
+    }
+  }
+
+  private static final class FakeSpotBugs implements CodeSecurityScanner {
+
+    @Override
+    public CodeFindings scan(BuildOutputs outputs) {
+      return CodeFindings.none(30);
+    }
+
+    @Override
+    public void cancel() {
+      // Rien à arrêter.
+    }
+  }
+}

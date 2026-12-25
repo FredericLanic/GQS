@@ -26,6 +26,7 @@ import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.Rating;
+import com.kycox.gqs.core.RepositoryAnalysisException;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -152,11 +153,19 @@ class SonarClientTest {
   }
 
   @Test
+  void doesNotBlameTheRepositoryForACancelledCalculation() {
+    answer("/api/ce/component", "200 " + task("nouvelle", "CANCELED"));
+
+    assertThatThrownBy(() -> client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10)))
+        .isExactlyInstanceOf(AnalysisException.class).hasMessageContaining("CANCELED");
+  }
+
+  @Test
   void failsWhenTheCalculationFails() {
     answer("/api/ce/component", "200 " + task("nouvelle", "FAILED"));
 
     assertThatThrownBy(() -> client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10)))
-        .isInstanceOf(AnalysisException.class).hasMessageContaining("FAILED");
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("FAILED");
   }
 
   @Test

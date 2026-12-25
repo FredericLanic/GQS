@@ -77,6 +77,7 @@ class QualityTest {
 
     assertThat(new AnalysisException("Sonar injoignable.")).hasMessage("Sonar injoignable.").hasNoCause();
     assertThat(new AnalysisException("Échec.", cause)).hasMessage("Échec.").hasCause(cause);
+    assertThat(new RepositoryAnalysisException("Scanner en échec.")).hasMessage("Scanner en échec.").hasNoCause();
   }
 
   @Test

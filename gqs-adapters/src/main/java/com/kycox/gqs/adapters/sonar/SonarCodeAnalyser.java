@@ -22,6 +22,7 @@ import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.RepositoryAnalysisException;
 import com.kycox.gqs.core.StepResult;
 import java.time.Duration;
 import java.util.List;
@@ -33,6 +34,8 @@ public final class SonarCodeAnalyser implements CodeAnalyser {
   private static final Duration CALCULATION_TIMEOUT = Duration.ofMinutes(20);
   /** Ce qui suffit en général à comprendre un échec du scanner. */
   private static final int SHOWN_LINES = 20;
+  /** Le code de {@code docker run} quand Docker lui-même a échoué, avant de lancer le conteneur. */
+  private static final int DOCKER_FAILURE = 125;
 
   private final SonarClient client;
   private final SonarScannerContainer scanner;
@@ -61,8 +64,7 @@ public final class SonarCodeAnalyser implements CodeAnalyser {
     String previous = client.latestTask(key);
     StepResult scanned = scanner.scan(request);
     if (!scanned.succeeded()) {
-      throw new AnalysisException(scanned.timedOut() ? "Le scanner Sonar a dépassé sa durée maximale."
-          : "Le scanner Sonar a échoué (code " + scanned.exitCode() + ") :\n" + lastLines(scanned.output()));
+      throw failure(scanned);
     }
     client.awaitAnalysis(key, previous, CALCULATION_TIMEOUT);
     return client.report(key);
@@ -71,6 +73,16 @@ public final class SonarCodeAnalyser implements CodeAnalyser {
   @Override
   public void cancel() {
     scanner.cancel();
+  }
+
+  /** Docker qui ne peut pas lancer le scanner est une panne ; un scanner qui a tourné et échoué désigne le dépôt. */
+  private static AnalysisException failure(StepResult scanned) {
+    if (scanned.timedOut()) {
+      return new RepositoryAnalysisException("Le scanner Sonar a dépassé sa durée maximale.");
+    }
+    String message = "Le scanner Sonar a échoué (code " + scanned.exitCode() + ") :\n" + lastLines(scanned.output());
+    return scanned.exitCode() == DOCKER_FAILURE
+        ? new AnalysisException(message) : new RepositoryAnalysisException(message);
   }
 
   private static String lastLines(String output) {
