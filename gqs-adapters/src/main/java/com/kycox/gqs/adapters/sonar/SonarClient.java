@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -142,9 +143,13 @@ public final class SonarClient {
   }
 
 
-  /** @throws AnalysisException le projet n'a pas de barrière, ou les réponses de Sonar sont inattendues */
+  /**
+   * @throws RepositoryAnalysisException les mesures de ce projet sont impossibles, ou trop longues à lire
+   * @throws AnalysisException le projet n'a pas de barrière, ou Sonar ne répond pas comme prévu
+   */
   public QualityReport report(String projectKey) {
-    JsonNode gate = get("/api/qualitygates/project_status?projectKey=" + encode(projectKey)).path("projectStatus");
+    JsonNode gate = ofProject(() -> get("/api/qualitygates/project_status?projectKey=" + encode(projectKey)))
+        .path("projectStatus");
     GateStatus status = switch (gate.path("status").asString("")) {
       case "OK" -> GateStatus.PASSED;
       case "ERROR" -> GateStatus.FAILED;
@@ -168,8 +173,8 @@ public final class SonarClient {
     List<String> asked = WANTED_METRICS.stream().filter(existing::contains).toList();
     Map<String, String> values = new HashMap<>();
     if (!asked.isEmpty()) {
-      JsonNode component = get("/api/measures/component?component=" + encode(projectKey) + "&metricKeys="
-          + String.join(",", asked)).path("component");
+      JsonNode component = ofProject(() -> get("/api/measures/component?component=" + encode(projectKey)
+          + "&metricKeys=" + String.join(",", asked))).path("component");
       for (JsonNode measure : component.path("measures")) {
         values.put(measure.path("metric").asString(""), measure.path("value").asString(""));
       }
@@ -183,7 +188,7 @@ public final class SonarClient {
           rating(values, "software_quality_maintainability_rating", "sqale_rating"),
           languages(values.get("ncloc_language_distribution")), coverageByLanguage(projectKey));
     } catch (IllegalArgumentException e) {
-      throw new AnalysisException("Mesures de Sonar inattendues.", e);
+      throw new RepositoryAnalysisException("Mesures de Sonar inattendues : " + e.getMessage(), e);
     }
   }
 
@@ -196,9 +201,9 @@ public final class SonarClient {
     Map<String, CoverageCounts> counts = new LinkedHashMap<>();
     int read = 0;
     for (int page = 1; page <= MAXIMUM_PAGES; page++) {
-      Optional<JsonNode> answer = find("/api/measures/component_tree?component=" + encode(projectKey)
-          + "&metricKeys=" + String.join(",", COVERAGE_COUNTS) + "&qualifiers=FIL&strategy=leaves&ps="
-          + FILES_PER_PAGE + "&p=" + page);
+      String path = "/api/measures/component_tree?component=" + encode(projectKey) + "&metricKeys="
+          + String.join(",", COVERAGE_COUNTS) + "&qualifiers=FIL&strategy=leaves&ps=" + FILES_PER_PAGE + "&p=" + page;
+      Optional<JsonNode> answer = ofProject(() -> find(path));
       if (answer.isEmpty()) {
         return Map.of();
       }
@@ -294,6 +299,15 @@ public final class SonarClient {
     return URLEncoder.encode(text, StandardCharsets.UTF_8);
   }
 
+  /** Une réponse qui décrit le projet jugé : si elle est trop grande, c'est lui qui est en cause, pas Sonar. */
+  private static <T> T ofProject(Supplier<T> answer) {
+    try {
+      return answer.get();
+    } catch (OversizedAnswerException e) {
+      throw new RepositoryAnalysisException("Mesures de Sonar trop longues à lire pour ce projet.", e);
+    }
+  }
+
   private JsonNode get(String path) {
     return find(path).orElseThrow(
         () -> new AnalysisException("Sonar ne connaît pas " + path.substring(0, path.indexOf('?') < 0 ? path.length() : path.indexOf('?')) + "."));
@@ -331,7 +345,7 @@ public final class SonarClient {
     try (body) {
       byte[] bytes = body.readNBytes(MAXIMUM_BODY + 1);
       if (bytes.length > MAXIMUM_BODY) {
-        throw new AnalysisException("Réponse de Sonar trop grande.");
+        throw new OversizedAnswerException();
       }
       return new String(bytes, StandardCharsets.UTF_8);
     }
@@ -343,6 +357,13 @@ public final class SonarClient {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new AnalysisException("Analyse interrompue.", e);
+    }
+  }
+
+  private static final class OversizedAnswerException extends AnalysisException {
+
+    private OversizedAnswerException() {
+      super("Réponse de Sonar trop grande.");
     }
   }
 }

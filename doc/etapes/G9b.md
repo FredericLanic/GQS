@@ -34,7 +34,7 @@ Juger un par un les dépôts mis en attente par `gqs ajoute`, sans en perdre un 
   échec, à remettre avec `gqs ajoute`.
 - Un jeton Sonar valide mais sans le droit d'analyser fait échouer le scanner : chaque demande est notée en échec.
 - Un dépôt trop gros pour être cloné en 10 minutes, ou dont Sonar rend des mesures inattendues, est pris pour une panne :
-  il arrête la file à chaque passage (après les autres), et aucune commande ne le retire. À revoir en G9c.
+  il arrête la file à chaque passage (après les autres), et aucune commande ne le retire. Revu en G9c (D48).
 - Une ligne de la base modifiée hors de GQS est écartée sans message ; la raison est dans la base.
 - Une panne de Gitleaks, Trivy ou SpotBugs seuls (Sonar répond) ne stoppe pas la file : le verdict est « incertain », comme avec `gqs analyse`.
 - Après un Ctrl+C, le résumé n'est pas affiché ; les résultats déjà obtenus sont bien dans la base.

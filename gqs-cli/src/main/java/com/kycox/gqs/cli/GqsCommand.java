@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
+import com.kycox.gqs.adapters.git.CloneLimits;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
@@ -45,7 +46,6 @@ import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import picocli.CommandLine;
@@ -63,8 +63,6 @@ import picocli.CommandLine.TypeConversionException;
 @Command(name = "gqs",
     description = "Juge la qualité et la sécurité d'un dépôt GitHub.")
 public final class GqsCommand {
-
-  private static final Duration MAXIMUM_CLONE_DURATION = Duration.ofMinutes(10);
 
   /** Une image par Java, étiquetée de son numéro : {@code gqs-maven:21}. Construites à partir de {@code infra/sandbox}. */
   private static final String BUILD_IMAGE = "gqs-maven";
@@ -96,7 +94,7 @@ public final class GqsCommand {
   /** La commande avec ses vrais adaptateurs. */
   static CommandLine assembled() {
     return commandLine(new Adapters(
-        new JGitSourceRepository(MAXIMUM_CLONE_DURATION),
+        new JGitSourceRepository(CloneLimits.DEFAULTS),
         new MavenProjectDetector(),
         new DockerSandbox(BUILD_IMAGE, ResourceLimits.DEFAULTS, System.err::println),
         new MavenBuildRecipe(),

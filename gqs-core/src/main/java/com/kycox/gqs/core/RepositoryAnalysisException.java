@@ -25,4 +25,8 @@ public class RepositoryAnalysisException extends AnalysisException {
   public RepositoryAnalysisException(String message) {
     super(message);
   }
+
+  public RepositoryAnalysisException(String message, Throwable cause) {
+    super(message, cause);
+  }
 }

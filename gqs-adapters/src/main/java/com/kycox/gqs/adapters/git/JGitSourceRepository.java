@@ -19,13 +19,16 @@ package com.kycox.gqs.adapters.git;
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.RepositoryExtractionException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.UnknownRefException;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -34,57 +37,83 @@ import java.util.function.Function;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.dircache.InvalidPathException;
 import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.NoRemoteRepositoryException;
+import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 
 /**
  * Récupère un dépôt avec JGit. Le dépôt vient d'un inconnu : pas de sous-modules, pas de lien
- * symbolique sur le disque, fichiers écrits tels qu'ils sont commités, et une durée maximale.
- * Limite connue : la taille du dépôt n'est pas limitée (voir decisions.md).
+ * symbolique sur le disque, fichiers écrits tels qu'ils sont commités, une durée et des tailles maximales.
  */
 public final class JGitSourceRepository implements SourceRepository {
 
   private final Function<RepositoryUrl, URI> location;
-  private final Duration maximumDuration;
+  private final CloneLimits limits;
+  private final Duration pauseBetweenMeasures;
 
-  public JGitSourceRepository(Duration maximumDuration) {
-    this(RepositoryUrl::cloneUri, maximumDuration);
+  public JGitSourceRepository(CloneLimits limits) {
+    this(RepositoryUrl::cloneUri, limits, DownloadMonitor.PAUSE_BETWEEN_MEASURES);
   }
 
-  /** Pour les tests : le dépôt est pris ailleurs que sur GitHub. */
-  JGitSourceRepository(Function<RepositoryUrl, URI> location, Duration maximumDuration) {
+  /** Pour les tests : le dépôt est pris ailleurs que sur GitHub, et la taille reçue mesurée plus souvent. */
+  JGitSourceRepository(Function<RepositoryUrl, URI> location, CloneLimits limits,
+      Duration pauseBetweenMeasures) {
     this.location = location;
-    this.maximumDuration = maximumDuration;
+    this.limits = limits;
+    this.pauseBetweenMeasures = pauseBetweenMeasures;
   }
 
   @Override
   public ClonedRepository fetch(RepositoryUrl url, GitRef ref, Path directory) {
-    Deadline deadline = new Deadline(maximumDuration);
-    try (Git git = cloneWithoutFiles(url, directory, deadline)) {
+    Deadline deadline = new Deadline(limits.duration());
+    DownloadMonitor download = new DownloadMonitor(deadline,
+        directory.resolve(Constants.DOT_GIT).resolve(Constants.OBJECTS), limits.downloadedBytes(), pauseBetweenMeasures);
+    try (Git git = cloneWithoutFiles(url, directory, deadline.networkTimeoutSeconds(), download)) {
+      download.ensureFinalSizeAccepted(url);
       deadline.ensureNotExceeded(url);
       keepFilesAsCommitted(git.getRepository());
       ObjectId commit = findCommit(git.getRepository(), ref).orElseThrow(() -> new UnknownRefException(url, ref));
-      git.checkout().setName(commit.name()).setProgressMonitor(deadline).call();
+      new CommitContent(git.getRepository(), commit).ensureWithin(limits, url);
+      extract(git, commit, url, deadline);
       deadline.ensureNotExceeded(url);
       return new ClonedRepository(url, new CommitSha(commit.name()), directory);
-    } catch (GitAPIException | JGitInternalException | IOException e) {
+    } catch (GitAPIException | JGitInternalException | IOException | UncheckedIOException e) {
+      download.ensureNotTooLarge(url, e);
       deadline.ensureNotExceeded(url, e);
       throw translate(url, e);
     }
   }
 
-  private Git cloneWithoutFiles(RepositoryUrl url, Path directory, Deadline deadline) throws GitAPIException {
+  private Git cloneWithoutFiles(RepositoryUrl url, Path directory, int networkTimeoutSeconds,
+      DownloadMonitor download) throws GitAPIException {
     return Git.cloneRepository()
         .setURI(location.apply(url).toString())
         .setDirectory(directory.toFile())
         .setNoCheckout(true)
         .setCloneSubmodules(false)
-        .setTimeout(deadline.networkTimeoutSeconds())
-        .setProgressMonitor(deadline)
+        .setTimeout(networkTimeoutSeconds)
+        .setProgressMonitor(download)
         .call();
+  }
+
+  /**
+   * Le réseau n'est plus en cause : si les fichiers ne peuvent pas être écrits, c'est le dépôt qui l'est (nom interdit ou
+   * trop long), sauf si le temps ou la place manque.
+   */
+  private void extract(Git git, ObjectId commit, RepositoryUrl url, Deadline deadline) throws IOException {
+    try {
+      git.checkout().setName(commit.name()).setProgressMonitor(deadline).call();
+    } catch (GitAPIException | JGitInternalException | InvalidPathException e) {
+      deadline.ensureNotExceeded(url, e);
+      if (Files.getFileStore(git.getRepository().getDirectory().toPath()).getUsableSpace() < limits.extractedBytes()) {
+        throw new RepositoryFetchException("Place insuffisante sur le disque pour extraire " + url, e);
+      }
+      throw new RepositoryExtractionException(url, e);
+    }
   }
 
   private static void keepFilesAsCommitted(Repository repository) throws IOException {
