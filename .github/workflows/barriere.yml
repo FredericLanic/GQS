@@ -61,10 +61,10 @@ jobs:
       run: |
         password="Gqs-$(openssl rand -hex 16)-A1"
         echo "::add-mask::$password"
-        curl -sSf -u admin:admin -X POST "$SONAR_URL/api/users/change_password" \
+        curl -sSf -H "Authorization: Basic $(printf 'admin:admin' | base64 -w0)" -X POST "$SONAR_URL/api/users/change_password" \
           --data-urlencode login=admin --data-urlencode previousPassword=admin \
           --data-urlencode "password=$password"
-        token="$(curl -sSf -u "admin:$password" -X POST "$SONAR_URL/api/user_tokens/generate" \
+        token="$(curl -sSf -H "Authorization: Basic $(printf 'admin:%s' "$password" | base64 -w0)" -X POST "$SONAR_URL/api/user_tokens/generate" \
           --data-urlencode name=ci --data-urlencode type=USER_TOKEN | jq -r .token)"
         echo "::add-mask::$token"
         echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
@@ -87,10 +87,10 @@ jobs:
     - name: Comparer la barrière au fichier des seuils
       run: |
         expected="$(grep -v '^[[:space:]]*#' infra/sonar/barriere-gqs.conditions | awk 'NF { print $1, $2, $3 }' | sort)"
-        actual="$(curl -sSf -u "$SONAR_TOKEN:" "$SONAR_URL/api/qualitygates/show?name=GQS" |
+        actual="$(curl -sSf -H "Authorization: Bearer $SONAR_TOKEN" "$SONAR_URL/api/qualitygates/show?name=GQS" |
           jq -r '.conditions[] | "\(.metric) \(.op) \(.error)"' | sort)"
         diff <(echo "$expected") <(echo "$actual")
-        curl -sSf -u "$SONAR_TOKEN:" "$SONAR_URL/api/qualitygates/list" |
+        curl -sSf -H "Authorization: Bearer $SONAR_TOKEN" "$SONAR_URL/api/qualitygates/list" |
           jq -e '.qualitygates[] | select(.name == "GQS") | .isDefault == true' > /dev/null
 
     - name: Journaux de SonarQube en cas d'échec
