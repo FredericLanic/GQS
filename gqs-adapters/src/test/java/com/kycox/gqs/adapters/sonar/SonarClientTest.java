@@ -268,7 +268,8 @@ class SonarClientTest {
   void refusesAProjectWithoutGate() {
     answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"NONE\"}}");
 
-    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("NONE");
+    assertThatThrownBy(() -> client.report(KEY))
+        .isExactlyInstanceOf(AnalysisException.class).hasMessageContaining("NONE");
   }
 
   @Test
@@ -277,7 +278,8 @@ class SonarClientTest {
     answerMetrics("coverage");
     answer("/api/measures/component", "200 {\"component\":{\"measures\":[{\"metric\":\"coverage\",\"value\":\"beaucoup\"}]}}");
 
-    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
+    assertThatThrownBy(() -> client.report(KEY))
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("inattendues");
   }
 
   private static String file(String language, int toCover, int uncovered, int conditions, int uncoveredConditions) {
@@ -357,7 +359,8 @@ class SonarClientTest {
     answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
     answer("/api/measures/component_tree", page(1, file("java", 10, 1, 0, 0).replace("\"10\"", "\"dix\"")));
 
-    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
+    assertThatThrownBy(() -> client.report(KEY))
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("inattendues");
   }
 
   @Test
@@ -367,6 +370,38 @@ class SonarClientTest {
     answer("/api/measures/component", "200 {\"component\":{\"measures\":[]}}");
     answer("/api/measures/component_tree", page(1, file("java", 10, 11, 0, 0)));
 
-    assertThatThrownBy(() -> client.report(KEY)).isInstanceOf(AnalysisException.class).hasMessageContaining("inattendues");
+    assertThatThrownBy(() -> client.report(KEY))
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("inattendues");
+  }
+
+  @Test
+  void blamesTheRepositoryForAnImpossibleCoverageAndSaysWhich() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answerMetrics("coverage");
+    answer("/api/measures/component",
+        "200 {\"component\":{\"measures\":[{\"metric\":\"coverage\",\"value\":\"120.0\"}]}}");
+
+    assertThatThrownBy(() -> client.report(KEY))
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("120.0");
+  }
+
+  @Test
+  void blamesTheRepositoryWhenTheListOfItsFilesIsTooLong() {
+    assertThatThrownBy(() -> measuresWithFiles("200 " + "x".repeat(5 * 1024 * 1024)))
+        .isInstanceOf(RepositoryAnalysisException.class).hasMessageContaining("trop longues");
+  }
+
+  @Test
+  void blamesSonarWhenItsListOfMetricsIsTooLong() {
+    answer("/api/qualitygates/project_status", "200 {\"projectStatus\":{\"status\":\"OK\"}}");
+    answer("/api/metrics/search", "200 " + "x".repeat(5 * 1024 * 1024));
+
+    assertThatThrownBy(() -> client.report(KEY))
+        .isInstanceOf(AnalysisException.class).isNotInstanceOf(RepositoryAnalysisException.class);
+  }
+
+  @Test
+  void blamesSonarForAnUnreadableAnswerAboutAProject() {
+    assertThatThrownBy(() -> measuresWithFiles("200 pas du json")).isExactlyInstanceOf(AnalysisException.class);
   }
 }
