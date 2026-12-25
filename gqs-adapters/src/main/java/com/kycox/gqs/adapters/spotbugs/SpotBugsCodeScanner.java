@@ -57,8 +57,11 @@ public final class SpotBugsCodeScanner implements CodeSecurityScanner {
       throw new AnalysisException("SpotBugs a échoué (code " + result.exitCode() + ").");
     }
     SpotBugsReport.Summary summary = SpotBugsReport.read(result.output());
-    return summary.bugs() > 0 || !summary.examples().isEmpty()
-        ? CodeFindings.found(summary.examples(), summary.classesRead())
+    // Un problème que le résumé compte mais dont la priorité n'est pas lisible passe pour haute : dans le doute, on refuse.
+    int unreadable = Math.max(0, summary.bugs() - summary.high() - summary.medium());
+    int high = summary.high() + unreadable;
+    return high + summary.medium() > 0
+        ? CodeFindings.found(high, summary.medium(), summary.examples(), summary.classesRead())
         : CodeFindings.none(summary.classesRead());
   }
 

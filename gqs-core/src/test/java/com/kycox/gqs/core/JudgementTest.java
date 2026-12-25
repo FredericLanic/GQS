@@ -40,6 +40,27 @@ class JudgementTest {
   }
 
   @Test
+  void aWarningIsPublishableWithWarnings() {
+    CheckResult warning = check("java", CheckStatus.WARNING);
+    Judgement judgement = new Judgement(List.of(check("typescript", CheckStatus.PASSED), warning));
+
+    assertThat(judgement.verdict()).isEqualTo(Verdict.PUBLISHABLE_WITH_WARNINGS);
+    assertThat(judgement.exitCode()).isZero();
+    assertThat(judgement.warnings()).containsExactly(warning);
+    assertThat(judgement.reasons()).isEmpty();
+  }
+
+  @Test
+  void aWarningNeverHidesAFailureOrAMissingMeasure() {
+    CheckResult warning = check("java", CheckStatus.WARNING);
+
+    assertThat(new Judgement(List.of(warning, check("typescript", CheckStatus.FAILED))).verdict())
+        .isEqualTo(Verdict.REJECTED);
+    assertThat(new Judgement(List.of(warning, check("typescript", CheckStatus.NOT_EVALUATED))).verdict())
+        .isEqualTo(Verdict.UNCERTAIN);
+  }
+
+  @Test
   void oneFailedTechnologyRejectsTheWholeRepository() {
     CheckResult weak = check("typescript", CheckStatus.FAILED);
     Judgement judgement = new Judgement(List.of(check(CheckResult.GLOBAL, CheckStatus.PASSED), weak));

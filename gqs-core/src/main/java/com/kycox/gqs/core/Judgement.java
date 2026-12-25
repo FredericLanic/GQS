@@ -32,7 +32,8 @@ public record Judgement(List<CheckResult> checks) {
 
   /**
    * La conclusion. Un seul échec refuse tout le dépôt : une couverture globale élevée ne doit pas cacher
-   * une techno mal testée. Sans aucun contrôle on ne peut rien affirmer : incertain.
+   * une techno mal testée. Sans aucun contrôle on ne peut rien affirmer : incertain. Un avertissement ne compte
+   * qu'en dernier : il ne cache jamais un échec ni une mesure manquante.
    */
   public Verdict verdict() {
     if (hasStatus(CheckStatus.FAILED)) {
@@ -41,7 +42,12 @@ public record Judgement(List<CheckResult> checks) {
     if (checks.isEmpty() || hasStatus(CheckStatus.NOT_EVALUATED)) {
       return Verdict.UNCERTAIN;
     }
-    return Verdict.PUBLISHABLE;
+    return hasStatus(CheckStatus.WARNING) ? Verdict.PUBLISHABLE_WITH_WARNINGS : Verdict.PUBLISHABLE;
+  }
+
+  /** Les contrôles réussis qui demandent pourtant une relecture. */
+  public List<CheckResult> warnings() {
+    return ofStatus(CheckStatus.WARNING).toList();
   }
 
   /** Les contrôles qui empêchent de publier : les échecs d'abord, puis les non évalués. */

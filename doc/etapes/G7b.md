@@ -159,3 +159,15 @@ contrôles de couverture. Limite : c'est une propriété de JaCoCo ; un autre ou
 défaut. Autre piège rencontré : l'image `gqs-maven:25` n'est pas téléchargée (elle se construit à la main, comme `:17` et
 `:21`, voir le README).
 
+
+## G7b-4 : verdict avec avertissements (D45)
+Les essais du 22 et du 25/12/2026 ont montré que « haute et moyenne » refusait à tort : Ladybug (12 moyennes, 0 haute) et GQS
+lui-même (2 moyennes : l'appel à Docker, voulu, et une expression régulière ; 0 haute) étaient refusés. Choix de Frédéric : seul
+le niveau **haute** refuse ; les moyennes sont des **avertissements**, avec un nouveau verdict « publiable avec avertissements ».
+- Cœur : `CheckStatus.WARNING`, `Verdict.PUBLISHABLE_WITH_WARNINGS` (code de sortie 0), `Judgement.warnings()` ; ordre : échec,
+  puis mesure manquante, puis avertissement.
+- `CodeFindings` compte les alertes hautes et moyennes ; `SpotBugsReport` les compte sur toutes les lignes lues, et garde 50
+  exemples par priorité (une haute ne se perd pas parmi des moyennes). Priorité illisible : comptée haute.
+- Écran : « Verdict : publiable avec avertissements » puis une ligne « avertissement » par contrôle ; JSON : format 2.
+- Limites : une alerte moyenne vraie ne refuse plus ; elle est seulement signalée. Seul `java / security` peut avertir. Un rapport
+  coupé au début peut faire passer des moyennes pour hautes (côté prudent, texte trop affirmatif).

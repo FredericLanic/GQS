@@ -81,6 +81,20 @@ class VerdictJsonTest {
   }
 
   @Test
+  void aWarningIsWrittenWithItsOwnVerdictAndStatusAndExitsWithZero() {
+    Judgement judgement = new Judgement(List.of(new CheckResult("java", "security", CheckStatus.WARNING,
+        OptionalDouble.empty(), OptionalDouble.empty(), "2 problèmes de sécurité de priorité moyenne à relire")));
+
+    JsonNode root = written(judgement, measures(Optional.of(97.1), Map.of()));
+
+    assertThat(root.get("format").asInt()).isEqualTo(2);
+    assertThat(root.get("verdict").asString()).isEqualTo("PUBLISHABLE_WITH_WARNINGS");
+    assertThat(root.get("exitCode").asInt()).isZero();
+    assertThat(root.get("checks").get(0).get("status").asString()).isEqualTo("WARNING");
+    assertThat(root.get("checks").get(0).get("detail").asString()).contains("priorité moyenne");
+  }
+
+  @Test
   void anAbsentValueIsWrittenAsNullNeverAsZero() {
     Judgement judgement = new Judgement(List.of(new CheckResult("global", "coverage", CheckStatus.NOT_EVALUATED,
         OptionalDouble.empty(), OptionalDouble.of(80.0), "aucun rapport de couverture lu")));

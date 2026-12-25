@@ -45,6 +45,8 @@ class SpotBugsReportTest {
 
     assertThat(summary.classesRead()).isEqualTo(30);
     assertThat(summary.bugs()).isEqualTo(2);
+    assertThat(summary.high()).isEqualTo(1);
+    assertThat(summary.medium()).isEqualTo(1);
     assertThat(summary.examples()).containsExactly(
         new CodeFinding("SQL_INJECTION_JDBC", "com.example.Dao:42", false),
         new CodeFinding("COMMAND_INJECTION", "com.example.Shell$Inner:9", true));
@@ -54,14 +56,14 @@ class SpotBugsReportTest {
   void anEmptyReportMeansNoClassAndNoProblem() {
     SpotBugsReport.Summary summary = SpotBugsReport.read("");
 
-    assertThat(summary).isEqualTo(new SpotBugsReport.Summary(0, 0, List.of()));
+    assertThat(summary).isEqualTo(new SpotBugsReport.Summary(0, 0, 0, 0, List.of()));
   }
 
   @Test
   void aSummaryAloneMeansClassesReadAndNothingFound() {
     SpotBugsReport.Summary summary = SpotBugsReport.read(SUMMARY.formatted(12, 0));
 
-    assertThat(summary).isEqualTo(new SpotBugsReport.Summary(12, 0, List.of()));
+    assertThat(summary).isEqualTo(new SpotBugsReport.Summary(12, 0, 0, 0, List.of()));
   }
 
   @Test
@@ -106,6 +108,21 @@ class SpotBugsReportTest {
     SpotBugsReport.Summary summary = SpotBugsReport.read(report.toString());
 
     assertThat(summary.examples()).hasSize(SpotBugsReport.MAXIMUM_EXAMPLES);
+    assertThat(summary.medium()).isEqualTo(SpotBugsReport.MAXIMUM_EXAMPLES + 5);
+  }
+
+  @Test
+  void aHighProblemAfterManyMediumOnesIsStillCountedAndKept() {
+    StringBuilder report = new StringBuilder();
+    for (int number = 1; number <= SpotBugsReport.MAXIMUM_EXAMPLES + 5; number++) {
+      report.append(bug(2, "REDOS", "a.B", number));
+    }
+    report.append(bug(1, "COMMAND_INJECTION", "a.C", 3));
+
+    SpotBugsReport.Summary summary = SpotBugsReport.read(report.toString());
+
+    assertThat(summary.high()).isEqualTo(1);
+    assertThat(summary.examples()).contains(new CodeFinding("COMMAND_INJECTION", "a.C:3", true));
   }
 
   @Test

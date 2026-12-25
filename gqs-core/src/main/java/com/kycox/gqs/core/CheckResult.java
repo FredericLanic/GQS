@@ -24,10 +24,11 @@ import java.util.OptionalDouble;
  *
  * @param scope     ce qui est jugé : {@link #GLOBAL} ou une techno ({@code java}, {@code typescript})
  * @param name      le nom du contrôle, par exemple {@code coverage}
- * @param status    réussi, échoué ou non évalué
+ * @param status    réussi, réussi avec avertissement, échoué ou non évalué
  * @param actual    la valeur mesurée, vide si le contrôle n'est pas numérique ou si la mesure manque
  * @param threshold le seuil demandé, vide si le contrôle n'est pas numérique
- * @param detail    une explication courte, vide si le contrôle est réussi
+ * @param detail    une explication courte, vide si le contrôle est réussi ; la liste des points à revoir s'il y a
+ *                  des avertissements
  */
 public record CheckResult(String scope, String name, CheckStatus status, OptionalDouble actual,
     OptionalDouble threshold, String detail) {

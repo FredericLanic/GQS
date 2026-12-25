@@ -32,8 +32,11 @@ import tools.jackson.databind.node.ObjectNode;
  */
 public final class VerdictJson {
 
-  /** Le numéro du format ; il change quand un champ change de sens ou disparaît. */
-  public static final int FORMAT = 1;
+  /**
+   * Le numéro du format ; il change quand un champ change de sens ou disparaît, ou qu'une valeur apparaît : le format 2
+   * ajoute le verdict {@code PUBLISHABLE_WITH_WARNINGS} et l'état de contrôle {@code WARNING}.
+   */
+  public static final int FORMAT = 2;
 
   private final JsonMapper json = JsonMapper.builder().build();
 

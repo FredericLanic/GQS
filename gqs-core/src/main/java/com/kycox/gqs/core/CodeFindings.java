@@ -21,15 +21,19 @@ import java.util.List;
 /**
  * Ce que la recherche de problèmes de sécurité dans le code Java a rendu.
  *
- * @param found au moins un problème de priorité haute ou moyenne
- * @param examples quelques problèmes, pour les montrer ; peut être vide même si {@code found} (outil muet)
+ * @param high nombre de problèmes de priorité haute
+ * @param medium nombre de problèmes de priorité moyenne
+ * @param examples quelques problèmes, pour les montrer ; peut être vide même s'il y en a (outil muet)
  * @param classesRead combien de classes l'outil a lues : zéro veut dire qu'il n'a rien jugé
  */
-public record CodeFindings(boolean found, List<CodeFinding> examples, int classesRead) {
+public record CodeFindings(int high, int medium, List<CodeFinding> examples, int classesRead) {
 
   public CodeFindings {
     examples = List.copyOf(examples);
-    if (!found && !examples.isEmpty()) {
+    if (high < 0 || medium < 0) {
+      throw new IllegalArgumentException("Nombre de problèmes impossible : " + high + ", " + medium);
+    }
+    if (high + medium == 0 && !examples.isEmpty()) {
       throw new IllegalArgumentException("Des exemples sans problème trouvé");
     }
     if (classesRead < 0) {
@@ -39,11 +43,16 @@ public record CodeFindings(boolean found, List<CodeFinding> examples, int classe
 
   /** Aucun problème de priorité haute ou moyenne. */
   public static CodeFindings none(int classesRead) {
-    return new CodeFindings(false, List.of(), classesRead);
+    return new CodeFindings(0, 0, List.of(), classesRead);
   }
 
   /** Au moins un problème ; les exemples peuvent être vides si l'outil n'en a pas rapporté de lisible. */
-  public static CodeFindings found(List<CodeFinding> examples, int classesRead) {
-    return new CodeFindings(true, examples, classesRead);
+  public static CodeFindings found(int high, int medium, List<CodeFinding> examples, int classesRead) {
+    return new CodeFindings(high, medium, examples, classesRead);
+  }
+
+  /** Au moins un problème, de n'importe quelle priorité. */
+  public boolean hasProblems() {
+    return high + medium > 0;
   }
 }
