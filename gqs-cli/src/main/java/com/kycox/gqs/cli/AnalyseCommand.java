@@ -37,6 +37,7 @@ final class AnalyseCommand implements Callable<Integer> {
 
   private final AnalysisRun analysis;
   private final CodeAnalyser analyser;
+  private final AnalysisLock lock;
 
   @Mixin
   private final RepositoryArguments target = new RepositoryArguments();
@@ -51,13 +52,18 @@ final class AnalyseCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  AnalyseCommand(AnalysisRun analysis, CodeAnalyser analyser) {
+  AnalyseCommand(AnalysisRun analysis, CodeAnalyser analyser, AnalysisLock lock) {
     this.analysis = analysis;
     this.analyser = analyser;
+    this.lock = lock;
   }
 
   @Override
-  public Integer call() throws IOException {
+  public Integer call() throws Exception {
+    return lock.whileHeld(spec.commandLine().getErr(), this::analyse);
+  }
+
+  private int analyse() throws IOException {
     // Avant le clone et le build : sans Sonar ni jeton, rien ne sert de travailler plusieurs minutes.
     analyser.checkReady();
     removeStaleJson();

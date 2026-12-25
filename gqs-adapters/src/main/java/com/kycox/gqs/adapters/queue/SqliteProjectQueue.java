@@ -16,11 +16,14 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
+import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,6 +33,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.util.Optional;
 import java.util.OptionalLong;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
@@ -52,6 +56,17 @@ public final class SqliteProjectQueue implements ProjectQueue {
   private static final String INSERT_WAITING = """
       INSERT INTO queued_project (owner, name, ref, status, added_at) VALUES (?, ?, ?, 'WAITING', ?)
       RETURNING id""";
+  private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
+  private static final String TAKE_NEXT = """
+      UPDATE queued_project SET attempts = attempts + 1
+      WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
+      RETURNING id, owner, name, ref""";
+  private static final String RECORD_VERDICT = """
+      UPDATE queued_project SET status = 'DONE', finished_at = ?, commit_sha = ?, verdict = ?, report = ?
+      WHERE id = ? AND status = 'WAITING'""";
+  private static final String RECORD_FAILURE = """
+      UPDATE queued_project SET status = 'FAILED', finished_at = ?, failure = ?
+      WHERE id = ? AND status = 'WAITING'""";
 
   private final Path database;
   private final Clock clock;
@@ -68,19 +83,112 @@ public final class SqliteProjectQueue implements ProjectQueue {
 
   @Override
   public QueueAddition add(RepositoryUrl url, GitRef ref) {
-    try (Connection connection = openMigratedDatabase().getConnection()) {
-      // La transaction prend tout de suite le droit d'écrire : deux ajouts simultanés ne se croisent pas.
-      connection.setAutoCommit(false);
+    return inTransaction(connection -> {
       OptionalLong waiting = findWaiting(connection, url, ref);
-      QueueAddition addition = waiting.isPresent()
+      return waiting.isPresent()
           ? new QueueAddition(waiting.getAsLong(), true)
           : new QueueAddition(insert(connection, url, ref), false);
+    });
+  }
+
+  @Override
+  public boolean hasWaiting() {
+    return inTransaction(connection -> {
+      try (Statement query = connection.createStatement();
+          ResultSet found = query.executeQuery(HAS_WAITING)) {
+        return found.next() && found.getBoolean(1);
+      }
+    });
+  }
+
+  @Override
+  public Optional<QueuedProject> takeNext() {
+    return inTransaction(connection -> {
+      for (Optional<Row> row = takeRow(connection); row.isPresent(); row = takeRow(connection)) {
+        try {
+          return Optional.of(row.get().toProject());
+        } catch (IllegalArgumentException refusal) {
+          // Le fichier a été modifié hors de GQS : cette ligne ne doit ni être clonée, ni bloquer les autres.
+          fail(connection, row.get().id(), "Demande illisible dans la file : " + refusal.getMessage());
+        }
+      }
+      return Optional.empty();
+    });
+  }
+
+  @Override
+  public void recordVerdict(long id, CommitSha commit, Verdict verdict, String report) {
+    inTransaction(connection -> {
+      try (PreparedStatement update = connection.prepareStatement(RECORD_VERDICT)) {
+        update.setString(1, clock.instant().toString());
+        update.setString(2, commit.value());
+        update.setString(3, verdict.name());
+        update.setString(4, report);
+        update.setLong(5, id);
+        return finishOne(update, id);
+      }
+    });
+  }
+
+  @Override
+  public void recordFailure(long id, String reason) {
+    inTransaction(connection -> fail(connection, id, reason));
+  }
+
+  /** Un travail sur la base, d'un seul tenant. */
+  private interface Work<T> {
+    T on(Connection connection) throws SQLException;
+  }
+
+  /** La transaction prend tout de suite le droit d'écrire : deux commandes simultanées ne se croisent pas. */
+  private <T> T inTransaction(Work<T> work) {
+    try (Connection connection = openMigratedDatabase().getConnection()) {
+      connection.setAutoCommit(false);
+      T result = work.on(connection);
       connection.commit();
-      return addition;
+      return result;
     } catch (IOException | SQLException | FlywayException e) {
       throw new QueueException("File d'attente impossible à lire ou à écrire : " + database + " (" + e.getMessage()
           + "). Réessayez ; si le fichier est abîmé, déplacez-le : une file neuve sera créée.", e);
     }
+  }
+
+  /** Une demande telle qu'elle est écrite dans la base, pas encore vérifiée. */
+  private record Row(long id, String owner, String name, String ref) {
+
+    /** Repasse par les mêmes vérifications que la ligne de commande. */
+    QueuedProject toProject() {
+      return new QueuedProject(id, RepositoryUrl.parse("https://github.com/" + owner + "/" + name), new GitRef(ref));
+    }
+  }
+
+  private static Optional<Row> takeRow(Connection connection) throws SQLException {
+    try (Statement update = connection.createStatement();
+        ResultSet taken = update.executeQuery(TAKE_NEXT)) {
+      return taken.next()
+          ? Optional.of(new Row(taken.getLong("id"), taken.getString("owner"), taken.getString("name"),
+              taken.getString("ref")))
+          : Optional.empty();
+    }
+  }
+
+  private int fail(Connection connection, long id, String reason) throws SQLException {
+    try (PreparedStatement update = connection.prepareStatement(RECORD_FAILURE)) {
+      update.setString(1, clock.instant().toString());
+      update.setString(2, reason);
+      update.setLong(3, id);
+      return finishOne(update, id);
+    }
+  }
+
+  /** Un résultat qui ne trouve plus sa demande serait perdu sans que personne le sache. */
+  private static int finishOne(PreparedStatement update, long id) throws SQLException {
+    int finished = update.executeUpdate();
+    if (finished != 1) {
+      throw new QueueException("La demande n° " + id + " n'est plus en attente : son résultat n'est pas enregistré.",
+          null);
+    }
+    return finished;
   }
 
   private SQLiteDataSource openMigratedDatabase() throws IOException, SQLException {

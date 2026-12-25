@@ -24,6 +24,7 @@ import com.kycox.gqs.core.GateStatus;
 import com.kycox.gqs.core.Judgement;
 import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.Verdict;
 import java.io.PrintWriter;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -85,12 +86,7 @@ final class QualityReportPrinter {
   }
 
   static void printVerdict(PrintWriter out, Judgement judgement) {
-    out.println("Verdict : " + switch (judgement.verdict()) {
-      case PUBLISHABLE -> "publiable";
-      case PUBLISHABLE_WITH_WARNINGS -> "publiable avec avertissements";
-      case REJECTED -> "refusé";
-      case UNCERTAIN -> "incertain (une mesure manque ou n'est pas évaluée)";
-    });
+    out.println("Verdict : " + label(judgement.verdict()));
     for (CheckResult reason : judgement.reasons()) {
       out.println("          " + reason.scope() + " / " + reason.name() + " : "
           + (reason.status() == CheckStatus.FAILED ? "échec" : "non évalué") + numbers(reason)
@@ -99,6 +95,15 @@ final class QualityReportPrinter {
     for (CheckResult warning : judgement.warnings()) {
       out.println("          " + warning.scope() + " / " + warning.name() + " : avertissement : " + warning.detail());
     }
+  }
+
+  static String label(Verdict verdict) {
+    return switch (verdict) {
+      case PUBLISHABLE -> "publiable";
+      case PUBLISHABLE_WITH_WARNINGS -> "publiable avec avertissements";
+      case REJECTED -> "refusé";
+      case UNCERTAIN -> "incertain (une mesure manque ou n'est pas évaluée)";
+    };
   }
 
   private static String numbers(CheckResult check) {

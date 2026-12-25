@@ -107,7 +107,8 @@ public final class GqsCommand {
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch,
-        new SqliteProjectQueue(queueFile())));
+        new SqliteProjectQueue(queueFile()),
+        new AnalysisLock(queueFile().resolveSibling("analyse.lock"))));
   }
 
   /** {@code ~/.gqs/queue.db}, à côté des dossiers de travail. */
@@ -133,8 +134,9 @@ public final class GqsCommand {
     AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
         analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
     line.set(new CommandLine(new GqsCommand())
-        .addSubcommand(new AnalyseCommand(analysis, analyser))
+        .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock()))
         .addSubcommand(new AddCommand(adapters.queue()))
+        .addSubcommand(new TreatCommand(analysis, analyser, adapters.queue(), adapters.lock(), adapters.interruptions()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));

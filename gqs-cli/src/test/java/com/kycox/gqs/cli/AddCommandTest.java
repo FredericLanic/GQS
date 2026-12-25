@@ -18,15 +18,20 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
+import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Verdict;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import picocli.CommandLine;
 
@@ -40,16 +45,16 @@ class AddCommandTest {
 
   /** {@code gqs ajoute} n'a besoin que de la file : aucun autre branchement n'est appelé. */
   private int run(ProjectQueue queue, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, queue));
+    CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, queue, null));
     command.setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute(arguments);
   }
 
   private ProjectQueue answering(QueueAddition addition) {
-    return (RepositoryUrl url, GitRef ref) -> {
+    return new AddingQueue((url, ref) -> {
       requests.add(url + " " + ref.name());
       return addition;
-    };
+    });
   }
 
   @Test
@@ -79,13 +84,42 @@ class AddCommandTest {
 
   @Test
   void reportsAQueueThatCannotBeWritten() {
-    ProjectQueue broken = (url, ref) -> {
+    ProjectQueue broken = new AddingQueue((url, ref) -> {
       throw new QueueException("File d'attente impossible à lire ou à écrire : queue.db", null);
-    };
+    });
 
     int exitCode = run(broken, "ajoute", URL);
 
     assertThat(exitCode).isEqualTo(CommandLine.ExitCode.SOFTWARE);
     assertThat(err.toString()).isEqualToIgnoringNewLines("File d'attente impossible à lire ou à écrire : queue.db");
+  }
+
+  /** Une file où l'on ne peut qu'ajouter : {@code gqs ajoute} ne doit rien y prendre. */
+  private record AddingQueue(BiFunction<RepositoryUrl, GitRef, QueueAddition> addition) implements ProjectQueue {
+
+    @Override
+    public QueueAddition add(RepositoryUrl url, GitRef ref) {
+      return addition.apply(url, ref);
+    }
+
+    @Override
+    public boolean hasWaiting() {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<QueuedProject> takeNext() {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void recordVerdict(long id, CommitSha commit, Verdict verdict, String report) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void recordFailure(long id, String reason) {
+      throw new UnsupportedOperationException();
+    }
   }
 }

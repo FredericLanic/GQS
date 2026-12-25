@@ -27,5 +27,5 @@ import java.util.function.Function;
 /** Tout ce que la commande {@code gqs} branche sur le monde extérieur, choisi à un seul endroit. */
 record Adapters(SourceRepository source, ProjectDetector detector, Sandbox sandbox, BuildRecipe recipe,
     CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
-    Function<Runnable, Interruption> interruptions, ProjectQueue queue) {
+    Function<Runnable, Interruption> interruptions, ProjectQueue queue, AnalysisLock lock) {
 }

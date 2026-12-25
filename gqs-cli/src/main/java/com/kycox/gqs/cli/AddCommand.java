@@ -16,7 +16,6 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import java.util.concurrent.Callable;
@@ -47,11 +46,7 @@ final class AddCommand implements Callable<Integer> {
     QueueAddition addition = queue.add(target.url, target.ref);
     String outcome = addition.alreadyWaiting() ? "Déjà en attente" : "Ajouté à la file";
     spec.commandLine().getOut()
-        .println(outcome + " : " + target.url + " (" + label(target.ref) + "), n° " + addition.id());
+        .println(outcome + " : " + target.url + " (" + RepositoryArguments.label(target.ref) + "), n° " + addition.id());
     return CommandLine.ExitCode.OK;
-  }
-
-  private static String label(GitRef ref) {
-    return GitRef.DEFAULT_BRANCH.equals(ref) ? "branche par défaut" : ref.name();
   }
 }

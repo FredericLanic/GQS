@@ -965,7 +965,7 @@ class GqsCommandTest {
     CommandLine command = GqsCommand.commandLine(new Adapters(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
-        }, new SqliteProjectQueue(parent.resolve("queue.db"))))
+        }, new SqliteProjectQueue(parent.resolve("queue.db")), new AnalysisLock(parent.resolve("analyse.lock"))))
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);
