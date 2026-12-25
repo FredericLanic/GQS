@@ -138,6 +138,19 @@ et `threshold` valent toujours `null` et `detail` est vide si elle est réussie.
 `java` ou `typescript` ; le numéro de format est **2** depuis D45 (le verdict `PUBLISHABLE_WITH_WARNINGS` et l'état `WARNING` sont nouveaux : un lecteur du format 1 ne les connaît pas). L'écran donne aussi
 la couverture de chaque langage mesuré (ligne « Par langage »).
 
+## La file d'attente
+
+`gqs ajoute` met un dépôt en attente, sans rien télécharger ni analyser (ni Docker ni Sonar) :
+
+| PC (PowerShell) | Mac, Linux |
+|---|---|
+| `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar ajoute <url>` | `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar ajoute <url>` |
+
+L'option `--ref=<ref>` choisit une branche, une étiquette ou un commit ; son existence n'est pas vérifiée à l'ajout.
+Un même dépôt (majuscules ignorées) et une même référence déjà en attente ne sont pas ajoutés deux fois : GQS répond
+« Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est un fichier SQLite,
+`~/.gqs/queue.db`. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée. La commande qui la traitera (`gqs traite`) n'existe pas encore.
+
 ## Serveur SonarQube local
 
 | Action | PC (PowerShell) | Mac, Linux |
