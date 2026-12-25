@@ -24,7 +24,9 @@ Juger un par un les dépôts mis en attente par `gqs ajoute`, sans en perdre un 
 - `mvnw verify` complet : 597 tests, 5 sautés, aucun échec. Avec `-DforkCount=2` (deux classes de test à la fois),
   il dure 2 min 48 au lieu de 4 min 55.
 - Vrai jar : file vide, verrou tenu par un autre programme, puis libéré quand ce programme est tué.
-- **Pas encore fait** : un `gqs traite` complet avec le vrai Sonar (le jeton n'était pas disponible).
+- Essai réel du 25/12/2026, avec le vrai Sonar : un dépôt inexistant est noté en échec et la file continue ; Ctrl+C
+  pendant le build de GQS le laisse en attente ; relancé, `gqs traite` le reprend et garde son verdict (commit `56daeb1`,
+  publiable avec avertissements, couverture 96,6 %, 1 avertissement SpotBugs attendu : `ProcessDockerCli`).
 
 ## Limites
 - Aucune commande n'affiche la file ni les anciens verdicts : ils sont dans `~/.gqs/queue.db`.
@@ -35,5 +37,6 @@ Juger un par un les dépôts mis en attente par `gqs ajoute`, sans en perdre un 
   il arrête la file à chaque passage (après les autres), et aucune commande ne le retire. À revoir en G9c.
 - Une ligne de la base modifiée hors de GQS est écartée sans message ; la raison est dans la base.
 - Une panne de Gitleaks, Trivy ou SpotBugs seuls (Sonar répond) ne stoppe pas la file : le verdict est « incertain », comme avec `gqs analyse`.
+- Après un Ctrl+C, le résumé n'est pas affiché ; les résultats déjà obtenus sont bien dans la base.
 - Ajouter un dépôt pendant qu'il est jugé répond « Déjà en attente ».
 - Les demandes terminées ne sont jamais supprimées.
