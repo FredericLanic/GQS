@@ -27,7 +27,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class GitRefTest {
 
   @ParameterizedTest
-  @ValueSource(strings = {"main", "develop", "release/1.2", "v1.0.0", "b9f40e4b637c21843db7714c10d32a7980e495c2"})
+  @ValueSource(strings = {"main", "develop", "release/1.2", "v1.0.0", "b9f40e4b637c21843db7714c10d32a7980e495c2",
+      "x", "_a", "a-b", "a.b", "feature/a_b-c.d"})
   void acceptsBranchesTagsAndCommits(String text) {
     assertThat(new GitRef(text).name()).isEqualTo(text);
   }
@@ -39,7 +40,8 @@ class GitRefTest {
 
   @ParameterizedTest
   @NullAndEmptySource
-  @ValueSource(strings = {"-upload-pack=x", "a..b", "a b", "a;b", "/main", "main/"})
+  @ValueSource(strings = {"-upload-pack=x", "a..b", "a b", "a;b", "/main", "main/", "-", "a.", ".a", "a-", "main\n",
+      "mainé", "a\u0000b", "a//..//b"})
   void refusesDangerousOrMalformedNames(String text) {
     assertThatThrownBy(() -> new GitRef(text)).isInstanceOf(InvalidGitRefException.class);
   }

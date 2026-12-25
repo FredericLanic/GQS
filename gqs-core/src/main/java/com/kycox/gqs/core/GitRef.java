@@ -16,19 +16,48 @@
  */
 package com.kycox.gqs.core;
 
-import java.util.regex.Pattern;
-
-/** Branche, étiquette ou commit demandé. Le nom est vérifié : il ne peut pas passer pour une option de Git. */
+/**
+ * Branche, étiquette ou commit demandé. Le nom est vérifié : il ne peut pas passer pour une option de Git. La vérification
+ * se fait caractère par caractère, sans expression régulière : un nom venu de l'extérieur ne peut pas la ralentir.
+ */
 public record GitRef(String name) {
-
-  private static final Pattern SAFE_NAME = Pattern.compile("(?!.*\\.\\.)[A-Za-z0-9_](?:[A-Za-z0-9._/-]*[A-Za-z0-9_])?");
 
   /** La branche par défaut du dépôt. */
   public static final GitRef DEFAULT_BRANCH = new GitRef("HEAD");
 
   public GitRef {
-    if (name == null || !SAFE_NAME.matcher(name).matches()) {
+    if (!isSafe(name)) {
       throw new InvalidGitRefException(name);
     }
+  }
+
+  /**
+   * Sûr si le nom est fait de lettres ASCII, de chiffres, de {@code _}, {@code .}, {@code /} et {@code -}, commence et
+   * finit par une lettre, un chiffre ou {@code _} (donc jamais par {@code -} : ce serait une option) et ne contient pas
+   * {@code ..}.
+   */
+  private static boolean isSafe(String name) {
+    if (name == null || name.isEmpty() || name.contains("..")) {
+      return false;
+    }
+    return isEdge(name.charAt(0)) && isEdge(name.charAt(name.length() - 1)) && name.chars().allMatch(GitRef::isAllowed);
+  }
+
+  /** Un caractère permis au début et à la fin du nom. */
+  private static boolean isEdge(int character) {
+    return isAsciiLetter(character) || isAsciiDigit(character) || character == '_';
+  }
+
+  private static boolean isAsciiLetter(int character) {
+    return (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z');
+  }
+
+  private static boolean isAsciiDigit(int character) {
+    return character >= '0' && character <= '9';
+  }
+
+  /** Un caractère permis au milieu du nom. */
+  private static boolean isAllowed(int character) {
+    return isEdge(character) || character == '.' || character == '/' || character == '-';
   }
 }
