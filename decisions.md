@@ -104,6 +104,10 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - Un test réel Docker qui lit deux canaux (stdout et stderr) peut changer d'ordre d'une fois à l'autre : fusionner avec `2>&1` (PR 39).
 - `.gitleaksignore` est gardé : `secrets.yml` lit tout l'historique Git, qui contient encore les anciens `curl -u`.
 - Les images `gqs-maven:<version>` et `gqs-spotbugs:…` se construisent à la main (les images publiques se téléchargent seules). `GQS_SONAR_TOKEN` doit être dans le terminal qui lance `gqs analyse` (un compte `gqs-analyse` se crée avec `.\infra\sonar\creer-compte-gqs.ps1`). Une seule analyse à la fois.
+- JGit n'a pas de réglage de taille pour un clone : on l'annule par son `ProgressMonitor`, interrogé entre deux objets. Il efface alors le dossier : noter la raison avant, on ne peut plus rien mesurer après.
+- JGit : un nom de fichier interdit lance `InvalidPathException`, une `IllegalArgumentException` que `catch (GitAPIException | IOException)` laisse passer.
+- Le seuil de couverture par classe se mesure module par module : une classe de `gqs-core` doit avoir son test dans `gqs-core`, même si `gqs-cli` la teste déjà.
+- SonarQube répond 404 « introuvable », et non 403, quand un compte sans droit supprime un projet : vérifier avec un administrateur que le projet existe avant d'en conclure quelque chose.
 
 ## Pile technique
 
@@ -140,6 +144,6 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G8b | Verdict JSON global : contrôles barrière et couverture, option `--json`, code de sortie du verdict (terminée ; D38, D39) |
 | G8c | Verdict par techno (java, typescript) : mesures Sonar par fichier (terminée ; D40) |
 | G9a | File d'attente : `gqs ajoute <url>` (terminée, PR 41 ; D46) |
-| G9b | `gqs traite` : un projet à la fois, verrou, reprise après un arrêt (D47) |
-| G9c | Taille d'un clone limitée, mesures Sonar impossibles, ménage des projets Sonar (D48) |
+| G9b | `gqs traite` : un projet à la fois, verrou, reprise après un arrêt (terminée, PR 42 ; D47) |
+| G9c | Taille d'un clone limitée, mesures Sonar impossibles, ménage des projets Sonar (terminée, PR 43 ; D48) |
 | W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |
