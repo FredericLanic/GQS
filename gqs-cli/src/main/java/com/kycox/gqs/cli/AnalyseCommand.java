@@ -34,8 +34,6 @@ import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.FetchedProject;
 import com.kycox.gqs.core.ProjectDescription;
-import com.kycox.gqs.core.GitRef;
-import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.LibraryCheck;
 import com.kycox.gqs.core.SecretCheck;
@@ -53,9 +51,9 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
+import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
-import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
 /** {@code gqs analyse <url>} : lit les arguments, appelle le cas d'usage et affiche le résultat. */
@@ -77,12 +75,8 @@ final class AnalyseCommand implements Callable<Integer> {
   private final Function<Runnable, Interruption> interruptions;
   private final Progress progress;
 
-  @Parameters(paramLabel = "<url>", description = "Adresse du dépôt : https://github.com/auteur/depot")
-  private RepositoryUrl url;
-
-  @Option(names = "--ref", paramLabel = "<ref>",
-      description = "Branche, étiquette ou commit complet ; la branche par défaut sinon.")
-  private GitRef ref = GitRef.DEFAULT_BRANCH;
+  @Mixin
+  private final RepositoryArguments target = new RepositoryArguments();
 
   @Option(names = "--keep", description = "Garde le dossier du clone au lieu de le supprimer.")
   private boolean keep;
@@ -114,7 +108,7 @@ final class AnalyseCommand implements Callable<Integer> {
     Path directory = directories.create();
     try (var _ = Cleanup.onExit(() -> release(directory))) {
       FetchedProject fetched = progress.during("Clone : téléchargement du dépôt et détection du projet",
-          () -> analyseRepository.analyse(url, ref, directory));
+          () -> analyseRepository.analyse(target.url, target.ref, directory));
       announce(fetched.repository(), fetched.project());
       return buildAndReport(fetched);
     }
