@@ -21,8 +21,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kycox.gqs.core.ClonedRepository;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.RepositoryExtractionException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryNotFoundException;
+import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.UnknownRefException;
 import com.sun.net.httpserver.HttpServer;
@@ -33,19 +35,25 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Random;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEditor;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.lib.CommitBuilder;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
 import org.eclipse.jgit.lib.ObjectInserter;
+import org.eclipse.jgit.lib.PersonIdent;
 import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.lib.TreeFormatter;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -54,6 +62,7 @@ class JGitSourceRepositoryTest {
 
   private static final RepositoryUrl URL = RepositoryUrl.parse("https://github.com/owner/repo");
   private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
+  private static final long TEN_MEGABYTES = 10 * CloneLimits.MEGABYTE;
 
   @TempDir
   Path temporary;
@@ -185,17 +194,154 @@ class JGitSourceRepositoryTest {
     assertThatThrownBy(() -> fetch(new GitRef("tree"))).isInstanceOf(UnknownRefException.class);
   }
 
+  @Test
+  void stopsADownloadThatIsTooLarge() throws Exception {
+    byte[] noise = new byte[2 * (int) CloneLimits.MEGABYTE];
+    new Random(1).nextBytes(noise);
+    commitBytes("noise.bin", noise);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, TEN_MEGABYTES, 100);
+
+    assertThatThrownBy(() -> fetchWithin(limits)).isInstanceOf(RepositoryTooLargeException.class)
+        .hasMessageContaining("owner/repo").hasMessageContaining("plus de 1 Mo à télécharger")
+        .hasStackTraceContaining("cancelled");
+  }
+
+  @Test
+  void refusesASmallRepositoryThatWouldFillTheDisk() throws Exception {
+    commitBytes("zeros.bin", new byte[2 * (int) CloneLimits.MEGABYTE]);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, CloneLimits.MEGABYTE, 100);
+
+    assertThatThrownBy(() -> fetchWithin(limits)).isInstanceOf(RepositoryTooLargeException.class)
+        .hasMessageContaining("plus de 1 Mo de fichiers");
+    assertThat(temporary.resolve("clone").resolve("zeros.bin")).doesNotExist();
+  }
+
+  /** Dix étages de dix dossiers identiques : dix milliards de fichiers décrits par une dizaine d'objets. */
+  @Test
+  void refusesNestedFoldersThatDescribeTooManyFiles() throws Exception {
+    try (ObjectInserter inserter = origin.getRepository().newObjectInserter()) {
+      ObjectId entry = inserter.insert(Constants.OBJ_BLOB, new byte[0]);
+      FileMode mode = FileMode.REGULAR_FILE;
+      for (int level = 0; level < 10; level++) {
+        TreeFormatter tree = new TreeFormatter();
+        for (int i = 0; i < 10; i++) {
+          tree.append("e" + i, mode, entry);
+        }
+        entry = inserter.insert(tree);
+        mode = FileMode.TREE;
+      }
+      moveMainTo(inserter, entry);
+    }
+
+    assertThatThrownBy(() -> fetch(GitRef.DEFAULT_BRANCH)).isInstanceOf(RepositoryTooLargeException.class)
+        .hasMessageContaining("plus de 100 fichiers et dossiers");
+  }
+
+  @Test
+  void acceptsARepositoryExactlyAtTheLimits() {
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, "first".length(), 1);
+
+    assertThat(fetchWithin(limits).directory().resolve("readme.txt")).hasContent("first");
+  }
+
+  @Test
+  void ignoresTheSizeOfASubmodule() throws Exception {
+    try (ObjectInserter inserter = origin.getRepository().newObjectInserter()) {
+      TreeFormatter tree = new TreeFormatter();
+      tree.append("module", FileMode.GITLINK, ObjectId.fromString(firstCommit));
+      moveMainTo(inserter, inserter.insert(tree));
+    }
+
+    assertThat(fetch(GitRef.DEFAULT_BRANCH).directory()).exists();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"..", ".git"})
+  void blamesTheRepositoryForAForbiddenFileName(String name) throws Exception {
+    commitEntryNamed(name);
+
+    assertThatThrownBy(() -> fetch(GitRef.DEFAULT_BRANCH)).isInstanceOf(RepositoryExtractionException.class)
+        .hasMessageContaining("owner/repo").hasMessageNotContaining(name);
+  }
+
+  @Test
+  void blamesTheRepositoryForAFileNameTooLongForTheDisk() throws Exception {
+    String name = "n".repeat(300);
+    commitEntryNamed(name);
+
+    assertThatThrownBy(() -> fetch(GitRef.DEFAULT_BRANCH)).isInstanceOf(RepositoryExtractionException.class)
+        .hasMessageNotContaining(name);
+  }
+
+  /** L'extraction demande plus de place que n'en a aucun disque : c'est le poste qui manque de place. */
+  @Test
+  void doesNotBlameTheRepositoryWhenTheDiskIsFull() throws Exception {
+    commitEntryNamed("..");
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, Long.MAX_VALUE, 100);
+
+    assertThatThrownBy(() -> fetchWithin(limits)).isExactlyInstanceOf(RepositoryFetchException.class)
+        .hasMessageContaining("Place insuffisante");
+  }
+
+  @ParameterizedTest
+  @EnabledOnOs(OS.WINDOWS)
+  @ValueSource(strings = {"aux.txt", "a:b"})
+  void blamesTheRepositoryForAFileNameForbiddenByWindows(String name) throws Exception {
+    commitEntryNamed(name);
+
+    assertThatThrownBy(() -> fetch(GitRef.DEFAULT_BRANCH)).isInstanceOf(RepositoryExtractionException.class)
+        .hasMessageContaining("owner/repo").hasMessageNotContaining(name);
+  }
+
   private ClonedRepository fetch(GitRef ref) {
     URI uri = origin.getRepository().getWorkTree().toURI();
-    return new JGitSourceRepository(url -> uri, ONE_MINUTE).fetch(URL, ref, temporary.resolve("clone"));
+    return fetchWithin(limits(ONE_MINUTE), uri, ref);
   }
 
   private ClonedRepository fetchFrom(URI uri, Duration timeout) {
-    return new JGitSourceRepository(url -> uri, timeout).fetch(URL, GitRef.DEFAULT_BRANCH, temporary.resolve("clone"));
+    return fetchWithin(limits(timeout), uri, GitRef.DEFAULT_BRANCH);
+  }
+
+  private ClonedRepository fetchWithin(CloneLimits limits) {
+    return fetchWithin(limits, origin.getRepository().getWorkTree().toURI(), GitRef.DEFAULT_BRANCH);
+  }
+
+  private ClonedRepository fetchWithin(CloneLimits limits, URI uri, GitRef ref) {
+    return new JGitSourceRepository(url -> uri, limits, Duration.ZERO).fetch(URL, ref, temporary.resolve("clone"));
+  }
+
+  private static CloneLimits limits(Duration duration) {
+    return new CloneLimits(duration, TEN_MEGABYTES, TEN_MEGABYTES, 100);
+  }
+
+  /** Un commit dont l'unique entrée porte un nom que Git refuse d'écrire dans l'index. */
+  private void commitEntryNamed(String name) throws IOException {
+    try (ObjectInserter inserter = origin.getRepository().newObjectInserter()) {
+      TreeFormatter tree = new TreeFormatter();
+      tree.append(name, FileMode.REGULAR_FILE, inserter.insert(Constants.OBJ_BLOB, new byte[] {1}));
+      moveMainTo(inserter, inserter.insert(tree));
+    }
+  }
+
+  private void moveMainTo(ObjectInserter inserter, ObjectId tree) throws IOException {
+    CommitBuilder commit = new CommitBuilder();
+    commit.setTreeId(tree);
+    commit.setAuthor(new PersonIdent("Test", "test@example.invalid"));
+    commit.setCommitter(commit.getAuthor());
+    commit.setMessage("change");
+    ObjectId id = inserter.insert(commit);
+    inserter.flush();
+    RefUpdate main = origin.getRepository().updateRef("refs/heads/main");
+    main.setNewObjectId(id);
+    main.forceUpdate();
   }
 
   private String commitFile(String name, String content) throws IOException, GitAPIException {
-    Files.writeString(origin.getRepository().getWorkTree().toPath().resolve(name), content);
+    return commitBytes(name, content.getBytes(StandardCharsets.UTF_8));
+  }
+
+  private String commitBytes(String name, byte[] content) throws IOException, GitAPIException {
+    Files.write(origin.getRepository().getWorkTree().toPath().resolve(name), content);
     origin.add().addFilepattern(name).call();
     return commit();
   }

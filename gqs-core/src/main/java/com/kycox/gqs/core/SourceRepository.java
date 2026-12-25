@@ -27,6 +27,8 @@ public interface SourceRepository {
    *
    * @throws RepositoryNotFoundException le dépôt n'existe pas ou n'est pas accessible
    * @throws UnknownRefException la référence n'existe pas dans le dépôt
+   * @throws RepositoryTooLargeException le dépôt dépasse une limite de taille
+   * @throws RepositoryExtractionException les fichiers du dépôt ne peuvent pas être écrits sur ce poste
    */
   ClonedRepository fetch(RepositoryUrl url, GitRef ref, Path directory);
 }

@@ -42,8 +42,10 @@ import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryAnalysisException;
+import com.kycox.gqs.core.RepositoryExtractionException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryNotFoundException;
+import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
@@ -208,6 +210,28 @@ class TreatCommandTest {
     assertThat(run("traite")).isZero();
     assertThat(statuses()).containsExactly("FAILED Dépôt introuvable ou privé : owner/first", "DONE PUBLISHABLE");
     assertThat(err.toString()).contains("Dépôt introuvable ou privé : owner/first");
+  }
+
+  @Test
+  void marksARepositoryThatIsTooLargeAndGoesOn() throws SQLException {
+    atClone.put(FIRST, () -> {
+      throw new RepositoryTooLargeException(FIRST, "plus de 1024 Mo de fichiers", null);
+    });
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).containsExactly(
+        "FAILED Dépôt trop gros : owner/first (plus de 1024 Mo de fichiers)", "DONE PUBLISHABLE");
+  }
+
+  @Test
+  void marksARepositoryThatCannotBeWrittenOnThisComputerAndGoesOn() throws SQLException {
+    atClone.put(FIRST, () -> {
+      throw new RepositoryExtractionException(FIRST, null);
+    });
+
+    assertThat(run("traite")).isZero();
+    assertThat(statuses()).first().asString().startsWith("FAILED Dépôt impossible à extraire");
+    assertThat(statuses()).last().isEqualTo("DONE PUBLISHABLE");
   }
 
   @Test

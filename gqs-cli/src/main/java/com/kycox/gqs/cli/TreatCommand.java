@@ -22,7 +22,9 @@ import com.kycox.gqs.core.ProjectDetectionException;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryAnalysisException;
+import com.kycox.gqs.core.RepositoryExtractionException;
 import com.kycox.gqs.core.RepositoryNotFoundException;
+import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
@@ -143,7 +145,8 @@ final class TreatCommand implements Callable<Integer> {
             () -> suspectFailure(project, failed.reason() + " (commit " + failed.commit() + ")");
         case Outcome.Interrupted _ -> () -> "interrompu";
       };
-    } catch (RepositoryNotFoundException | UnknownRefException | ProjectDetectionException refusal) {
+    } catch (RepositoryNotFoundException | RepositoryTooLargeException | RepositoryExtractionException
+        | UnknownRefException | ProjectDetectionException refusal) {
       return () -> {
         spec.commandLine().getErr().println(refusal.getMessage());
         return failure(project, refusal.getMessage());
