@@ -13,10 +13,10 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 
-# Rappel : pour chaque image de base du Dockerfile (Java LTS 17, 21, 25), dit si une nouvelle empreinte existe
-# pour le même tag. Ne modifie rien : lecture seule (aucune image téléchargée). Dependabot ne suit pas ces images (D26).
-# Usage : ./infra/sandbox/verifier-images.sh
-# Code de sortie : 0 tout est à jour, 1 au moins une empreinte a changé, 2 vérification impossible.
+# Reminder: for each base image of the Dockerfile (Java LTS 17, 21, 25), tells whether a new digest exists
+# for the same tag. Changes nothing: read-only (no image is downloaded). Dependabot does not track these images (D26).
+# Usage: ./infra/sandbox/check-images.sh
+# Exit code: 0 everything is up to date, 1 at least one digest has changed, 2 the check could not be done.
 set -euo pipefail
 
 dockerfile="$(cd "$(dirname "$0")" && pwd)/Dockerfile"
@@ -26,24 +26,24 @@ checked=0
 while read -r image pinned; do
   checked=$((checked + 1))
   if ! current="$(docker buildx imagetools inspect --format '{{.Manifest.Digest}}' "$image" 2>/dev/null)" || [ -z "$current" ]; then
-    echo "Impossible de lire l'empreinte de $image (Docker ou réseau)." >&2
+    echo "Cannot read the digest of $image (Docker or network)." >&2
     exit 2
   fi
   if [ "$current" = "$pinned" ]; then
-    echo "À jour       : $image"
+    echo "Up to date: $image"
   else
-    echo "Nouvelle empreinte : $image"
-    echo "  actuelle dans le Dockerfile : $pinned"
-    echo "  publiée                     : $current"
+    echo "New digest: $image"
+    echo "  in the Dockerfile: $pinned"
+    echo "  published:         $current"
     outdated=1
   fi
 done < <(sed -n 's/^FROM \([^@ ]*\)@\(sha256:[0-9a-f]*\) AS jdk.*/\1 \2/p' "$dockerfile")
 
 if [ "$checked" -eq 0 ]; then
-  echo "Aucune image trouvée dans $dockerfile." >&2
+  echo "No image found in $dockerfile." >&2
   exit 2
 fi
 if [ "$outdated" -eq 1 ]; then
-  echo "Pour mettre à jour : remplacer l'empreinte dans infra/sandbox/Dockerfile, reconstruire les images (voir README), puis lancer mvnw verify."
+  echo "To update: replace the digest in infra/sandbox/Dockerfile, rebuild the images (see README), then run mvnw verify."
 fi
 exit "$outdated"

@@ -14,7 +14,7 @@
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 # Serveur SonarQube local de GQS : SonarQube Community Build + PostgreSQL.
-# Démarrage : demarrer-sonar.ps1 (PC) ou demarrer-sonar.sh (Mac, Linux).
+# Démarrage : start-sonar.ps1 (PC) ou start-sonar.sh (Mac, Linux).
 # Les mots de passe viennent du fichier .env, jamais commité (modèle : .env.example).
 
 # Préfixe des volumes et du réseau (gqs-sonar_…), indépendant du nom du dossier.

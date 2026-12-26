@@ -94,7 +94,7 @@ public final class SonarClient {
     JsonNode status = get("/api/system/status");
     if (!"UP".equals(status.path("status").asString())) {
       throw new AnalysisException("Sonar n'est pas prêt (état : " + status.path("status").asString("inconnu")
-          + "). Démarrez-le : infra/sonar/demarrer-sonar.ps1 (ou .sh) et attendez qu'il réponde.");
+          + "). Démarrez-le : infra/sonar/start-sonar.ps1 (ou .sh) et attendez qu'il réponde.");
     }
     if (!get("/api/authentication/validate").path("valid").asBoolean(false)) {
       throw new AnalysisException("Jeton Sonar refusé : vérifiez la variable " + SonarToken.VARIABLE + ".");
@@ -332,7 +332,7 @@ public final class SonarClient {
       }
       return Optional.of(json.readTree(body));
     } catch (IOException e) {
-      throw new AnalysisException("Sonar est injoignable à " + baseUrl + " : démarrez-le avec infra/sonar/demarrer-sonar.", e);
+      throw new AnalysisException("Sonar est injoignable à " + baseUrl + " : démarrez-le avec infra/sonar/start-sonar.", e);
     } catch (JacksonException e) {
       throw new AnalysisException("Réponse de Sonar illisible.", e);
     } catch (InterruptedException e) {

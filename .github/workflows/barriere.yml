@@ -53,7 +53,7 @@ jobs:
       run: sudo sysctl -w vm.max_map_count=524288 fs.file-max=131072
 
     - name: Démarrer SonarQube
-      run: ./infra/sonar/demarrer-sonar.sh
+      run: ./infra/sonar/start-sonar.sh
 
     # Sonar neuf : compte admin/admin. On change son mot de passe, puis on crée un User Token.
     # Les deux valeurs sont masquées dans les journaux.
@@ -71,22 +71,22 @@ jobs:
 
     - name: Refuser un jeton faux
       run: |
-        if SONAR_TOKEN=faux ./infra/sonar/creer-barriere-gqs.sh 2> erreur.txt; then
+        if SONAR_TOKEN=faux ./infra/sonar/create-gqs-gate.sh 2> erreur.txt; then
           echo "Le script aurait dû échouer avec un jeton faux." >&2
           exit 1
         fi
-        grep -q "Jeton Sonar refusé" erreur.txt
+        grep -q "Sonar token refused" erreur.txt
 
     - name: Créer la barrière (bash)
-      run: ./infra/sonar/creer-barriere-gqs.sh
+      run: ./infra/sonar/create-gqs-gate.sh
 
     - name: Relancer (PowerShell)
       shell: pwsh
-      run: ./infra/sonar/creer-barriere-gqs.ps1
+      run: ./infra/sonar/create-gqs-gate.ps1
 
     - name: Comparer la barrière au fichier des seuils
       run: |
-        expected="$(grep -v '^[[:space:]]*#' infra/sonar/barriere-gqs.conditions | awk 'NF { print $1, $2, $3 }' | sort)"
+        expected="$(grep -v '^[[:space:]]*#' infra/sonar/gqs-gate.conditions | awk 'NF { print $1, $2, $3 }' | sort)"
         actual="$(curl -sSf -H "Authorization: Bearer $SONAR_TOKEN" "$SONAR_URL/api/qualitygates/show?name=GQS" |
           jq -r '.conditions[] | "\(.metric) \(.op) \(.error)"' | sort)"
         diff <(echo "$expected") <(echo "$actual")

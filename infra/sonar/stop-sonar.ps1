@@ -13,11 +13,11 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Arrête le serveur SonarQube local de GQS, en gardant ses données (volumes Docker).
-# Usage : .\infra\sonar\arreter-sonar.ps1
+# Stops the local SonarQube server of GQS and keeps its data (Docker volumes).
+# Usage: .\infra\sonar\stop-sonar.ps1
 
 $ErrorActionPreference = 'Stop'
 docker compose --project-directory $PSScriptRoot stop
 if ($LASTEXITCODE -ne 0) {
-    throw 'docker compose stop a échoué.'
+    throw 'docker compose stop failed.'
 }

@@ -14,9 +14,9 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Démarre le serveur SonarQube local de GQS et attend qu'il soit prêt.
-# Usage : ./infra/sonar/demarrer-sonar.sh
-# Sous Linux, SonarQube demande au préalable : sudo sysctl -w vm.max_map_count=524288
+# Starts the local SonarQube server of GQS and waits until it is ready.
+# Usage: ./infra/sonar/start-sonar.sh
+# On Linux, SonarQube first needs: sudo sysctl -w vm.max_map_count=524288
 set -euo pipefail
 
 SONAR_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -24,17 +24,17 @@ ENV_FILE="$SONAR_DIR/.env"
 STATUS_URL="http://localhost:9000/api/system/status"
 TIMEOUT_SECONDS=300
 
-# Crée .env depuis le modèle, avec un mot de passe de base tiré au hasard.
+# Creates .env from the template, with a random database password.
 create_env_file() {
   local password
-  # Une source finie : avec pipefail, « tr </dev/urandom | head » échoue (tube coupé).
+  # A finite source: with pipefail, "tr </dev/urandom | head" fails (broken pipe).
   password="$(head -c 48 /dev/urandom | base64 | LC_ALL=C tr -dc 'A-Za-z0-9')"
   password="${password:0:32}"
   sed "s/^SONAR_DB_PASSWORD=.*/SONAR_DB_PASSWORD=$password/" "$SONAR_DIR/.env.example" >"$ENV_FILE"
-  echo "Fichier .env créé avec un mot de passe aléatoire."
+  echo ".env file created with a random password."
 }
 
-# Attend que le serveur réponde UP, ou s'arrête en erreur après le délai.
+# Waits until the server answers UP, or stops with an error after the timeout.
 wait_sonar_up() {
   local elapsed=0 status
   while [[ "$elapsed" -lt "$TIMEOUT_SECONDS" ]]; do
@@ -46,18 +46,18 @@ wait_sonar_up() {
     sleep 5
     elapsed=$((elapsed + 5))
   done
-  echo "SonarQube n'est pas prêt après ${TIMEOUT_SECONDS} s. Voir : docker compose logs sonarqube" >&2
+  echo "SonarQube is not ready after ${TIMEOUT_SECONDS} s. See: docker compose logs sonarqube" >&2
   return 1
 }
 
 if ! command -v docker >/dev/null 2>&1; then
-  echo "Docker est introuvable. Installer Docker, puis relancer ce script." >&2
+  echo "Docker was not found. Install Docker, then run this script again." >&2
   exit 1
 fi
 [[ -f "$ENV_FILE" ]] || create_env_file
 
 docker compose --project-directory "$SONAR_DIR" up -d
 
-echo "Attente du démarrage de SonarQube (1 à 3 minutes)…"
+echo "Waiting for SonarQube to start (1 to 3 minutes)…"
 version="$(wait_sonar_up)"
-echo "SonarQube $version est prêt : http://localhost:9000"
+echo "SonarQube $version is ready: http://localhost:9000"

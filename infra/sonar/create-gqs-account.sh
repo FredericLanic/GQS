@@ -13,14 +13,14 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-# Crée le compte technique « gqs-analyse » dans SonarQube et un jeton pour lui : celui que GQS utilise (variable
-# GQS_SONAR_TOKEN). Le compte n'est PAS administrateur : il peut seulement lancer des analyses et créer des projets.
-# Le jeton administrateur de .env ne sert qu'à lancer ce script : ne jamais le donner à GQS.
-# Le script peut être relancé : le compte est gardé, et un nouveau jeton remplace l'ancien (un jeton ne se relit pas).
-# Le jeton est écrit seul sur la sortie standard, une seule fois ; les messages vont sur la sortie d'erreur.
-# Jeton administrateur : variable SONAR_TOKEN, sinon ligne SONAR_TOKEN=… de infra/sonar/.env (User Token, `squ_`).
-# Adresse : variable SONAR_URL, sinon http://localhost:9000.
-# Usage : ./infra/sonar/creer-compte-gqs.sh
+# Creates the technical account "gqs-analyse" in SonarQube and a token for it: the one GQS uses (GQS_SONAR_TOKEN
+# variable). The account is NOT an administrator: it can only run analyses and create projects.
+# The administrator token of .env is only used to run this script: never give it to GQS.
+# The script can be run again: the account is kept, and a new token replaces the old one (a token cannot be read again).
+# The token is printed alone on standard output, only once; messages go to standard error.
+# Administrator token: SONAR_TOKEN variable, otherwise the SONAR_TOKEN=… line of infra/sonar/.env (User Token, `squ_`).
+# Address: SONAR_URL variable, otherwise http://localhost:9000.
+# Usage: ./infra/sonar/create-gqs-account.sh
 set -euo pipefail
 
 LOGIN="gqs-analyse"
@@ -33,7 +33,7 @@ fail() {
   exit 1
 }
 
-# Renvoie le jeton administrateur, depuis l'environnement ou le fichier .env, et s'arrête s'il manque.
+# Returns the administrator token, from the environment or the .env file, and stops if it is missing.
 read_admin_token() {
   if [[ -n "${SONAR_TOKEN:-}" ]]; then
     printf '%s' "$SONAR_TOKEN"
@@ -43,23 +43,23 @@ read_admin_token() {
   if [[ -f "$SONAR_DIR/.env" ]]; then
     token="$(sed -n 's/^SONAR_TOKEN=//p' "$SONAR_DIR/.env" | head -1 | tr -d '\r[:space:]')"
   fi
-  [[ -n "$token" ]] || fail "Jeton administrateur introuvable : définir SONAR_TOKEN, ou ajouter SONAR_TOKEN=… dans $SONAR_DIR/.env."
+  [[ -n "$token" ]] || fail "Administrator token not found: set SONAR_TOKEN, or add SONAR_TOKEN=… to $SONAR_DIR/.env."
   printf '%s' "$token"
 }
 
-# Traduit un code HTTP d'échec de l'API Sonar en un message clair.
+# Turns a failed HTTP code of the Sonar API into a clear message.
 sonar_error_message() {
   local status="$1" body="$2"
   case "$status" in
-    000) echo "SonarQube injoignable sur $SONAR_URL. Est-il démarré (demarrer-sonar) ?" ;;
-    401) echo "Jeton administrateur refusé : il est faux ou expiré." ;;
-    403) echo "Droit d'administration manquant : utiliser un jeton de type User Token d'un administrateur." ;;
-    *) echo "Erreur SonarQube $status : $body" ;;
+    000) echo "SonarQube cannot be reached at $SONAR_URL. Is it started (start-sonar)?" ;;
+    401) echo "Administrator token refused: it is wrong or expired." ;;
+    403) echo "Administration permission missing: use a User Token of an administrator." ;;
+    *) echo "SonarQube error $status: $body" ;;
   esac
 }
 
-# Appelle l'API Sonar et écrit la réponse ; « sonar_api GET|POST chemin [clé=valeur…] ».
-# Le jeton passe par un fichier de configuration curl lu sur l'entrée standard, jamais en argument.
+# Calls the Sonar API and prints the answer; "sonar_api GET|POST path [key=value…]".
+# The token goes through a curl configuration file read on standard input, never as an argument.
 sonar_api() {
   local method="$1" path="$2"
   shift 2
@@ -80,16 +80,16 @@ sonar_api() {
 
 ADMIN_TOKEN="$(read_admin_token)"
 
-# Le résultat est lu d'abord : une erreur de l'API arrête le script, au lieu d'être prise pour « compte absent ».
+# The result is read first: an API error stops the script, instead of being taken for "no such account".
 users="$(sonar_api GET api/users/search "q=$LOGIN")"
 if ! grep -q "\"login\":\"$LOGIN\"" <<<"$users"; then
-  # Mot de passe tiré au hasard et jeté : le compte ne sert qu'avec son jeton.
+  # Random password, thrown away: the account is only used with its token.
   password="Gqs-$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n')-A1"
   sonar_api POST api/users/create "login=$LOGIN" "name=GQS analyse" "password=$password" >/dev/null
-  echo "Compte $LOGIN créé." >&2
+  echo "Account $LOGIN created." >&2
 fi
 
-# « scan » : lancer des analyses ; « provisioning » : créer des projets. Pas d'administration.
+# "scan": run analyses; "provisioning": create projects. No administration.
 sonar_api POST api/permissions/add_user "login=$LOGIN" "permission=scan" >/dev/null
 sonar_api POST api/permissions/add_user "login=$LOGIN" "permission=provisioning" >/dev/null
 
@@ -99,8 +99,8 @@ if grep -q "\"name\":\"$TOKEN_NAME\"" <<<"$tokens"; then
 fi
 generated="$(sonar_api POST api/user_tokens/generate "login=$LOGIN" "name=$TOKEN_NAME" "type=USER_TOKEN")"
 gqs_token="$(sed -n 's/.*"token":"\([^"]*\)".*/\1/p' <<<"$generated")"
-[[ -n "$gqs_token" ]] || fail "SonarQube n'a pas renvoyé de jeton."
+[[ -n "$gqs_token" ]] || fail "SonarQube did not return a token."
 
-echo "Compte $LOGIN prêt (analyse et création de projets, sans administration)." >&2
-echo "Jeton ci-dessous, affiché une seule fois : le mettre dans la variable GQS_SONAR_TOKEN." >&2
+echo "Account $LOGIN ready (analysis and project creation, no administration)." >&2
+echo "Token below, shown only once: put it in the GQS_SONAR_TOKEN variable." >&2
 printf '%s\n' "$gqs_token"
