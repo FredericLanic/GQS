@@ -1,0 +1,30 @@
+# W1b : l'API web
+
+Date : 26/12/2026. Deuxième moitié de W1 (décisions D51 et D52).
+
+## Objectif
+Envoyer un dépôt à GQS par HTTP et suivre sa demande jusqu'au verdict, sans ouvrir GQS au réseau.
+
+## Ce qui a été fait
+- Module `gqs-web` : Spring Boot 4.2.1, un jar lançable `gqs-web.jar`.
+- `POST /api/analyses` et `GET /api/analyses/{id}`.
+- Protections : écoute sur ce poste seulement, `Host` et `Origin` vérifiés, JSON seul, corps limité, messages fixes.
+- `UnreadableRequestException` : une demande illisible se distingue d'une file inaccessible.
+- `jackson-bom` est importé avant Spring Boot, sinon deux versions de Jackson se mélangent.
+
+## Vérifications
+- Tests de la vraie API, avec des requêtes écrites à la main : ajout, suivi, chaque code d'erreur, autre `Host`, autre
+  `Origin`, corps trop grand annoncé ou en morceaux, jeton dans l'adresse ni renvoyé ni journalisé.
+- Vrai jar, sur une file à part : démarrage, ajout et suivi ; refus de `0.0.0.0` ; `application.properties` du dossier
+  courant ignoré ; SQLite et Flyway marchent dans le jar.
+- Bac à sable (réseau fermé et proxy de GQS) : l'API n'est jointe ni directement ni par le proxy (403). Témoin : un
+  conteneur ordinaire la joint.
+- Relecture `gqs-reviewer`, points corrigés : couverture de la classe de démarrage, forme des réponses d'erreur échappées
+  (`ErrorEndpoint`), tests manquants.
+- `mvnw verify` complet, avec `-DforkCount=2` : 689 tests, 5 sautés, aucun échec, en 3 min 37. Pas encore lancé sous
+  Linux : la CI le fera sur la PR.
+
+## Limites
+- Aucune analyse n'est lancée : il faut lancer `gqs process` (le worker viendra en W2).
+- Sans comptes, tout programme du poste peut appeler l'API, y compris un conteneur Docker ordinaire avec réseau (constaté avec Docker Desktop).
+- Une requête HTTP mal formée reçoit la page d'erreur HTML de Tomcat, sans détail.
