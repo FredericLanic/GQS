@@ -43,7 +43,7 @@ class AddCommandTest {
   private final StringWriter err = new StringWriter();
   private final List<String> requests = new ArrayList<>();
 
-  /** {@code gqs ajoute} n'a besoin que de la file : aucun autre branchement n'est appelé. */
+  /** {@code gqs add} n'a besoin que de la file : aucun autre branchement n'est appelé. */
   private int run(ProjectQueue queue, String... arguments) {
     CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, queue, null));
     command.setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
@@ -59,7 +59,7 @@ class AddCommandTest {
 
   @Test
   void addsTheDefaultBranchToTheQueue() {
-    int exitCode = run(answering(new QueueAddition(3, false)), "ajoute", URL);
+    int exitCode = run(answering(new QueueAddition(3, false)), "add", URL);
 
     assertThat(exitCode).isZero();
     assertThat(requests).containsExactly("owner/repo HEAD");
@@ -68,7 +68,7 @@ class AddCommandTest {
 
   @Test
   void saysThatTheRequestWasAlreadyWaiting() {
-    int exitCode = run(answering(new QueueAddition(1, true)), "ajoute", URL, "--ref", "main");
+    int exitCode = run(answering(new QueueAddition(1, true)), "add", URL, "--ref", "main");
 
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("Déjà en attente : owner/repo (main), n° 1");
@@ -76,7 +76,7 @@ class AddCommandTest {
 
   @Test
   void refusesAnAddressThatIsNotAGitHubRepository() {
-    int exitCode = run(answering(new QueueAddition(1, false)), "ajoute", "https://example.org/owner/repo");
+    int exitCode = run(answering(new QueueAddition(1, false)), "add", "https://example.org/owner/repo");
 
     assertThat(exitCode).isEqualTo(CommandLine.ExitCode.USAGE);
     assertThat(requests).isEmpty();
@@ -88,13 +88,13 @@ class AddCommandTest {
       throw new QueueException("File d'attente impossible à lire ou à écrire : queue.db", null);
     });
 
-    int exitCode = run(broken, "ajoute", URL);
+    int exitCode = run(broken, "add", URL);
 
     assertThat(exitCode).isEqualTo(CommandLine.ExitCode.SOFTWARE);
     assertThat(err.toString()).isEqualToIgnoringNewLines("File d'attente impossible à lire ou à écrire : queue.db");
   }
 
-  /** Une file où l'on ne peut qu'ajouter : {@code gqs ajoute} ne doit rien y prendre. */
+  /** Une file où l'on ne peut qu'ajouter : {@code gqs add} ne doit rien y prendre. */
   private record AddingQueue(BiFunction<RepositoryUrl, GitRef, QueueAddition> addition) implements ProjectQueue {
 
     @Override

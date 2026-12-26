@@ -73,7 +73,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
-class TreatCommandTest {
+class ProcessCommandTest {
 
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
   private static final RepositoryUrl FIRST = new RepositoryUrl("owner", "first");
@@ -107,7 +107,7 @@ class TreatCommandTest {
 
   @Test
   void judgesEveryRepositoryThenStops() throws SQLException {
-    int exitCode = run("traite");
+    int exitCode = run("process");
 
     assertThat(exitCode).isZero();
     assertThat(cloned).containsExactly(FIRST, SECOND);
@@ -118,10 +118,10 @@ class TreatCommandTest {
 
   @Test
   void saysThatTheQueueIsEmptyWithoutNeedingSonar() {
-    run("traite");
+    run("process");
     sonarDown = true;
 
-    int exitCode = run("traite");
+    int exitCode = run("process");
 
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("La file d'attente est vide.");
@@ -134,7 +134,7 @@ class TreatCommandTest {
       throw new AnalysisException("Gitleaks a échoué.");
     };
 
-    int exitCode = run("traite");
+    int exitCode = run("process");
 
     assertThat(exitCode).isZero();
     assertThat(statuses()).containsExactly("DONE UNCERTAIN", "DONE PUBLISHABLE");
@@ -145,7 +145,7 @@ class TreatCommandTest {
     atAnalysis.put(FIRST, () -> gate = GateStatus.FAILED);
     atAnalysis.put(SECOND, () -> gate = GateStatus.PASSED);
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).containsExactly("DONE REJECTED", "DONE PUBLISHABLE");
   }
 
@@ -156,7 +156,7 @@ class TreatCommandTest {
       throw new AnalysisException("Gitleaks a échoué (code 1).");
     };
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
 
@@ -165,7 +165,7 @@ class TreatCommandTest {
     builds.put(FIRST, BuildStatus.BUILD_FAILED);
     atBuild = () -> sonarDown = true;
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
 
@@ -174,7 +174,7 @@ class TreatCommandTest {
     builds.put(FIRST, BuildStatus.BUILD_FAILED);
     atBuild = this::interrupt;
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).containsExactly(FIRST);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
@@ -185,7 +185,7 @@ class TreatCommandTest {
       throw new AnalysisException("Le scanner Sonar a échoué (code 125) : network gqs-sonar_scan not found");
     });
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).containsExactly(FIRST);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
@@ -194,7 +194,7 @@ class TreatCommandTest {
   void marksAFailedBuildAndGoesOn() throws SQLException {
     builds.put(FIRST, BuildStatus.BUILD_FAILED);
 
-    int exitCode = run("traite");
+    int exitCode = run("process");
 
     assertThat(exitCode).isZero();
     assertThat(statuses()).containsExactly(
@@ -207,7 +207,7 @@ class TreatCommandTest {
       throw new RepositoryNotFoundException(FIRST, null);
     });
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).containsExactly("FAILED Dépôt introuvable ou privé : owner/first", "DONE PUBLISHABLE");
     assertThat(err.toString()).contains("Dépôt introuvable ou privé : owner/first");
   }
@@ -218,7 +218,7 @@ class TreatCommandTest {
       throw new RepositoryTooLargeException(FIRST, "plus de 1024 Mo de fichiers", null);
     });
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).containsExactly(
         "FAILED Dépôt trop gros : owner/first (plus de 1024 Mo de fichiers)", "DONE PUBLISHABLE");
   }
@@ -229,7 +229,7 @@ class TreatCommandTest {
       throw new RepositoryExtractionException(FIRST, null);
     });
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).first().asString().startsWith("FAILED Dépôt impossible à extraire");
     assertThat(statuses()).last().isEqualTo("DONE PUBLISHABLE");
   }
@@ -243,7 +243,7 @@ class TreatCommandTest {
       throw new UnknownRefException(SECOND, new GitRef("main"));
     });
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).allMatch(status -> status.startsWith("FAILED"));
   }
 
@@ -253,10 +253,10 @@ class TreatCommandTest {
       throw new RepositoryFetchException("Clone impossible", null);
     });
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).containsExactly(FIRST, SECOND, FIRST);
     assertThat(statuses()).containsExactly("WAITING", "DONE PUBLISHABLE");
     assertThat(out.toString()).contains("Demandes traitées : 1");
@@ -268,7 +268,7 @@ class TreatCommandTest {
       throw new SandboxException("Docker est-il installé ?", null);
     });
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
 
@@ -279,7 +279,7 @@ class TreatCommandTest {
       throw new RepositoryAnalysisException("Le scanner Sonar a échoué (code 1) : Sonar est injoignable");
     });
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).containsExactly(FIRST);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
@@ -290,7 +290,7 @@ class TreatCommandTest {
       throw new RepositoryAnalysisException("Le scanner Sonar a échoué (code 1) :\ndétail");
     });
 
-    assertThat(run("traite")).isZero();
+    assertThat(run("process")).isZero();
     assertThat(statuses()).containsExactly("FAILED Le scanner Sonar a échoué (code 1) :\ndétail", "DONE PUBLISHABLE");
   }
 
@@ -298,7 +298,7 @@ class TreatCommandTest {
   void takesNothingWhenSonarIsAlreadyDown() throws SQLException {
     sonarDown = true;
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).isEmpty();
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
@@ -310,7 +310,7 @@ class TreatCommandTest {
       throw new AnalysisException("Gitleaks a échoué (code 137).");
     };
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(cloned).containsExactly(FIRST);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
@@ -322,7 +322,7 @@ class TreatCommandTest {
       throw new UnsupportedProjectException("Pas de pom.xml");
     });
 
-    assertThat(run("traite")).isEqualTo(1);
+    assertThat(run("process")).isEqualTo(1);
     assertThat(statuses()).containsExactly("WAITING", "WAITING");
   }
 
@@ -331,7 +331,7 @@ class TreatCommandTest {
     Path verdict = Files.writeString(folder.resolve("verdict.json"), "le verdict de l'autre analyse");
 
     new AnalysisLock(folder.resolve("analyse.lock")).whileHeld(new PrintWriter(err), () -> {
-      assertThat(run("traite")).isEqualTo(1);
+      assertThat(run("process")).isEqualTo(1);
       assertThat(run("analyse", "https://github.com/owner/first", "--json", verdict.toString())).isEqualTo(1);
       return 0;
     });

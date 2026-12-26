@@ -16,7 +16,7 @@
 # Sans -Supprimer, le script MONTRE seulement ce qu'il supprimerait. Les autres projets de Sonar ne sont jamais touchés,
 # et un projet GQS jamais analysé est montré mais gardé.
 # Supprimer un projet efface son historique et les points sensibles déjà revus ; GQS le recrée à la prochaine analyse.
-# Ne pas lancer avec -Supprimer pendant « gqs analyse » ou « gqs traite ».
+# Ne pas lancer avec -Supprimer pendant « gqs analyse » ou « gqs process ».
 # Jeton administrateur : variable d'environnement SONAR_TOKEN, sinon ligne SONAR_TOKEN=… de infra/sonar/.env (User Token, squ_).
 # Le compte gqs-analyse ne peut rien supprimer, et ce script ne change pas ses droits.
 # Adresse : variable SONAR_URL, sinon http://localhost:9000.
