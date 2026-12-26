@@ -140,37 +140,37 @@ la couverture de chaque langage mesuré (ligne « Par langage »).
 
 ## La file d'attente
 
-`gqs ajoute` met un dépôt en attente, sans rien télécharger ni analyser (ni Docker ni Sonar) :
+`gqs add` met un dépôt en attente, sans rien télécharger ni analyser (ni Docker ni Sonar) :
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
-| `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar ajoute <url>` | `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar ajoute <url>` |
+| `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar add <url>` | `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar add <url>` |
 
 L'option `--ref=<ref>` choisit une branche, une étiquette ou un commit ; son existence n'est pas vérifiée à l'ajout.
 Un même dépôt (majuscules ignorées) et une même référence déjà en attente ne sont pas ajoutés deux fois : GQS répond
 « Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est un fichier SQLite,
 `~/.gqs/queue.db`. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée.
 
-`gqs traite` (sans argument) juge les dépôts de la file un par un, comme `gqs analyse`, puis s'arrête avec un résumé. Il
+`gqs process` (sans argument) juge les dépôts de la file un par un, comme `gqs analyse`, puis s'arrête avec un résumé. Il
 lui faut Docker, Sonar et le jeton, sauf si la file est vide. Le verdict de chaque dépôt est gardé dans la file, avec le
 commit jugé et le même JSON que `--json`.
 
-| Ce qui arrive | Ce que fait `gqs traite` |
+| Ce qui arrive | Ce que fait `gqs process` |
 |---|---|
 | Verdict, quel qu'il soit (même `refusé`) | Le garde, puis passe au suivant |
 | Dépôt ou référence introuvable, dépôt trop gros ou nom de fichier interdit ou trop long, projet non pris en charge, build ou tests en échec, scanner en échec ou mesures impossibles alors que Docker et Sonar répondent | Note l'échec et sa raison, puis passe au suivant |
 | Panne : Docker, Sonar, réseau pendant le clone, durée du clone dépassée | S'arrête ; le dépôt reste en attente |
 | Ctrl+C ou arrêt brutal | S'arrête (code 130) ; le dépôt reste en attente, rien n'est enregistré pour lui |
 
-Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs traite`, plusieurs fois si la panne revient. Une demande notée
-en échec peut être remise dans la file avec `gqs ajoute`. Code de sortie : 0 si toute la file a été traitée, même avec des
+Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs process`, plusieurs fois si la panne revient. Une demande notée
+en échec peut être remise dans la file avec `gqs add`. Code de sortie : 0 si toute la file a été traitée, même avec des
 dépôts refusés ; 1 si une panne l'a arrêtée.
 
 **Taille d'un dépôt :** au plus 1 Go à télécharger (historique compris), 1 Go de fichiers et 100 000 fichiers et dossiers.
 Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 
-**Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs traite` tourne déjà, l'autre commande le dit et
-s'arrête avec le code 1. `gqs ajoute` marche à tout moment.
+**Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs process` tourne déjà, l'autre commande le dit et
+s'arrête avec le code 1. `gqs add` marche à tout moment.
 
 ## Serveur SonarQube local
 
@@ -232,7 +232,7 @@ utilise le jeton d'administration (`SONAR_TOKEN` dans `infra/sonar/.env`) ; les 
 | Supprimer | `… -Supprimer` | `… --supprimer` |
 
 Supprimer un projet efface son historique et les points sensibles déjà revus dans Sonar, et c'est définitif. Les verdicts de
-la file restent, et une nouvelle analyse recrée le projet. Ne pas supprimer pendant `gqs analyse` ou `gqs traite`.
+la file restent, et une nouvelle analyse recrée le projet. Ne pas supprimer pendant `gqs analyse` ou `gqs process`.
 
 ## Barrière qualité « GQS »
 
