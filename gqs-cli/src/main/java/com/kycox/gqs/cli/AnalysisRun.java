@@ -53,7 +53,7 @@ import picocli.CommandLine;
 
 /**
  * Le déroulement d'une analyse : clone, build dans le bac à sable, Sonar, contrôles de sécurité, puis verdict. Commun à
- * {@code gqs analyse} et {@code gqs traite}, qui font chacun ce qu'ils veulent du résultat.
+ * {@code gqs analyse} et {@code gqs process}, qui font chacun ce qu'ils veulent du résultat.
  */
 final class AnalysisRun {
 

@@ -25,8 +25,8 @@ import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
-/** {@code gqs ajoute <url>} : met un dépôt dans la file d'attente, sans rien télécharger ni analyser. */
-@Command(name = "ajoute", description = "Ajoute un dépôt GitHub public à la file d'attente, sans l'analyser.")
+/** {@code gqs add <url>} : met un dépôt dans la file d'attente, sans rien télécharger ni analyser. */
+@Command(name = "add", description = "Ajoute un dépôt GitHub public à la file d'attente, sans l'analyser.")
 final class AddCommand implements Callable<Integer> {
 
   private final ProjectQueue queue;

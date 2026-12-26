@@ -16,7 +16,7 @@
 # Without -Delete, the script only SHOWS what it would delete. The other Sonar projects are never touched,
 # and a GQS project that was never analysed is shown but kept.
 # Deleting a project erases its history and the hotspots already reviewed; GQS creates it again at the next analysis.
-# Do not run with -Delete while "gqs analyse" or "gqs traite" is running.
+# Do not run with -Delete while "gqs analyse" or "gqs process" is running.
 # Administrator token: SONAR_TOKEN environment variable, otherwise the SONAR_TOKEN=… line of infra/sonar/.env (User Token, squ_).
 # The gqs-analyse account cannot delete anything, and this script does not change its permissions.
 # Address: SONAR_URL variable, otherwise http://localhost:9000.
