@@ -14,8 +14,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Arrête le serveur SonarQube local de GQS, en gardant ses données (volumes Docker).
-# Usage : ./infra/sonar/arreter-sonar.sh
+# Stops the local SonarQube server of GQS and keeps its data (Docker volumes).
+# Usage: ./infra/sonar/stop-sonar.sh
 set -euo pipefail
 
 docker compose --project-directory "$(cd "$(dirname "$0")" && pwd)" stop

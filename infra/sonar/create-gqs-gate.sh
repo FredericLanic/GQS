@@ -14,16 +14,16 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Crée ou met à jour la barrière qualité « GQS » dans SonarQube, puis en fait la barrière par défaut.
-# Les seuils viennent de barriere-gqs.conditions. Le script peut être relancé : le résultat est le même.
-# Jeton : variable d'environnement SONAR_TOKEN, sinon ligne SONAR_TOKEN=… de infra/sonar/.env.
-# Adresse : variable SONAR_URL, sinon http://localhost:9000.
-# Usage : ./infra/sonar/creer-barriere-gqs.sh
+# Creates or updates the "GQS" quality gate in SonarQube, then makes it the default gate.
+# The thresholds come from gqs-gate.conditions. The script can be run again: the result is the same.
+# Token: SONAR_TOKEN environment variable, otherwise the SONAR_TOKEN=… line of infra/sonar/.env.
+# Address: SONAR_URL variable, otherwise http://localhost:9000.
+# Usage: ./infra/sonar/create-gqs-gate.sh
 set -euo pipefail
 
 GATE_NAME="GQS"
 SONAR_DIR="$(cd "$(dirname "$0")" && pwd)"
-CONDITIONS_FILE="$SONAR_DIR/barriere-gqs.conditions"
+CONDITIONS_FILE="$SONAR_DIR/gqs-gate.conditions"
 SONAR_URL="${SONAR_URL:-http://localhost:9000}"
 
 fail() {
@@ -31,7 +31,7 @@ fail() {
   exit 1
 }
 
-# Renvoie le jeton Sonar, depuis l'environnement ou le fichier .env, et s'arrête s'il manque.
+# Returns the Sonar token, from the environment or the .env file, and stops if it is missing.
 read_sonar_token() {
   if [[ -n "${SONAR_TOKEN:-}" ]]; then
     printf '%s' "$SONAR_TOKEN"
@@ -41,23 +41,23 @@ read_sonar_token() {
   if [[ -f "$SONAR_DIR/.env" ]]; then
     token="$(sed -n 's/^SONAR_TOKEN=//p' "$SONAR_DIR/.env" | head -1 | tr -d '\r[:space:]')"
   fi
-  [[ -n "$token" ]] || fail "Jeton Sonar introuvable : définir SONAR_TOKEN, ou ajouter SONAR_TOKEN=… dans $SONAR_DIR/.env."
+  [[ -n "$token" ]] || fail "Sonar token not found: set SONAR_TOKEN, or add SONAR_TOKEN=… to $SONAR_DIR/.env."
   printf '%s' "$token"
 }
 
-# Traduit un code HTTP d'échec de l'API Sonar en un message clair.
+# Turns a failed HTTP code of the Sonar API into a clear message.
 sonar_error_message() {
   local status="$1" body="$2"
   case "$status" in
-    000) echo "SonarQube injoignable sur $SONAR_URL. Est-il démarré (demarrer-sonar) ?" ;;
-    401) echo "Jeton Sonar refusé : il est faux ou expiré." ;;
-    403) echo "Droit « Administer Quality Gates » manquant : utiliser un jeton de type User Token d'un administrateur." ;;
-    *) echo "Erreur SonarQube $status : $body" ;;
+    000) echo "SonarQube cannot be reached at $SONAR_URL. Is it started (start-sonar)?" ;;
+    401) echo "Sonar token refused: it is wrong or expired." ;;
+    403) echo "'Administer Quality Gates' permission missing: use a User Token of an administrator." ;;
+    *) echo "SonarQube error $status: $body" ;;
   esac
 }
 
-# Appelle l'API Sonar et écrit la réponse ; « sonar_api GET|POST chemin [clé=valeur…] ».
-# Le jeton passe par un fichier de configuration curl lu sur l'entrée standard, jamais en argument.
+# Calls the Sonar API and prints the answer; "sonar_api GET|POST path [key=value…]".
+# The token goes through a curl configuration file read on standard input, never as an argument.
 sonar_api() {
   local method="$1" path="$2"
   shift 2
@@ -76,32 +76,32 @@ sonar_api() {
   printf '%s' "$body"
 }
 
-# Écrit les conditions du fichier de seuils, une par ligne : « métrique opérateur seuil ».
+# Prints the conditions of the threshold file, one per line: "metric operator threshold".
 read_gate_conditions() {
   grep -v '^[[:space:]]*#' "$CONDITIONS_FILE" | grep '[^[:space:]]' | tr -d '\r' || true
 }
 
-# Vérifie toutes les conditions avant de toucher au serveur, pour ne jamais laisser une barrière à moitié faite.
+# Checks every condition before touching the server, so that a gate is never left half done.
 assert_gate_conditions_valid() {
   local known_metrics metric op error extra
   known_metrics="$(sonar_api GET api/metrics/search ps=500 | grep -o '"key":"[^"]*"' | cut -d'"' -f4)"
   while read -r metric op error extra; do
     [[ -n "$error" ]] && [[ -z "$extra" ]] ||
-      fail "Ligne invalide dans $CONDITIONS_FILE : « $metric $op $error $extra » (attendu : métrique opérateur seuil)."
-    grep -qx "$metric" <<<"$known_metrics" || fail "Métrique inconnue de SonarQube : $metric."
-    [[ "$op" =~ ^(GT|LT)$ ]] || fail "Opérateur invalide pour $metric : $op (GT ou LT)."
-    [[ "$error" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "Seuil invalide pour $metric : $error."
+      fail "Invalid line in $CONDITIONS_FILE: '$metric $op $error $extra' (expected: metric operator threshold)."
+    grep -qx "$metric" <<<"$known_metrics" || fail "Metric unknown to SonarQube: $metric."
+    [[ "$op" =~ ^(GT|LT)$ ]] || fail "Invalid operator for $metric: $op (GT or LT)."
+    [[ "$error" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "Invalid threshold for $metric: $error."
   done <<<"$CONDITIONS"
 }
 
-# Renvoie 0 si la barrière qualité de ce nom existe déjà.
+# Returns 0 if the quality gate of this name already exists.
 gate_exists() {
   local gates
   gates="$(sonar_api GET api/qualitygates/list)"
   grep -q "\"name\":\"$GATE_NAME\"" <<<"$gates"
 }
 
-# Écrit les identifiants des conditions actuelles de la barrière, un par ligne.
+# Prints the identifiers of the current conditions of the gate, one per line.
 current_condition_ids() {
   sonar_api GET api/qualitygates/show "name=$GATE_NAME" |
     sed -n 's/.*"conditions":\[\([^]]*\)\].*/\1/p' |
@@ -128,4 +128,4 @@ while read -r metric op error; do
 done <<<"$CONDITIONS"
 
 sonar_api POST api/qualitygates/set_as_default "name=$GATE_NAME" >/dev/null
-echo "Barrière « $GATE_NAME » prête, par défaut, avec $count conditions."
+echo "Gate '$GATE_NAME' ready, set as default, with $count conditions."

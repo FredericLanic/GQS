@@ -13,11 +13,11 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Conditions de la barrière qualité « GQS » (décision D2), sur tout le code.
-# Lues par creer-barriere-gqs.ps1 et creer-barriere-gqs.sh : c'est la seule source des seuils.
-# Format : métrique  opérateur  seuil. La barrière échoue si une condition est vraie.
-# Opérateurs : GT (plus grand que), LT (plus petit que). Notes : 1 = A, 2 = B… 5 = E.
-# Métriques du mode MQR de SonarQube (fiabilité, sécurité, maintenabilité).
+# Conditions of the "GQS" quality gate (decision D2), on all the code.
+# Read by create-gqs-gate.ps1 and create-gqs-gate.sh: the only source of the thresholds.
+# Format: metric  operator  threshold. The gate fails if a condition is true.
+# Operators: GT (greater than), LT (less than). Ratings: 1 = A, 2 = B… 5 = E.
+# Metrics of the SonarQube MQR mode (reliability, security, maintainability).
 
 software_quality_reliability_rating      GT  1
 software_quality_security_rating         GT  1

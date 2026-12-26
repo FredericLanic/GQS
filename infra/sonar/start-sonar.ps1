@@ -13,8 +13,8 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Démarre le serveur SonarQube local de GQS et attend qu'il soit prêt.
-# Usage : .\infra\sonar\demarrer-sonar.ps1
+# Starts the local SonarQube server of GQS and waits until it is ready.
+# Usage: .\infra\sonar\start-sonar.ps1
 
 $ErrorActionPreference = 'Stop'
 $SonarDir = $PSScriptRoot
@@ -22,11 +22,11 @@ $EnvFile = Join-Path $SonarDir '.env'
 $StatusUrl = 'http://localhost:9000/api/system/status'
 $TimeoutSeconds = 300
 
-# Crée .env depuis le modèle, avec un mot de passe de base tiré au hasard.
+# Creates .env from the template, with a random database password.
 function New-EnvFile {
     [CmdletBinding(SupportsShouldProcess)]
     param()
-    if (-not $PSCmdlet.ShouldProcess($EnvFile, 'Créer le fichier .env')) {
+    if (-not $PSCmdlet.ShouldProcess($EnvFile, 'Create the .env file')) {
         return
     }
     $bytes = New-Object byte[] 32
@@ -34,10 +34,10 @@ function New-EnvFile {
     $password = [Convert]::ToBase64String($bytes) -replace '[+/=]', ''
     (Get-Content (Join-Path $SonarDir '.env.example')) -replace '^SONAR_DB_PASSWORD=.*', "SONAR_DB_PASSWORD=$password" |
         Set-Content -Path $EnvFile -Encoding utf8
-    Write-Output "Fichier .env créé avec un mot de passe aléatoire."
+    Write-Output ".env file created with a random password."
 }
 
-# Renvoie l'état du serveur (UP, STARTING…), ou $null s'il ne répond pas encore.
+# Returns the server status (UP, STARTING…), or $null if it does not answer yet.
 function Get-SonarStatus {
     try {
         return Invoke-RestMethod -Uri $StatusUrl -TimeoutSec 5
@@ -46,7 +46,7 @@ function Get-SonarStatus {
     }
 }
 
-# Attend que le serveur réponde UP, ou s'arrête en erreur après le délai.
+# Waits until the server answers UP, or stops with an error after the timeout.
 function Wait-SonarUp {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $deadline) {
@@ -56,11 +56,11 @@ function Wait-SonarUp {
         }
         Start-Sleep -Seconds 5
     }
-    throw "SonarQube n'est pas prêt après $TimeoutSeconds s. Voir : docker compose logs sonarqube"
+    throw "SonarQube is not ready after $TimeoutSeconds s. See: docker compose logs sonarqube"
 }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    throw 'Docker est introuvable. Installer Docker Desktop, puis relancer ce script.'
+    throw 'Docker was not found. Install Docker Desktop, then run this script again.'
 }
 if (-not (Test-Path $EnvFile)) {
     New-EnvFile
@@ -68,9 +68,9 @@ if (-not (Test-Path $EnvFile)) {
 
 docker compose --project-directory $SonarDir up -d
 if ($LASTEXITCODE -ne 0) {
-    throw 'docker compose up a échoué.'
+    throw 'docker compose up failed.'
 }
 
-Write-Output 'Attente du démarrage de SonarQube (1 à 3 minutes)…'
+Write-Output 'Waiting for SonarQube to start (1 to 3 minutes)…'
 $status = Wait-SonarUp
-Write-Output "SonarQube $($status.version) est prêt : http://localhost:9000"
+Write-Output "SonarQube $($status.version) is ready: http://localhost:9000"

@@ -13,17 +13,17 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Rappel : pour chaque image de base du Dockerfile (Java LTS 17, 21, 25), dit si une nouvelle empreinte existe
-# pour le même tag. Ne modifie rien : lecture seule (aucune image téléchargée). Dependabot ne suit pas ces images (D26).
-# Usage : .\infra\sandbox\verifier-images.ps1
-# Code de sortie : 0 tout est à jour, 1 au moins une empreinte a changé, 2 vérification impossible.
+# Reminder: for each base image of the Dockerfile (Java LTS 17, 21, 25), tells whether a new digest exists
+# for the same tag. Changes nothing: read-only (no image is downloaded). Dependabot does not track these images (D26).
+# Usage: .\infra\sandbox\check-images.ps1
+# Exit code: 0 everything is up to date, 1 at least one digest has changed, 2 the check could not be done.
 
 $ErrorActionPreference = 'Stop'
 $dockerfile = Join-Path $PSScriptRoot 'Dockerfile'
 $pattern = '^FROM (?<image>[^@ ]+)@(?<digest>sha256:[0-9a-f]+) AS jdk'
 $images = Select-String -Path $dockerfile -Pattern $pattern
 if (-not $images) {
-    Write-Error "Aucune image trouvée dans $dockerfile."
+    Write-Error "No image found in $dockerfile."
     exit 2
 }
 
@@ -33,21 +33,21 @@ foreach ($line in $images) {
     $pinned = $line.Matches[0].Groups['digest'].Value
     $current = docker buildx imagetools inspect --format '{{.Manifest.Digest}}' $image 2>$null
     if ($LASTEXITCODE -ne 0 -or -not $current) {
-        Write-Error "Impossible de lire l'empreinte de $image (Docker ou réseau)."
+        Write-Error "Cannot read the digest of $image (Docker or network)."
         exit 2
     }
     if ($current -eq $pinned) {
-        Write-Output "À jour       : $image"
+        Write-Output "Up to date: $image"
     } else {
-        Write-Output "Nouvelle empreinte : $image"
-        Write-Output "  actuelle dans le Dockerfile : $pinned"
-        Write-Output "  publiée                     : $current"
+        Write-Output "New digest: $image"
+        Write-Output "  in the Dockerfile: $pinned"
+        Write-Output "  published:         $current"
         $outdated = $true
     }
 }
 
 if ($outdated) {
-    Write-Output 'Pour mettre à jour : remplacer l''empreinte dans infra/sandbox/Dockerfile, reconstruire les images (voir README), puis lancer mvnw verify.'
+    Write-Output 'To update: replace the digest in infra/sandbox/Dockerfile, rebuild the images (see README), then run mvnw verify.'
     exit 1
 }
 exit 0

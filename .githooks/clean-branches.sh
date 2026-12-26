@@ -14,10 +14,10 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# Lancé par le hook post-merge, donc après chaque « git pull » : sur develop, supprime les branches locales
-# dont la branche GitHub a disparu (supprimée à la fusion de la PR), si elles sont fusionnées dans develop.
-# « git branch -d » refuse une branche non fusionnée : rien n'est jamais forcé.
-# Ne bloque jamais un « git pull » : tout échec est ignoré.
+# Run by the post-merge hook, so after every "git pull": on develop, deletes the local branches whose GitHub
+# branch is gone (deleted when the PR was merged), if they are merged into develop.
+# "git branch -d" refuses an unmerged branch: nothing is ever forced.
+# Never blocks a "git pull": any failure is ignored.
 set -uo pipefail
 
 [ "$(git branch --show-current)" = "develop" ] || exit 0
@@ -27,9 +27,9 @@ git for-each-ref --format='%(refname:short) %(upstream:track)' refs/heads |
   while read -r branch track; do
     [ "$track" = "[gone]" ] || continue
     if git branch -d "$branch" >/dev/null 2>&1; then
-      echo "Branche locale supprimée (fusionnée) : $branch"
+      echo "Local branch deleted (merged): $branch"
     else
-      echo "Branche locale gardée (non fusionnée dans develop) : $branch"
+      echo "Local branch kept (not merged into develop): $branch"
     fi
   done
 exit 0

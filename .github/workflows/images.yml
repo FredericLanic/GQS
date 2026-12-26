@@ -36,4 +36,4 @@ jobs:
         persist-credentials: false
 
     - name: Comparer les empreintes du Dockerfile à celles publiées
-      run: ./infra/sandbox/verifier-images.sh
+      run: ./infra/sandbox/check-images.sh

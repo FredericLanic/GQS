@@ -12,30 +12,30 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-# Fait le ménage dans SonarQube : les projets créés par GQS (clé « gqs:auteur:depot ») sans analyse depuis longtemps.
-# Sans -Supprimer, le script MONTRE seulement ce qu'il supprimerait. Les autres projets de Sonar ne sont jamais touchés,
-# et un projet GQS jamais analysé est montré mais gardé.
-# Supprimer un projet efface son historique et les points sensibles déjà revus ; GQS le recrée à la prochaine analyse.
-# Ne pas lancer avec -Supprimer pendant « gqs analyse » ou « gqs process ».
-# Jeton administrateur : variable d'environnement SONAR_TOKEN, sinon ligne SONAR_TOKEN=… de infra/sonar/.env (User Token, squ_).
-# Le compte gqs-analyse ne peut rien supprimer, et ce script ne change pas ses droits.
-# Adresse : variable SONAR_URL, sinon http://localhost:9000.
-# Usage : .\infra\sonar\menage-projets-gqs.ps1 [-Jours 90] [-Supprimer] [-WhatIf]
+# Cleans up SonarQube: the projects created by GQS (key "gqs:owner:repo") that have not been analysed for a long time.
+# Without -Delete, the script only SHOWS what it would delete. The other Sonar projects are never touched,
+# and a GQS project that was never analysed is shown but kept.
+# Deleting a project erases its history and the hotspots already reviewed; GQS creates it again at the next analysis.
+# Do not run with -Delete while "gqs analyse" or "gqs process" is running.
+# Administrator token: SONAR_TOKEN environment variable, otherwise the SONAR_TOKEN=… line of infra/sonar/.env (User Token, squ_).
+# The gqs-analyse account cannot delete anything, and this script does not change its permissions.
+# Address: SONAR_URL variable, otherwise http://localhost:9000.
+# Usage: .\infra\sonar\clean-gqs-projects.ps1 [-Days 90] [-Delete] [-WhatIf]
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [ValidateRange(1, 9999)][int]$Jours = 90,
-    [switch]$Supprimer
+    [ValidateRange(1, 9999)][int]$Days = 90,
+    [switch]$Delete
 )
 
 $ErrorActionPreference = 'Stop'
 $SonarDir = $PSScriptRoot
 $SonarUrl = if ($env:SONAR_URL) { $env:SONAR_URL } else { 'http://localhost:9000' }
-# La clé exacte que GQS donne à un dépôt : la recherche de Sonar, elle, trouve « gqs: » n'importe où dans le nom.
+# The exact key GQS gives to a repository: the Sonar search finds "gqs:" anywhere in the name.
 $GqsKey = '^gqs:[a-z0-9-]+:[a-z0-9._-]+$'
 $PageSize = 500
 
-# Renvoie le jeton administrateur, depuis l'environnement ou le fichier .env, et s'arrête s'il manque.
+# Returns the administrator token, from the environment or the .env file, and stops if it is missing.
 function Read-AdminToken {
     if ($env:SONAR_TOKEN) {
         return $env:SONAR_TOKEN
@@ -47,26 +47,26 @@ function Read-AdminToken {
             return $line.Matches[0].Groups[1].Value.Trim()
         }
     }
-    throw "Jeton administrateur introuvable : définir SONAR_TOKEN, ou ajouter SONAR_TOKEN=… dans $envFile."
+    throw "Administrator token not found: set SONAR_TOKEN, or add SONAR_TOKEN=… to $envFile."
 }
 
-# Traduit l'échec d'un appel à l'API Sonar en un message clair.
+# Turns a failed call to the Sonar API into a clear message.
 function Get-SonarErrorMessage($ErrorRecord) {
     $response = $ErrorRecord.Exception.Response
     if (-not $response) {
-        return "SonarQube injoignable sur $SonarUrl. Est-il démarré (demarrer-sonar) ?"
+        return "SonarQube cannot be reached at $SonarUrl. Is it started (start-sonar)?"
     }
     switch ([int]$response.StatusCode) {
-        401 { return 'Jeton administrateur refusé : il est faux ou expiré.' }
-        403 { return "Droit d'administration manquant : utiliser un jeton de type User Token d'un administrateur." }
+        401 { return 'Administrator token refused: it is wrong or expired.' }
+        403 { return "Administration permission missing: use a User Token of an administrator." }
         default {
             $detail = $ErrorRecord.ErrorDetails.Message
-            return "Erreur SonarQube $([int]$response.StatusCode) : $detail"
+            return "SonarQube error $([int]$response.StatusCode): $detail"
         }
     }
 }
 
-# Appelle l'API Sonar ; les paramètres partent en formulaire pour un POST, en requête pour un GET.
+# Calls the Sonar API; parameters are sent as a form for a POST, as a query string for a GET.
 function Invoke-SonarApi([string]$Method, [string]$Path, [hashtable]$Parameters = @{}) {
     try {
         return Invoke-RestMethod -Method $Method -Uri "$SonarUrl/$Path" -Headers $script:AuthHeader -Body $Parameters
@@ -75,13 +75,13 @@ function Invoke-SonarApi([string]$Method, [string]$Path, [hashtable]$Parameters 
     }
 }
 
-# Renvoie les projets de GQS qui répondent au filtre, toutes pages lues.
+# Returns the GQS projects that match the filter, all pages read.
 function Get-GqsProject([hashtable]$Filter) {
     $page = 1
     do {
         $answer = Invoke-SonarApi Get 'api/projects/search' (@{ q = 'gqs:'; ps = $PageSize; p = $page } + $Filter)
         if ($null -eq $answer.paging.total) {
-            throw 'Réponse de SonarQube inattendue : liste des projets illisible.'
+            throw 'Unexpected SonarQube answer: the project list cannot be read.'
         }
         $answer.components | Where-Object key -cmatch $GqsKey
         $more = $page * $PageSize -lt $answer.paging.total
@@ -89,7 +89,7 @@ function Get-GqsProject([hashtable]$Filter) {
     } while ($more)
 }
 
-# Renvoie le jour de la dernière analyse, que PowerShell l'ait lu comme une date ou comme un texte.
+# Returns the day of the last analysis, whether PowerShell read it as a date or as text.
 function Get-AnalysisDay($Project) {
     $date = $Project.lastAnalysisDate
     if (-not $date) { return '' }
@@ -97,9 +97,9 @@ function Get-AnalysisDay($Project) {
     return ([string]$date).Substring(0, 10)
 }
 
-# Écrit un titre avec le nombre de projets, puis les projets.
+# Prints a title with the number of projects, then the projects.
 function Show-GqsProject([string]$Title, [object[]]$Project) {
-    Write-Output "$Title : $($Project.Count)"
+    Write-Output "${Title}: $($Project.Count)"
     foreach ($one in $Project) {
         Write-Output "  $($one.key) $(Get-AnalysisDay $one)".TrimEnd()
     }
@@ -108,29 +108,29 @@ function Show-GqsProject([string]$Title, [object[]]$Project) {
 function Remove-GqsProject {
     [CmdletBinding(SupportsShouldProcess)]
     param([string]$Key)
-    if ($PSCmdlet.ShouldProcess($Key, 'Supprimer le projet Sonar')) {
+    if ($PSCmdlet.ShouldProcess($Key, 'Delete the Sonar project')) {
         Invoke-SonarApi Post 'api/projects/delete' @{ project = $Key } | Out-Null
-        Write-Output "Supprimé : $Key"
+        Write-Output "Deleted: $Key"
     }
 }
 
 $adminToken = Read-AdminToken
 $script:AuthHeader = @{ Authorization = 'Basic ' + [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("${adminToken}:")) }
-$limit = (Get-Date).AddDays(-$Jours).ToString('yyyy-MM-dd')
+$limit = (Get-Date).AddDays(-$Days).ToString('yyyy-MM-dd')
 
-# La date est revérifiée ici : si Sonar ignorait le filtre, tous les projets seraient supprimés.
+# The date is checked again here: if Sonar ignored the filter, every project would be deleted.
 $old = @(Get-GqsProject @{ analyzedBefore = $limit } | Where-Object {
         $day = Get-AnalysisDay $_
         $day -and [string]::CompareOrdinal($day, $limit) -lt 0
     })
 $never = @(Get-GqsProject @{ onProvisionedOnly = 'true' })
-Show-GqsProject "Projets GQS sans analyse depuis le $limit ($Jours jours)" $old
-Show-GqsProject 'Projets GQS jamais analysés, gardés' $never
+Show-GqsProject "GQS projects not analysed since $limit ($Days days)" $old
+Show-GqsProject 'GQS projects never analysed, kept' $never
 
 if ($old.Count -eq 0) {
-    Write-Output 'Rien à supprimer.'
-} elseif (-not $Supprimer) {
-    Write-Output "Rien n'a été supprimé. Pour supprimer les projets sans analyse depuis le $limit : ajouter -Supprimer."
+    Write-Output 'Nothing to delete.'
+} elseif (-not $Delete) {
+    Write-Output "Nothing was deleted. To delete the projects not analysed since $limit, add -Delete."
 } else {
     foreach ($project in $old) {
         Remove-GqsProject $project.key

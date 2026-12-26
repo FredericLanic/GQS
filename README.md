@@ -36,7 +36,7 @@ empreinte existe pour leurs tags (lecture seule, rien n'est téléchargé), de t
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
-| `.\infra\sandbox\verifier-images.ps1` | `./infra/sandbox/verifier-images.sh` |
+| `.\infra\sandbox\check-images.ps1` | `./infra/sandbox/check-images.sh` |
 
 Un workflow GitHub (`images.yml`) le lance **chaque lundi** : s'il trouve une nouvelle empreinte, son exécution échoue
 et GitHub vous prévient par courriel. Il se lance aussi à la main (onglet Actions, « Run workflow »).
@@ -176,8 +176,8 @@ s'arrête avec le code 1. `gqs add` marche à tout moment.
 
 | Action | PC (PowerShell) | Mac, Linux |
 |---|---|---|
-| Démarrer | `.\infra\sonar\demarrer-sonar.ps1` | `./infra/sonar/demarrer-sonar.sh` |
-| Arrêter | `.\infra\sonar\arreter-sonar.ps1` | `./infra/sonar/arreter-sonar.sh` |
+| Démarrer | `.\infra\sonar\start-sonar.ps1` | `./infra/sonar/start-sonar.sh` |
+| Arrêter | `.\infra\sonar\stop-sonar.ps1` | `./infra/sonar/stop-sonar.sh` |
 
 Au premier démarrage, le script crée `infra/sonar/.env` avec un mot de passe aléatoire pour la base.
 SonarQube répond ensuite sur http://localhost:9000, depuis ce poste seulement.
@@ -192,13 +192,13 @@ recevoir le jeton Sonar : le bac à sable ne le voit jamais. Son réseau ne mèn
 À faire une fois :
 
 1. **Relancer Sonar** pour créer le réseau fermé `gqs-sonar_scan` (le plan de G7 modifie `docker-compose.yml`) :
-   `.\infra\sonar\arreter-sonar.ps1` puis `.\infra\sonar\demarrer-sonar.ps1`.
+   `.\infra\sonar\stop-sonar.ps1` puis `.\infra\sonar\start-sonar.ps1`.
 2. Créer la barrière « GQS » (voir plus bas), puis le **compte technique** `gqs-analyse` avec le jeton d'administration
    (`SONAR_TOKEN` dans `infra/sonar/.env`), qui n'est utilisé que par ce script :
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
-| `.\infra\sonar\creer-compte-gqs.ps1` | `./infra/sonar/creer-compte-gqs.sh` |
+| `.\infra\sonar\create-gqs-account.ps1` | `./infra/sonar/create-gqs-account.sh` |
 
    Le script écrit le jeton du compte, **une seule fois** (sans le montrer d'une autre façon). Le compte peut lancer des
    analyses et créer des projets, rien d'autre. Relancé, il remplace le jeton.
@@ -227,16 +227,16 @@ utilise le jeton d'administration (`SONAR_TOKEN` dans `infra/sonar/.env`) ; les 
 
 | Action | PC (PowerShell) | Mac, Linux |
 |---|---|---|
-| Voir ce qui serait supprimé | `.\infra\sonar\menage-projets-gqs.ps1` | `./infra/sonar/menage-projets-gqs.sh` |
-| Changer la durée | `… -Jours 30` | `… --jours 30` |
-| Supprimer | `… -Supprimer` | `… --supprimer` |
+| Voir ce qui serait supprimé | `.\infra\sonar\clean-gqs-projects.ps1` | `./infra/sonar/clean-gqs-projects.sh` |
+| Changer la durée | `… -Days 30` | `… --days 30` |
+| Supprimer | `… -Delete` | `… --delete` |
 
 Supprimer un projet efface son historique et les points sensibles déjà revus dans Sonar, et c'est définitif. Les verdicts de
 la file restent, et une nouvelle analyse recrée le projet. Ne pas supprimer pendant `gqs analyse` ou `gqs process`.
 
 ## Barrière qualité « GQS »
 
-Les seuils sont dans `infra/sonar/barriere-gqs.conditions` (décision D2) :
+Les seuils sont dans `infra/sonar/gqs-gate.conditions` (décision D2) :
 notes A en fiabilité, sécurité et maintenabilité, au plus 3 % de lignes dupliquées, au moins 70 % de couverture.
 
 1. Dans SonarQube : avatar, **My Account**, **Security**, puis générer un jeton de type **User Token**
@@ -246,7 +246,7 @@ notes A en fiabilité, sécurité et maintenabilité, au plus 3 % de lignes dupl
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
-| `.\infra\sonar\creer-barriere-gqs.ps1` | `./infra/sonar/creer-barriere-gqs.sh` |
+| `.\infra\sonar\create-gqs-gate.ps1` | `./infra/sonar/create-gqs-gate.sh` |
 
 Le script peut être relancé : le résultat est le même. `-WhatIf` (PowerShell) montre les actions sans les faire.
 

@@ -65,7 +65,7 @@ jobs:
       run: sudo sysctl -w vm.max_map_count=524288 fs.file-max=131072
 
     - name: Démarrer SonarQube
-      run: ./infra/sonar/demarrer-sonar.sh
+      run: ./infra/sonar/start-sonar.sh
 
     # Sonar neuf : compte admin/admin. On change son mot de passe, puis on crée un User Token d'administration.
     - name: Créer un jeton d'administration jetable
@@ -81,26 +81,26 @@ jobs:
         echo "SONAR_TOKEN=$token" >> "$GITHUB_ENV"
 
     - name: Créer la barrière GQS
-      run: ./infra/sonar/creer-barriere-gqs.sh
+      run: ./infra/sonar/create-gqs-gate.sh
 
     - name: Refuser un jeton administrateur faux
       run: |
-        if SONAR_TOKEN=faux ./infra/sonar/creer-compte-gqs.sh 2> erreur.txt; then
+        if SONAR_TOKEN=faux ./infra/sonar/create-gqs-account.sh 2> erreur.txt; then
           echo "Le script aurait dû échouer avec un jeton faux." >&2
           exit 1
         fi
-        grep -q "Jeton administrateur refusé" erreur.txt
+        grep -q "Administrator token refused" erreur.txt
 
     - name: Créer le compte technique (bash)
       run: |
-        token="$(./infra/sonar/creer-compte-gqs.sh)"
+        token="$(./infra/sonar/create-gqs-account.sh)"
         echo "::add-mask::$token"
         echo "GQS_SONAR_TOKEN=$token" >> "$GITHUB_ENV"
 
     - name: Relancer (PowerShell), qui remplace le jeton
       shell: pwsh
       run: |
-        $token = ./infra/sonar/creer-compte-gqs.ps1 6>$null
+        $token = ./infra/sonar/create-gqs-account.ps1 6>$null
         Write-Output "::add-mask::$token"
         "GQS_SONAR_TOKEN=$token" | Out-File -FilePath $env:GITHUB_ENV -Append
 
