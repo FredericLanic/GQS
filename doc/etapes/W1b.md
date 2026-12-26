@@ -21,8 +21,9 @@ Envoyer un dépôt à GQS par HTTP et suivre sa demande jusqu'au verdict, sans o
   conteneur ordinaire la joint.
 - Relecture `gqs-reviewer`, points corrigés : couverture de la classe de démarrage, forme des réponses d'erreur échappées
   (`ErrorEndpoint`), tests manquants.
-- `mvnw verify` complet, avec `-DforkCount=2` : 689 tests, 5 sautés, aucun échec, en 3 min 37. Pas encore lancé sous
-  Linux : la CI le fera sur la PR.
+- `mvnw verify` complet, avec `-DforkCount=2` : 689 tests, 5 sautés, aucun échec, en 3 min 37. Sous Linux, les tests passent en CI.
+- Sur la PR, SonarCloud a relevé `ErrorEndpoint`, qui acceptait toutes les méthodes sans les nommer (`java:S3752`) :
+  corrigé par deux entrées, lectures et écritures à part.
 
 ## Limites
 - Aucune analyse n'est lancée : il faut lancer `gqs process` (le worker viendra en W2).

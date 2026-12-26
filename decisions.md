@@ -113,6 +113,8 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - JGit : un nom de fichier interdit lance `InvalidPathException`, une `IllegalArgumentException` que `catch (GitAPIException | IOException)` laisse passer.
 - Le seuil de couverture par classe se mesure module par module : une classe de `gqs-core` doit avoir son test dans `gqs-core`, même si `gqs-cli` la teste déjà.
 - SonarQube répond 404 « introuvable », et non 403, quand un compte sans droit supprime un projet : vérifier avec un administrateur que le projet existe avant d'en conclure quelque chose.
+- Docker Desktop : un conteneur avec réseau atteint ce qui n'écoute que sur `127.0.0.1` du poste, par `host.docker.internal`. Écouter en local ne protège pas d'un conteneur ; seul un réseau fermé le fait.
+- Spring Boot : un refus décidé par Tomcat (corps mal découpé) passe par `/error` avec son statut. Il faut le reprendre tel quel, sinon une requête fausse devient une erreur 500.
 
 ## Pile technique
 
@@ -152,6 +154,6 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G9b | `gqs process`, d'abord nommée `gqs traite` : un projet à la fois, verrou, reprise après un arrêt (terminée, PR 42 ; D47) |
 | G9c | Taille d'un clone limitée, mesures Sonar impossibles, ménage des projets Sonar (terminée, PR 43 ; D48) |
 | Noms anglais | Commandes de GQS (PR 45 ; D49) et scripts (PR 46 ; D50) en anglais |
-| W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (D51) |
-| W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (D52) |
+| W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (terminée, PR 47 ; D51) |
+| W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52) |
 | W2–W5 | Web : worker, pages, comptes (W4a–W4e), hébergement |
