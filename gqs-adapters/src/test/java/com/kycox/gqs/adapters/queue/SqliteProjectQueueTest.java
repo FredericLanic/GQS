@@ -23,10 +23,14 @@ import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
+import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
+import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -40,6 +44,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -47,6 +52,8 @@ import java.util.concurrent.Future;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class SqliteProjectQueueTest {
 
@@ -206,6 +213,159 @@ class SqliteProjectQueueTest {
         + "VALUES ('Owner', 'Repo', 'HEAD', 'WAITING', '2026-12-25T10:15:30Z')");
 
     assertThat(queue().takeNext()).contains(new QueuedProject(1, REPOSITORY, GitRef.DEFAULT_BRANCH));
+  }
+
+  @Test
+  void findsAWaitingRequestEvenWhileItIsBeingTreated() {
+    queue().add(REPOSITORY, new GitRef("main"));
+    queue().takeNext();
+
+    assertThat(queue().find(1))
+        .contains(new TrackedRequest(1, REPOSITORY, new GitRef("main"), NOW, new RequestState.Waiting()));
+  }
+
+  @Test
+  void findsNothingForAnUnknownNumber() {
+    assertThat(queue().find(42)).isEmpty();
+  }
+
+  @Test
+  void findsTheVerdictOfAJudgedRequest() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{}");
+
+    assertThat(queue().find(1).map(TrackedRequest::state))
+        .contains(new RequestState.Judged(NOW, COMMIT, Verdict.REJECTED, "{}"));
+  }
+
+  @Test
+  void findsTheReasonOfAFailedRequest() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().recordFailure(1, "Dépôt introuvable");
+
+    assertThat(queue().find(1).map(TrackedRequest::state))
+        .contains(new RequestState.Failed(NOW, "Dépôt introuvable"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"owner = '../autre'", "ref = '-x'", "added_at = 'hier'", "status = 'PERDU'",
+      "status = 'DONE'", "status = 'FAILED'", "status = 'FAILED', finished_at = '2026-12-26T10:00:00Z'",
+      "status = 'DONE', finished_at = '2026-12-26T10:00:00Z', commit_sha = 'abc', verdict = 'REJECTED', report = '{}'",
+      "status = 'DONE', finished_at = '2026-12-26T10:00:00Z', verdict = 'PARFAIT', report = '{}', "
+          + "commit_sha = 'b9f40e4b637c21843db7714c10d32a7980e495c2'",
+      "status = 'DONE', finished_at = '2026-12-26T10:00:00Z', verdict = 'REJECTED', "
+          + "commit_sha = 'b9f40e4b637c21843db7714c10d32a7980e495c2'"})
+  void reportsARequestModifiedOutsideGqsInsteadOfShowingIt(String change) throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    execute("UPDATE queued_project SET " + change);
+
+    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class).hasMessageContaining("n° 1");
+  }
+
+  @Test
+  void readsWhileAnotherProgramIsWriting() throws SQLException {
+    SqliteProjectQueue reader = queue();
+    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    reader.find(1);
+
+    try (Connection writer = DriverManager.getConnection("jdbc:sqlite:" + database());
+        Statement statement = writer.createStatement()) {
+      statement.execute("BEGIN IMMEDIATE");
+      long start = System.nanoTime();
+
+      assertThat(reader.find(1)).isPresent();
+
+      // Bien avant les 10 s d'attente : la lecture n'a pas demandé le droit d'écrire.
+      assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(5_000);
+      statement.execute("ROLLBACK");
+    }
+  }
+
+  @Test
+  void findsNothingInTheNewQueueThatReplacesAFileMovedAway() throws IOException {
+    SqliteProjectQueue reader = queue();
+    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    reader.find(1);
+    Files.delete(database());
+
+    assertThat(reader.find(1)).isEmpty();
+  }
+
+  @Test
+  void reportsADatabaseThatCannotBeReadWhenFinding() throws IOException {
+    Files.createDirectories(database().getParent());
+    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+
+    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class);
+  }
+
+  @Test
+  void refusesARequestWhenTheQueueIsFull() {
+    SqliteProjectQueue bounded = new SqliteProjectQueue(database(), 1);
+    bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+
+    assertThatThrownBy(() -> bounded.add(REPOSITORY, new GitRef("main")))
+        .isInstanceOf(QueueFullException.class).hasMessageContaining("1 demandes");
+
+    assertThat(bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH)).isEqualTo(new QueueAddition(1, true));
+    bounded.recordFailure(1, "raison");
+    assertThat(bounded.add(REPOSITORY, new GitRef("main"))).isEqualTo(new QueueAddition(2, false));
+  }
+
+  @Test
+  void neverExceedsTheMaximumWhenRequestsArriveTogether() throws Exception {
+    SqliteProjectQueue bounded = new SqliteProjectQueue(database(), 3);
+    List<Callable<Boolean>> requests = new ArrayList<>();
+    for (int i = 0; i < 12; i++) {
+      GitRef ref = new GitRef("branche" + i);
+      requests.add(() -> isAccepted(bounded, ref));
+    }
+
+    int accepted = 0;
+    try (ExecutorService executor = Executors.newFixedThreadPool(requests.size())) {
+      for (Future<Boolean> result : executor.invokeAll(requests)) {
+        accepted += result.get() ? 1 : 0;
+      }
+    }
+
+    assertThat(accepted).isEqualTo(3);
+  }
+
+  private static boolean isAccepted(SqliteProjectQueue queue, GitRef ref) {
+    try {
+      queue.add(REPOSITORY, ref);
+      return true;
+    } catch (QueueFullException full) {
+      return false;
+    }
+  }
+
+  @Test
+  void sharesTheFileWithAnotherProgramThatWrites() throws Exception {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    Path log = folder.resolve("writer.log");
+    Process writer = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"),
+        QueueWriter.class.getName(), database().toString(), "20")
+        .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+
+    SqliteProjectQueue reader = queue();
+    int added = 0;
+    try {
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+      while ((writer.isAlive() || added < 20) && System.nanoTime() < deadline) {
+        reader.add(REPOSITORY, new GitRef("ici" + added++));
+        assertThat(reader.find(1)).isPresent();
+        // Sans pause, ce programme reprendrait le droit d'écrire avant que l'autre ne l'obtienne.
+        writer.waitFor(20, TimeUnit.MILLISECONDS);
+      }
+
+      assertThat(writer.waitFor(10, TimeUnit.SECONDS)).isTrue();
+      assertThat(writer.exitValue()).as(new String(Files.readAllBytes(log), Charset.defaultCharset())).isZero();
+      assertThat(reader.find(1 + added + 20)).isPresent();
+    } finally {
+      writer.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+    }
   }
 
   /** Les colonnes de la première demande. */

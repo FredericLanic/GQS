@@ -21,6 +21,7 @@ import com.kycox.gqs.adapters.git.CloneLimits;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
+import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
@@ -45,7 +46,6 @@ import com.kycox.gqs.core.SandboxException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
-import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import picocli.CommandLine;
@@ -77,7 +77,7 @@ public final class GqsCommand {
   public static void main(String[] args) {
     // SQLite extrait son code natif avant de le charger : dans le dossier de GQS, pas dans le dossier temporaire du
     // système, que d'autres comptes peuvent écrire.
-    System.setProperty("org.sqlite.tmpdir", queueFile().getParent().toString());
+    System.setProperty("org.sqlite.tmpdir", GqsHome.directory().toString());
     System.exit(assembled()
         .setOut(consoleWriter(System.out, System.getProperty("stdout.encoding")))
         .setErr(consoleWriter(System.err, System.getProperty("stderr.encoding")))
@@ -105,13 +105,8 @@ public final class GqsCommand {
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
         Interruption::watch,
-        new SqliteProjectQueue(queueFile()),
-        new AnalysisLock(queueFile().resolveSibling("analyse.lock"))));
-  }
-
-  /** {@code ~/.gqs/queue.db}, à côté des dossiers de travail. */
-  private static Path queueFile() {
-    return LocalWorkingDirectories.defaultParent().resolveSibling("queue.db");
+        new SqliteProjectQueue(GqsHome.queueFile()),
+        new AnalysisLock(GqsHome.directory().resolve("analyse.lock"))));
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
