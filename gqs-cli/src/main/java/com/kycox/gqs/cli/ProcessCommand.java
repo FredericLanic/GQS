@@ -40,11 +40,11 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code gqs traite} : juge un par un les dépôts de la file, puis s'arrête. Un dépôt fautif est noté en échec et le
+ * {@code gqs process} : juge un par un les dépôts de la file, puis s'arrête. Un dépôt fautif est noté en échec et le
  * suivant commence ; une panne (Docker, Sonar, réseau) arrête tout, et le dépôt en cours reste en attente (D47).
  */
-@Command(name = "traite", description = "Juge un par un les dépôts de la file d'attente, puis s'arrête.")
-final class TreatCommand implements Callable<Integer> {
+@Command(name = "process", description = "Juge un par un les dépôts de la file d'attente, puis s'arrête.")
+final class ProcessCommand implements Callable<Integer> {
 
   private final AnalysisRun analysis;
   private final CodeAnalyser analyser;
@@ -55,7 +55,7 @@ final class TreatCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  TreatCommand(AnalysisRun analysis, CodeAnalyser analyser, ProjectQueue queue, AnalysisLock lock,
+  ProcessCommand(AnalysisRun analysis, CodeAnalyser analyser, ProjectQueue queue, AnalysisLock lock,
       Function<Runnable, Interruption> interruptions) {
     this.analysis = analysis;
     this.analyser = analyser;
@@ -66,11 +66,11 @@ final class TreatCommand implements Callable<Integer> {
 
   @Override
   public Integer call() throws Exception {
-    return lock.whileHeld(spec.commandLine().getErr(), this::treatAll);
+    return lock.whileHeld(spec.commandLine().getErr(), this::processAll);
   }
 
   /** Le code de sortie dit si la file a été traitée, pas si les dépôts sont bons : les verdicts sont dans la file. */
-  private int treatAll() throws IOException {
+  private int processAll() throws IOException {
     PrintWriter out = spec.commandLine().getOut();
     if (!queue.hasWaiting()) {
       out.println("La file d'attente est vide.");
@@ -82,7 +82,7 @@ final class TreatCommand implements Callable<Integer> {
         QueuedProject project = next.get();
         out.println();
         out.println("=== " + title(project));
-        Optional<String> conclusion = treat(project);
+        Optional<String> conclusion = process(project);
         if (conclusion.isEmpty()) {
           return CommandLine.ExitCode.SOFTWARE;
         }
@@ -122,7 +122,7 @@ final class TreatCommand implements Callable<Integer> {
    *
    * @return la conclusion, vide si l'utilisateur a interrompu
    */
-  private Optional<String> treat(QueuedProject project) throws IOException {
+  private Optional<String> process(QueuedProject project) throws IOException {
     try (Interruption interruption = interruptions.apply(() -> { })) {
       Conclusion conclusion = conclude(project);
       if (interruption.happened()) {

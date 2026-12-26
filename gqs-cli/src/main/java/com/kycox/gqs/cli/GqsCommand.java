@@ -134,7 +134,8 @@ public final class GqsCommand {
     line.set(new CommandLine(new GqsCommand())
         .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock()))
         .addSubcommand(new AddCommand(adapters.queue()))
-        .addSubcommand(new TreatCommand(analysis, analyser, adapters.queue(), adapters.lock(), adapters.interruptions()))
+        .addSubcommand(new ProcessCommand(analysis, analyser, adapters.queue(), adapters.lock(),
+            adapters.interruptions()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));

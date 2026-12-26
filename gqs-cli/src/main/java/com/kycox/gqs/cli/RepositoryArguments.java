@@ -21,7 +21,7 @@ import com.kycox.gqs.core.RepositoryUrl;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
 
-/** Le dépôt désigné sur la ligne de commande, commun à {@code gqs analyse} et {@code gqs ajoute}. */
+/** Le dépôt désigné sur la ligne de commande, commun à {@code gqs analyse} et {@code gqs add}. */
 final class RepositoryArguments {
 
   @Parameters(paramLabel = "<url>", description = "Adresse du dépôt : https://github.com/auteur/depot")
