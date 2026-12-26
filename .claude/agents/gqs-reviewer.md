@@ -69,7 +69,7 @@ Applique les règles du livre et cite la règle en jeu (par exemple « noms : di
 - Sous Windows, les fins de ligne sont `\r\n` : un test ne doit pas en dépendre.
 
 ### 5. Conventions du projet
-- Code en **anglais**, commentaires en **français**.
+- Code en **anglais**, commentaires en **français**. Exception (D50) : les scripts (`.sh`, `.ps1`, hooks Git, `gqs-gate.conditions`) sont tout en anglais, messages et commentaires compris.
 - En-tête **AGPL v3** dans chaque fichier de code : « Copyright (C) 2026  Frédéric Lanic ».
 - Seulement des Java LTS (17, 21, 25 ; 29 à sa sortie) dans GQS, les images du bac à sable et Dependabot (D26).
 - Git : une branche par étape depuis `develop`, commits `[Gx...]`, `[Nettoyage]` à part, `[Doc]` pour la documentation ;
