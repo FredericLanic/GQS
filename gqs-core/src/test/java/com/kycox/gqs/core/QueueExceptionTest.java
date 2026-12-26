@@ -36,4 +36,10 @@ class QueueExceptionTest {
   void saysHowManyRequestsAreAlreadyWaiting() {
     assertThat(new QueueFullException(100)).hasMessageContaining("100 demandes en attente");
   }
+
+  @Test
+  void tellsAnUnreadableRequestFromAnUnreachableQueue() {
+    assertThat(new UnreadableRequestException("illisible", null))
+        .isInstanceOf(QueueException.class).hasMessage("illisible");
+  }
 }

@@ -1,0 +1,359 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
+import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.core.CommitSha;
+import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Verdict;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/**
+ * La vraie API, sur un port libre et avec sa propre file. Les requêtes sont écrites à la main : les en-têtes {@code Host}
+ * et {@code Origin} doivent pouvoir être faux.
+ */
+class WebApiTest {
+
+  private static final String SUBMISSION = "{\"url\":\"https://github.com/owner/repo\",\"ref\":\"main\"}";
+  private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
+
+  private final JsonMapper mapper = JsonMapper.builder().build();
+  private final ListAppender<ILoggingEvent> log = new ListAppender<>();
+  private String userHome;
+  private Path home;
+  private ConfigurableApplicationContext application;
+  private int port;
+
+  private record Reply(int status, String headers, String body) {
+  }
+
+  @BeforeEach
+  void startsTheApi() throws IOException {
+    userHome = System.getProperty("user.home");
+    // Sous target, et non un dossier temporaire : Windows garde le code natif de SQLite ouvert jusqu'à la fin des tests.
+    home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
+    System.setProperty("user.home", home.toString());
+    application = GqsWebApplication.start("--server.port=0");
+    port = ((WebServerApplicationContext) application).getWebServer().getPort();
+    log.start();
+    ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).addAppender(log);
+  }
+
+  @AfterEach
+  void stopsTheApi() {
+    ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).detachAppender(log);
+    if (application != null) {
+      application.close();
+    }
+    System.setProperty("user.home", userHome);
+  }
+
+  @Test
+  void addsARepositoryOnceAndShowsIt() throws IOException {
+    Reply added = post(SUBMISSION);
+    Reply again = post(SUBMISSION);
+
+    assertThat(added.status()).isEqualTo(201);
+    assertThat(added.headers()).contains("Location: /api/analyses/1");
+    assertThat(again.status()).isEqualTo(200);
+    JsonNode view = mapper.readTree(get("/api/analyses/1").body());
+    assertThat(mapper.readTree(again.body())).isEqualTo(view);
+    assertThat(view.path("repository").stringValue()).isEqualTo("owner/repo");
+    assertThat(view.path("ref").stringValue()).isEqualTo("main");
+    assertThat(view.path("status").stringValue()).isEqualTo("WAITING");
+    assertThat(view.path("addedAt").stringValue()).endsWith("Z");
+    assertThat(view.path("finishedAt").isNull()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"url\":\"https://github.com/owner/repo\"}",
+      "{\"url\":\"https://github.com/owner/repo\",\"ref\":null}"})
+  void analysesTheDefaultBranchWithoutARef(String submission) throws IOException {
+    assertThat(mapper.readTree(post(submission).body()).path("ref").stringValue()).isEqualTo("HEAD");
+  }
+
+  @Test
+  void showsTheReportOfAJudgedRequest() throws IOException {
+    add();
+    queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{\"verdict\":\"REJECTED\"}");
+
+    JsonNode view = mapper.readTree(get("/api/analyses/1").body());
+
+    assertThat(view.path("status").stringValue()).isEqualTo("DONE");
+    assertThat(view.path("report").path("verdict").stringValue()).isEqualTo("REJECTED");
+  }
+
+  @Test
+  void showsOnlyTheFirstLineOfAFailure() throws IOException {
+    add();
+    queue().recordFailure(1, "Dépôt introuvable\nC:\\Users\\secret");
+
+    JsonNode view = mapper.readTree(get("/api/analyses/1").body());
+
+    assertThat(view.path("status").stringValue()).isEqualTo("FAILED");
+    assertThat(view.path("failure").stringValue()).isEqualTo("Dépôt introuvable");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"pas du JSON", "[1]"})
+  void doesNotReturnAReportThatIsNotAJsonObject(String report) throws IOException {
+    add();
+    queue().recordVerdict(1, COMMIT, Verdict.REJECTED, report);
+
+    assertError(get("/api/analyses/1"), 500, "REQUEST_UNREADABLE");
+  }
+
+  @Test
+  void reportsARequestModifiedOutsideGqs() throws IOException, SQLException {
+    add();
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+        Statement statement = connection.createStatement()) {
+      statement.execute("UPDATE queued_project SET added_at = 'hier'");
+    }
+
+    assertError(get("/api/analyses/1"), 500, "REQUEST_UNREADABLE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/analyses/42", "/api/analyses/un", "/api/analyses/99999999999999999999", "/autre"})
+  void findsNothingElsewhere(String path) throws IOException {
+    assertError(get(path), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void refusesAnAddressWithATokenWithoutRepeatingIt() throws IOException {
+    Reply reply = post("{\"url\":\"https://ghp_SECRET@github.com/owner/repo\"}");
+
+    assertError(reply, 400, "INVALID_URL");
+    assertThat(reply.body()).doesNotContain("SECRET");
+    assertThat(log.list).noneMatch(event -> event.getFormattedMessage().contains("SECRET")
+        || event.getThrowableProxy() != null
+            && ThrowableProxyUtil.asString(event.getThrowableProxy()).contains("SECRET"));
+  }
+
+  @ParameterizedTest
+  @CsvSource(delimiter = '|', value = {
+      "{}|INVALID_URL",
+      "{\"url\":12}|INVALID_URL",
+      "{\"url\":\"https://github.com/owner/..\"}|INVALID_URL",
+      "{\"url\":\"https://github.com/o/r\",\"ref\":\"-x\"}|INVALID_REF",
+      "{\"url\":\"https://github.com/o/r\",\"ref\":12}|INVALID_REF",
+      "pas du JSON|INVALID_BODY",
+      "[1]|INVALID_BODY",
+      "{\"url\":\"https://github.com/o/r\"} en trop|INVALID_BODY"})
+  void refusesWhatItDoesNotUnderstand(String submission, String code) throws IOException {
+    assertError(post(submission), 400, code);
+  }
+
+  @Test
+  void refusesARefThatIsTooLong() throws IOException {
+    String ref = "a".repeat(256);
+
+    assertError(post("{\"url\":\"https://github.com/o/r\",\"ref\":\"" + ref + "\"}"), 400, "INVALID_REF");
+  }
+
+  @Test
+  void countsTheBodyWhileReadingIt() throws IOException {
+    String body = SUBMISSION + " ".repeat(4096);
+    String chunked = Integer.toHexString(body.length()) + "\r\n" + body + "\r\n0\r\n\r\n";
+
+    assertError(post(body), 413, "REQUEST_TOO_LARGE");
+    assertError(send("POST /api/analyses", host(), "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n",
+        chunked), 413, "REQUEST_TOO_LARGE");
+    assertError(get("/api/analyses/1"), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void acceptsOnlyJsonAndItsOwnMethods() throws IOException {
+    assertError(send("POST /api/analyses", host(), "Content-Type: text/plain\r\n", SUBMISSION), 415,
+        "UNSUPPORTED_MEDIA_TYPE");
+    assertError(send("DELETE /api/analyses/1", host(), "", ""), 405, "METHOD_NOT_ALLOWED");
+    assertError(send("GET /api/analyses/1", host(), "Accept: text/html\r\n", ""), 404, "NOT_FOUND");
+    add();
+    assertError(send("GET /api/analyses/1", host(), "Accept: text/html\r\n", ""), 406, "NOT_ACCEPTABLE");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"evil.example", "evil.example:%d", "127.0.0.1", "127.0.0.1.evil.example:%d"})
+  void refusesAnotherHostName(String host) throws IOException {
+    assertError(send("GET /api/analyses/1", host.formatted(port), "", ""), 403, "FORBIDDEN_ORIGIN");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"https://evil.example", "null", "http://127.0.0.1:1"})
+  void addsNothingForAnotherSite(String origin) throws IOException {
+    String headers = "Content-Type: application/json\r\nOrigin: " + origin + "\r\n";
+
+    assertError(send("POST /api/analyses", host(), headers, SUBMISSION), 403, "FORBIDDEN_ORIGIN");
+    assertError(get("/api/analyses/1"), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void grantsNothingToAPreflight() throws IOException {
+    Reply reply = send("OPTIONS /api/analyses", host(),
+        "Origin: https://evil.example\r\nAccess-Control-Request-Method: POST\r\n", "");
+
+    assertThat(reply.status()).isEqualTo(403);
+    assertThat(reply.headers()).doesNotContainIgnoringCase("Access-Control");
+  }
+
+  @Test
+  void acceptsItsOwnOriginAndLocalhost() throws IOException {
+    String headers = "Content-Type: application/json\r\nOrigin: http://localhost:" + port + "\r\n";
+
+    assertThat(send("POST /api/analyses", "localhost:" + port, headers, SUBMISSION).status()).isEqualTo(201);
+  }
+
+  @Test
+  void refusesARepositoryWhenTheQueueIsFull() throws IOException {
+    for (int i = 0; i < 100; i++) {
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i));
+    }
+
+    assertError(post(SUBMISSION), 429, "QUEUE_FULL");
+  }
+
+  @Test
+  void hidesThePathOfAQueueItCannotRead() throws IOException {
+    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+
+    Reply reply = get("/api/analyses/1");
+
+    assertError(reply, 503, "QUEUE_UNAVAILABLE");
+    assertThat(reply.body()).doesNotContain("queue.db", "home");
+  }
+
+  @Test
+  void refusesToListenBeyondThisComputer() {
+    assertThatThrownBy(() -> GqsWebApplication.start("--server.port=0", "--server.address=0.0.0.0"))
+        .hasStackTraceContaining("GQS n'écoute que sur ce poste");
+  }
+
+  @Test
+  void answersInItsOwnFormForABrokenBodyAndForTheErrorAddress() throws IOException {
+    assertError(send("POST /api/analyses", host(), "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n",
+        "pas une taille\r\n"), 400, "BAD_REQUEST");
+    assertError(get("/error"), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void ignoresTheConfigurationOfTheCurrentDirectory() throws IOException {
+    Path foreign = Path.of("application.properties").toAbsolutePath();
+    Files.writeString(foreign, "gqs.essai=lu");
+    try (ConfigurableApplicationContext other = GqsWebApplication.start("--server.port=0")) {
+      assertThat(other.getEnvironment().getProperty("gqs.essai")).isNull();
+    } finally {
+      Files.delete(foreign);
+    }
+  }
+
+  @Test
+  void saysWhenItCannotCreateItsDirectory() throws IOException {
+    Path other = Files.createTempDirectory(home, "other");
+    Files.writeString(other.resolve(".gqs"), "un fichier à la place du dossier");
+    System.setProperty("user.home", other.toString());
+
+    assertThatThrownBy(() -> GqsWebApplication.main(new String[0]))
+        .hasMessageContaining("Impossible de créer le dossier");
+  }
+
+  private void add() throws IOException {
+    assertThat(post(SUBMISSION).status()).isEqualTo(201);
+  }
+
+  private SqliteProjectQueue queue() {
+    return application.getBean(SqliteProjectQueue.class);
+  }
+
+  private Path database() {
+    return home.resolve(".gqs").resolve("queue.db");
+  }
+
+  private String host() {
+    return "127.0.0.1:" + port;
+  }
+
+  private Reply get(String path) throws IOException {
+    return send("GET " + path, host(), "", "");
+  }
+
+  private Reply post(String body) throws IOException {
+    int length = body.getBytes(StandardCharsets.UTF_8).length;
+    return send("POST /api/analyses", host(), "Content-Type: application/json\r\nContent-Length: " + length + "\r\n",
+        body);
+  }
+
+  private Reply send(String request, String host, String headers, String body) throws IOException {
+    String length = headers.contains("Content-Length") || headers.contains("Transfer-Encoding") || body.isEmpty()
+        ? "" : "Content-Length: " + body.getBytes(StandardCharsets.UTF_8).length + "\r\n";
+    String message = request + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + headers + length + "\r\n"
+        + body;
+    try (Socket socket = new Socket(InetAddress.getByName("127.0.0.1"), port)) {
+      socket.setSoTimeout(30_000);
+      socket.getOutputStream().write(message.getBytes(StandardCharsets.UTF_8));
+      String reply = new String(socket.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+      int end = reply.indexOf("\r\n\r\n");
+      String head = reply.substring(0, end);
+      String content = reply.substring(end + 4);
+      return new Reply(Integer.parseInt(head.substring(9, 12)), head,
+          head.contains("Transfer-Encoding: chunked") ? unchunked(content) : content);
+    }
+  }
+
+  /** Le corps d'une réponse en morceaux : la première ligne donne la taille en octets, l'API répond en un morceau. */
+  private static String unchunked(String content) {
+    String[] parts = content.split("\r\n");
+    StringBuilder body = new StringBuilder();
+    for (int i = 1; i < parts.length; i += 2) {
+      body.append(parts[i]);
+    }
+    return body.toString();
+  }
+
+  private void assertError(Reply reply, int status, String code) {
+    assertThat(reply.status()).as(reply.body()).isEqualTo(status);
+    assertThat(mapper.readTree(reply.body()).path("code").stringValue()).isEqualTo(code);
+  }
+}

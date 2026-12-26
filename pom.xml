@@ -31,6 +31,7 @@
     <module>gqs-core</module>
     <module>gqs-adapters</module>
     <module>gqs-cli</module>
+    <module>gqs-web</module>
   </modules>
 
   <properties>
