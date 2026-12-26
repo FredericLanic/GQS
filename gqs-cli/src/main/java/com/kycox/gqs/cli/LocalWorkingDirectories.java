@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.adapters.home.GqsHome;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
@@ -39,7 +40,7 @@ final class LocalWorkingDirectories implements WorkingDirectories {
 
   /** {@code ~/.gqs/work}, dans le dossier personnel. */
   static Path defaultParent() {
-    return Path.of(System.getProperty("user.home"), ".gqs", "work");
+    return GqsHome.directory().resolve("work");
   }
 
   @Override

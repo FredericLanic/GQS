@@ -21,8 +21,12 @@ import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
+import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.RequestLookup;
+import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -33,6 +37,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Clock;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.flywaydb.core.Flyway;
@@ -42,9 +48,10 @@ import org.sqlite.SQLiteDataSource;
 
 /**
  * La file d'attente dans un fichier SQLite, dont Flyway tient le schéma à jour. Le fichier n'est créé qu'au premier
- * usage : les autres commandes de GQS n'en ont pas besoin.
+ * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}) ne prend pas le droit d'écrire :
+ * suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
-public final class SqliteProjectQueue implements ProjectQueue {
+public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
 
   /** Le temps laissé à une autre commande GQS pour finir d'écrire. */
   private static final int BUSY_TIMEOUT_MILLIS = 10_000;
@@ -57,6 +64,10 @@ public final class SqliteProjectQueue implements ProjectQueue {
       INSERT INTO queued_project (owner, name, ref, status, added_at) VALUES (?, ?, ?, 'WAITING', ?)
       RETURNING id""";
   private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
+  private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
+  private static final String FIND_REQUEST = """
+      SELECT owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure
+      FROM queued_project WHERE id = ?""";
   private static final String TAKE_NEXT = """
       UPDATE queued_project SET attempts = attempts + 1
       WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
@@ -70,25 +81,60 @@ public final class SqliteProjectQueue implements ProjectQueue {
 
   private final Path database;
   private final Clock clock;
+  private final int maximumWaiting;
+  /** Le schéma n'est mis à jour qu'à la première lecture, ou si le fichier a disparu :
+   * sinon, lire ne prend plus le droit d'écrire. */
+  private volatile boolean upToDate;
 
+  /** Une file sans limite, pour qui lance GQS sur ce poste. */
   public SqliteProjectQueue(Path database) {
-    this(database, Clock.systemUTC());
+    this(database, Integer.MAX_VALUE);
+  }
+
+  /** @param maximumWaiting le nombre de demandes en attente au-delà duquel un ajout est refusé */
+  public SqliteProjectQueue(Path database, int maximumWaiting) {
+    this(database, Clock.systemUTC(), maximumWaiting);
   }
 
   /** Pour les tests : l'heure est choisie. */
   SqliteProjectQueue(Path database, Clock clock) {
+    this(database, clock, Integer.MAX_VALUE);
+  }
+
+  private SqliteProjectQueue(Path database, Clock clock, int maximumWaiting) {
     this.database = database;
     this.clock = clock;
+    this.maximumWaiting = maximumWaiting;
   }
 
   @Override
   public QueueAddition add(RepositoryUrl url, GitRef ref) {
     return inTransaction(connection -> {
       OptionalLong waiting = findWaiting(connection, url, ref);
-      return waiting.isPresent()
-          ? new QueueAddition(waiting.getAsLong(), true)
-          : new QueueAddition(insert(connection, url, ref), false);
+      if (waiting.isPresent()) {
+        return new QueueAddition(waiting.getAsLong(), true);
+      }
+      ensureRoom(connection);
+      return new QueueAddition(insert(connection, url, ref), false);
     });
+  }
+
+  @Override
+  public Optional<TrackedRequest> find(long id) {
+    try {
+      // Le fichier a pu être déplacé depuis la dernière lecture : la file neuve a alors besoin de son schéma.
+      SQLiteDataSource source = upToDate && Files.exists(database) ? dataSource() : openMigratedDatabase();
+      upToDate = true;
+      try (Connection connection = source.getConnection();
+          PreparedStatement query = connection.prepareStatement(FIND_REQUEST)) {
+        query.setLong(1, id);
+        try (ResultSet found = query.executeQuery()) {
+          return found.next() ? Optional.of(tracked(id, found)) : Optional.empty();
+        }
+      }
+    } catch (IOException | SQLException | FlywayException e) {
+      throw unreachable(e);
+    }
   }
 
   @Override
@@ -148,9 +194,58 @@ public final class SqliteProjectQueue implements ProjectQueue {
       connection.commit();
       return result;
     } catch (IOException | SQLException | FlywayException e) {
-      throw new QueueException("File d'attente impossible à lire ou à écrire : " + database + " (" + e.getMessage()
-          + "). Réessayez ; si le fichier est abîmé, déplacez-le : une file neuve sera créée.", e);
+      throw unreachable(e);
     }
+  }
+
+  private QueueException unreachable(Exception cause) {
+    return new QueueException("File d'attente impossible à lire ou à écrire : " + database + " (" + cause.getMessage()
+        + "). Réessayez ; si le fichier est abîmé, déplacez-le : une file neuve sera créée.", cause);
+  }
+
+  private void ensureRoom(Connection connection) throws SQLException {
+    try (Statement query = connection.createStatement();
+        ResultSet counted = query.executeQuery(COUNT_WAITING)) {
+      counted.next();
+      if (counted.getInt(1) >= maximumWaiting) {
+        throw new QueueFullException(maximumWaiting);
+      }
+    }
+  }
+
+  /** La demande lue, vérifiée comme à la prise : le fichier a pu être modifié hors de GQS. */
+  private static TrackedRequest tracked(long id, ResultSet row) throws SQLException {
+    try {
+      QueuedProject project = new Row(id, row.getString("owner"), row.getString("name"), row.getString("ref"))
+          .toProject();
+      return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"), state(row));
+    } catch (IllegalArgumentException | DateTimeParseException refusal) {
+      throw new QueueException("La demande n° " + id + " a été modifiée hors de GQS et ne peut plus être lue : "
+          + "ajoutez de nouveau le dépôt avec gqs add.", refusal);
+    }
+  }
+
+  private static RequestState state(ResultSet row) throws SQLException {
+    String status = required(row, "status");
+    return switch (status) {
+      case "WAITING" -> new RequestState.Waiting();
+      case "DONE" -> new RequestState.Judged(instant(row, "finished_at"), new CommitSha(required(row, "commit_sha")),
+          Verdict.valueOf(required(row, "verdict")), required(row, "report"));
+      case "FAILED" -> new RequestState.Failed(instant(row, "finished_at"), required(row, "failure"));
+      default -> throw new IllegalArgumentException("état inconnu : " + status);
+    };
+  }
+
+  private static Instant instant(ResultSet row, String column) throws SQLException {
+    return Instant.parse(required(row, column));
+  }
+
+  private static String required(ResultSet row, String column) throws SQLException {
+    String value = row.getString(column);
+    if (value == null) {
+      throw new IllegalArgumentException("colonne vide : " + column);
+    }
+    return value;
   }
 
   /** Une demande telle qu'elle est écrite dans la base, pas encore vérifiée. */
@@ -193,13 +288,18 @@ public final class SqliteProjectQueue implements ProjectQueue {
 
   private SQLiteDataSource openMigratedDatabase() throws IOException, SQLException {
     Files.createDirectories(database.toAbsolutePath().getParent());
+    SQLiteDataSource source = dataSource();
+    ensureReadable(source);
+    Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
+    return source;
+  }
+
+  private SQLiteDataSource dataSource() {
     SQLiteConfig config = new SQLiteConfig();
     config.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
     config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
     SQLiteDataSource source = new SQLiteDataSource(config);
     source.setUrl("jdbc:sqlite:" + database.toAbsolutePath());
-    ensureReadable(source);
-    Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
     return source;
   }
 

@@ -31,4 +31,9 @@ class QueueExceptionTest {
 
     assertThat(failure).hasMessage("File illisible").hasCause(cause);
   }
+
+  @Test
+  void saysHowManyRequestsAreAlreadyWaiting() {
+    assertThat(new QueueFullException(100)).hasMessageContaining("100 demandes en attente");
+  }
 }
