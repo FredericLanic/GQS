@@ -53,6 +53,9 @@ class ErrorAnswersTest {
         new Class<?>[] {HttpServletRequest.class},
         (proxy, method, arguments) -> RequestDispatcher.ERROR_STATUS_CODE.equals(arguments[0]) ? 500 : null);
 
-    assertThat(new ErrorEndpoint().error(dispatched).getBody()).isEqualTo(ErrorCode.INTERNAL_ERROR.body());
+    ErrorEndpoint endpoint = new ErrorEndpoint();
+
+    assertThat(endpoint.afterReading(dispatched).getBody()).isEqualTo(ErrorCode.INTERNAL_ERROR.body());
+    assertThat(endpoint.afterWriting(dispatched).getBody()).isEqualTo(ErrorCode.INTERNAL_ERROR.body());
   }
 }

@@ -22,14 +22,29 @@ import org.springframework.boot.webmvc.error.ErrorController;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Remplace la page d'erreur de Spring : ce qui échappe au reste de l'API garde la même forme de réponse. */
 @RestController
 class ErrorEndpoint implements ErrorController {
 
-  @RequestMapping("/error")
-  ResponseEntity<ApiError> error(HttpServletRequest request) {
+  private static final String PATH = "/error";
+
+  /** Une erreur garde la méthode de la requête d'origine : toutes sont acceptées, lectures et écritures à part. */
+  @RequestMapping(path = PATH,
+      method = {RequestMethod.GET, RequestMethod.HEAD, RequestMethod.OPTIONS, RequestMethod.TRACE})
+  ResponseEntity<ApiError> afterReading(HttpServletRequest request) {
+    return error(request);
+  }
+
+  @RequestMapping(path = PATH,
+      method = {RequestMethod.POST, RequestMethod.PUT, RequestMethod.PATCH, RequestMethod.DELETE})
+  ResponseEntity<ApiError> afterWriting(HttpServletRequest request) {
+    return error(request);
+  }
+
+  private static ResponseEntity<ApiError> error(HttpServletRequest request) {
     // Sans code, l'adresse /error a été appelée directement : il n'y a rien à y voir.
     ErrorCode code = request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE) instanceof Integer status
         ? ErrorCode.forStatus(status) : ErrorCode.NOT_FOUND;

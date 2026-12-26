@@ -276,6 +276,7 @@ class WebApiTest {
     assertError(send("POST /api/analyses", host(), "Content-Type: application/json\r\nTransfer-Encoding: chunked\r\n",
         "pas une taille\r\n"), 400, "BAD_REQUEST");
     assertError(get("/error"), 404, "NOT_FOUND");
+    assertError(send("DELETE /error", host(), "", ""), 404, "NOT_FOUND");
   }
 
   @Test
