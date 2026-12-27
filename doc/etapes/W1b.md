@@ -41,3 +41,9 @@ aucun échec.
 Un essai de Frédéric : `WAITING` pendant que `gqs process` analysait. L'API dit maintenant `RUNNING`, avec `startedAt`.
 Relecture `gqs-reviewer` : documentation précisée. `mvnw verify` complet sous Windows, sur une copie : 707 tests,
 5 sautés, aucun échec. Pas essayé avec un vrai `gqs process` (le plantage l'est par un programme de test tué).
+
+## Ajout du 27/12/2026 : supprimer une demande en attente (D55)
+`DELETE /api/analyses/{id}` : 204 en attente (même abîmée), 409 en cours ou terminée, 404 inconnue.
+Limite : un `gqs.jar` d'avant D54 ne note pas sa prise, sa demande en cours serait supprimable.
+Relecture `gqs-reviewer` : rien de bloquant, remarques reprises. `mvnw verify` complet sous Windows, sur une copie : 722 tests,
+5 sautés, aucun échec. Pas essayé avec les vrais jars.
