@@ -57,7 +57,7 @@ services:
 
   db:
     # PostgreSQL 15 à 18 pris en charge par SonarQube Community Build.
-    image: postgres:18
+    image: postgres:19
     container_name: gqs-sonar-db
     environment:
       POSTGRES_USER: sonar
