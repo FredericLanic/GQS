@@ -28,6 +28,7 @@ import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
+import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.nio.charset.Charset;
@@ -259,7 +260,7 @@ class SqliteProjectQueueTest {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
     execute("UPDATE queued_project SET " + change);
 
-    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class).hasMessageContaining("n° 1");
+    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(UnreadableRequestException.class).hasMessageContaining("n° 1");
   }
 
   @Test

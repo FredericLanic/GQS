@@ -172,6 +172,36 @@ Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 **Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs process` tourne déjà, l'autre commande le dit et
 s'arrête avec le code 1. `gqs add` marche à tout moment.
 
+## L'API web
+
+Elle ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` qui
+juge. Elle n'a ni page ni compte, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
+
+| Windows (PowerShell) | Linux / macOS |
+|---|---|
+| `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-web\target\gqs-web.jar` | `"$JAVA_HOME/bin/java" -jar gqs-web/target/gqs-web.jar` |
+
+Pour un autre port (pas 80), ajouter `--server.port=<port>`.
+
+| Appel | Effet | Réponses |
+|---|---|---|
+| `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente |
+| `GET /api/analyses/<numéro>` | suit la demande | 200, ou 404 |
+
+Exemple, sous PowerShell :
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8087/api/analyses -Method Post -ContentType application/json -Body '{"url":"https://github.com/auteur/depot"}'
+```
+
+La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `DONE` ou `FAILED`),
+`addedAt`, `finishedAt`, `report` (le verdict en JSON) et `failure` (la raison d'un échec).
+
+Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVALID_BODY`, `INVALID_URL`, `INVALID_REF`,
+`BAD_REQUEST` (400), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
+`REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
+`REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
+
 ## Serveur SonarQube local
 
 | Action | PC (PowerShell) | Mac, Linux |

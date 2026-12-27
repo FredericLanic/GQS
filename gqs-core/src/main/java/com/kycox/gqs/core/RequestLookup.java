@@ -25,8 +25,8 @@ import java.util.Optional;
 public interface RequestLookup {
 
   /**
-   * La demande de ce numéro, vide s'il n'y en a pas. Lève une {@link QueueException} si la file ne peut pas être lue ou
-   * si la demande, modifiée hors de GQS, est illisible.
+   * La demande de ce numéro, vide s'il n'y en a pas. Lève une {@link QueueException} si la file ne peut pas être lue,
+   * et une {@link UnreadableRequestException} si la demande, modifiée hors de GQS, est illisible.
    */
   Optional<TrackedRequest> find(long id);
 }

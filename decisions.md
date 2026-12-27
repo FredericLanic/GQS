@@ -66,8 +66,10 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | D49 | Noms des actions en anglais | Choix de Frédéric (26/12/2026) : toutes les actions de GQS ont un nom anglais. `gqs ajoute` devient `gqs add`, `gqs traite` devient `gqs process` ; `gqs analyse` ne change pas (orthographe britannique, comme `CodeAnalyser` dans le code). Les anciens noms n'existent plus, sans alias. Les messages, l'aide et la documentation restent en français. Les décisions D46 à D48 et les fiches G9a à G9c gardent les anciens noms : elles racontent ce qui a été fait. L'API de W1 s'appellera `/api/analyses` |
 | D50 | Scripts en anglais | Choix de Frédéric (26/12/2026), suite de D49 : `demarrer-sonar` devient `start-sonar`, `arreter-sonar` `stop-sonar`, `creer-barriere-gqs` `create-gqs-gate`, `barriere-gqs.conditions` `gqs-gate.conditions`, `creer-compte-gqs` `create-gqs-account`, `menage-projets-gqs` `clean-gqs-projects` (options `-Days` et `-Delete`, `--days` et `--delete`), `verifier-images` `check-images`, `nettoyer-branches.sh` `clean-branches.sh`. Pas d'alias. Les scripts sont tout en anglais, messages et commentaires compris ; le code Java garde ses commentaires en français, et `gqs` ses messages. Le compte Sonar `gqs-analyse` et la barrière « GQS » gardent leur nom. Les décisions et les fiches plus anciennes gardent les anciens noms |
 | D51 | Suivre une demande (W1a) | W1 en deux PR : W1a la lecture de la file, W1b l'API web. Lecture par un port à part, `RequestLookup` : qui suit une demande ne peut rien prendre ni écrire. Trois états : en attente (une analyse en cours en fait partie, D47), jugée, en échec. Une demande dont une valeur est devenue invalide est signalée illisible (`QueueException`). Une valeur changée pour une autre valeur valide ne se voit pas, et le rapport JSON n'est pas relu ici : W1b ne doit pas le croire sans le vérifier. La lecture ne prend pas le droit d'écrire ; le schéma n'est mis à jour qu'à la première lecture d'un programme, ou quand le fichier a été déplacé. Le nombre maximal de demandes en attente se vérifie dans la transaction de l'ajout ; une demande déjà en attente reçoit toujours son numéro ; `gqs add` reste sans limite, l'API en aura 100 (W1b). Le numéro de demande reste un compteur : en W4, la protection sera le contrôle du propriétaire. L'emplacement `~/.gqs` est dans `gqs-adapters` (`GqsHome`), pour la ligne de commande et le web |
+| D52 | API web (W1b) | Module `gqs-web` (Spring Boot), dans un jar à part : la ligne de commande n'embarque pas Spring. Deux appels, `POST /api/analyses` (renvoie la demande complète : 201, ou 200 si elle attendait déjà) et `GET /api/analyses/{id}`. Elle n'écoute que sur une adresse de ce poste et refuse de démarrer autrement ; port 8087. Sans comptes, contre une page web malveillante : `Host` limité à `127.0.0.1` et `localhost`, `Origin` étrangère refusée avant de lire le corps, JSON seul, aucun CORS. Corps de 4 Ko au plus, compté à la lecture, `ref` de 255 caractères au plus, peu de requêtes en parallèle. Messages d'erreur fixes. Une demande abîmée ou un rapport qui n'est pas un objet JSON donne `REQUEST_UNREADABLE`, distinct de la file inaccessible. Seule la configuration du jar est lue, pas un `application.properties` du dossier courant. Test ArchUnit : parmi les adaptateurs, seuls la file et `GqsHome` |
 
 ## Limites connues
+- **API web sans comptes** : tout programme du poste peut l'appeler, y compris un conteneur Docker ordinaire avec réseau, qui peut falsifier `Host` (constaté avec Docker Desktop). Le bac à sable ne le peut pas (essai du 26/12/2026). Une requête HTTP mal formée reçoit la page d'erreur HTML de Tomcat, sans détail.
 - **Place disque d'un bac à sable** : pas limitée.
 - **Ctrl+C pendant le clone** : le dossier partiel peut rester, Git écrivant encore dedans.
 - **Taille d'un dépôt cloné** : limitée (D48), mais contrôlée entre deux objets Git et toutes les 200 ms pendant le téléchargement : elle peut être un peu dépassée. Le nombre d'objets de l'historique n'est pas limité (voir `doc/etapes/G9c.md`).
@@ -111,12 +113,14 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - JGit : un nom de fichier interdit lance `InvalidPathException`, une `IllegalArgumentException` que `catch (GitAPIException | IOException)` laisse passer.
 - Le seuil de couverture par classe se mesure module par module : une classe de `gqs-core` doit avoir son test dans `gqs-core`, même si `gqs-cli` la teste déjà.
 - SonarQube répond 404 « introuvable », et non 403, quand un compte sans droit supprime un projet : vérifier avec un administrateur que le projet existe avant d'en conclure quelque chose.
+- Docker Desktop : un conteneur avec réseau atteint ce qui n'écoute que sur `127.0.0.1` du poste, par `host.docker.internal`. Écouter en local ne protège pas d'un conteneur ; seul un réseau fermé le fait.
+- Spring Boot : un refus décidé par Tomcat (corps mal découpé) passe par `/error` avec son statut. Il faut le reprendre tel quel, sinon une requête fausse devient une erreur 500.
 
 ## Pile technique
 
 | Besoin | Choix |
 |---|---|
-| Langage et build | Java 25, Maven (wrapper), modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, plus tard `gqs-web` |
+| Langage et build | Java 25, Maven (wrapper), modules `gqs-core` (Java pur), `gqs-adapters`, `gqs-cli`, `gqs-web` |
 | Ligne de commande | picocli |
 | Fichier `gqs.yml` | SnakeYAML Engine (ne crée aucun objet à partir du fichier) |
 | Clone | JGit, sans sous-modules |
@@ -125,7 +129,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | API Sonar | `HttpClient` du JDK + Jackson |
 | File d'attente | SQLite (`sqlite-jdbc`) puis PostgreSQL, schéma géré par Flyway |
 | Tests | JUnit 6, AssertJ, Mockito, WireMock, Testcontainers, ArchUnit, PIT |
-| Web | Spring Boot, Spring Security, Thymeleaf |
+| Web | Spring Boot 4.2.1 (API, D52) ; plus tard Spring Security, Thymeleaf |
 | Contrôles en plus de Sonar | SpotBugs + Find Security Bugs, Trivy, Gitleaks (D14) ; plus tard OWASP ZAP, Playwright |
 | CI (GitHub Actions) | `scripts.yml` (ShellCheck, PSScriptAnalyzer, Compose), `secrets.yml` (Gitleaks), `codeql.yml`, Dependabot ; depuis G4 : `build.yml` (Maven, JaCoCo, SonarCloud) ; plus tard `mutation.yml` (PIT, D16) |
 
@@ -150,5 +154,6 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G9b | `gqs process`, d'abord nommée `gqs traite` : un projet à la fois, verrou, reprise après un arrêt (terminée, PR 42 ; D47) |
 | G9c | Taille d'un clone limitée, mesures Sonar impossibles, ménage des projets Sonar (terminée, PR 43 ; D48) |
 | Noms anglais | Commandes de GQS (PR 45 ; D49) et scripts (PR 46 ; D50) en anglais |
-| W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (D51) |
-| W1–W5 | Web : API, worker, pages, comptes (W4a–W4e), hébergement |
+| W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (terminée, PR 47 ; D51) |
+| W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52) |
+| W2–W5 | Web : worker, pages, comptes (W4a–W4e), hébergement |

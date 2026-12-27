@@ -27,6 +27,7 @@ import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
+import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -220,7 +221,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
           .toProject();
       return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"), state(row));
     } catch (IllegalArgumentException | DateTimeParseException refusal) {
-      throw new QueueException("La demande n° " + id + " a été modifiée hors de GQS et ne peut plus être lue : "
+      throw new UnreadableRequestException("La demande n° " + id + " a été modifiée hors de GQS et ne peut plus être lue : "
           + "ajoutez de nouveau le dépôt avec gqs add.", refusal);
     }
   }

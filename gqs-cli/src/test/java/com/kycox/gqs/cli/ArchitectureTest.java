@@ -25,7 +25,7 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 /**
- * Règles d'architecture de GQS. Vérifiées depuis gqs-cli, qui voit tous les modules.
+ * Règles d'architecture de GQS. Vérifiées depuis gqs-cli, qui voit tous les modules sauf gqs-web, qui a son propre test.
  */
 @AnalyzeClasses(packages = "com.kycox.gqs", importOptions = DoNotIncludeTests.class)
 class ArchitectureTest {
