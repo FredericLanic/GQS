@@ -64,7 +64,7 @@ jobs:
 
     - name: Retrouver les images en cache
       id: images-cache
-      uses: actions/cache@v4
+      uses: actions/cache@v6
       with:
         path: ${{ runner.temp }}/images.tar
         key: images-bac-a-sable-${{ hashFiles('infra/sandbox/Dockerfile', 'gqs-adapters/src/main/java/com/kycox/gqs/adapters/sandbox/DockerSandboxSession.java') }}
