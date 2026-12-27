@@ -47,3 +47,6 @@ Relecture `gqs-reviewer` : documentation précisée. `mvnw verify` complet sous 
 Limite : un `gqs.jar` d'avant D54 ne note pas sa prise, sa demande en cours serait supprimable.
 Relecture `gqs-reviewer` : rien de bloquant, remarques reprises. `mvnw verify` complet sous Windows, sur une copie : 722 tests,
 5 sautés, aucun échec. Pas essayé avec les vrais jars.
+
+Les trois ajouts sont fusionnés (PR 49, 50 et 51). Sur `develop` (`f999a15`), `mvnw verify` : 722 tests, 5 sautés,
+aucun échec ; le `DELETE` n'est toujours pas essayé avec les vrais jars.
