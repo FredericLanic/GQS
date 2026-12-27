@@ -26,6 +26,7 @@ import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
@@ -243,6 +244,54 @@ class SqliteProjectQueueTest {
 
     assertThat(state(1)).isEqualTo(new RequestState.Waiting());
     assertThat(queue().takeNext()).isPresent();
+  }
+
+  @Test
+  void removesAWaitingRequestWhichCanThenBeAddedAgain() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+
+    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+
+    assertThat(queue().find(1)).isEmpty();
+    assertThat(queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH)).isEqualTo(new QueueAddition(2, false));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"added_at = 'hier'", "owner = '../autre'", "runner_started_at = '2000-01-01T00:00:00Z'"})
+  void removesAWaitingRequestThatIsDamagedOrWasAbandoned(String change) throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+    execute("UPDATE queued_project SET runner_pid = -1, " + change);
+
+    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+    assertThat(queue().hasWaiting()).isFalse();
+  }
+
+  @Test
+  void keepsARequestThatIsRunning() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+
+    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(isRunning(1)).isTrue();
+  }
+
+  @Test
+  void keepsARequestThatIsFinished() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{}");
+    queue().add(REPOSITORY, new GitRef("main"));
+    queue().recordFailure(2, "Dépôt introuvable");
+
+    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(queue().remove(2)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(queue().find(1)).isPresent();
+    assertThat(queue().find(2)).isPresent();
+  }
+
+  @Test
+  void removesNothingForAnUnknownNumber() {
+    assertThat(queue().remove(42)).isEqualTo(RequestRemoval.Outcome.UNKNOWN);
   }
 
   @ParameterizedTest

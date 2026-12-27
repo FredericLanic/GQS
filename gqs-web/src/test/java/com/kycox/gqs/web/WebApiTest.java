@@ -169,6 +169,60 @@ class WebApiTest {
     assertError(get("/api/analyses/1"), 500, "REQUEST_UNREADABLE");
   }
 
+  @Test
+  void removesAWaitingRequest() throws IOException {
+    add();
+
+    Reply removed = delete("/api/analyses/1");
+
+    assertThat(removed.status()).isEqualTo(204);
+    assertThat(removed.body()).isEmpty();
+    assertError(get("/api/analyses/1"), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void removesAWaitingRequestThatCanNoLongerBeRead() throws IOException, SQLException {
+    add();
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+        Statement statement = connection.createStatement()) {
+      statement.execute("UPDATE queued_project SET added_at = 'hier'");
+    }
+
+    assertThat(delete("/api/analyses/1").status()).isEqualTo(204);
+  }
+
+  @Test
+  void keepsARequestThatIsRunning() throws IOException {
+    add();
+    queue().takeNext();
+
+    assertError(delete("/api/analyses/1"), 409, "NOT_WAITING");
+    assertThat(get("/api/analyses/1").status()).isEqualTo(200);
+  }
+
+  @Test
+  void keepsARequestThatIsFinished() throws IOException {
+    add();
+    queue().recordFailure(1, "Dépôt introuvable");
+
+    assertError(delete("/api/analyses/1"), 409, "NOT_WAITING");
+    assertThat(get("/api/analyses/1").status()).isEqualTo(200);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/analyses/42", "/api/analyses/un"})
+  void removesNothingForAnUnknownNumber(String path) throws IOException {
+    assertError(delete(path), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void removesNothingForAnotherSite() throws IOException {
+    add();
+
+    assertError(send("DELETE /api/analyses/1", host(), "Origin: https://evil.example\r\n", ""), 403, "FORBIDDEN_ORIGIN");
+    assertThat(get("/api/analyses/1").status()).isEqualTo(200);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"/api/analyses/42", "/api/analyses/un", "/api/analyses/99999999999999999999", "/autre"})
   void findsNothingElsewhere(String path) throws IOException {
@@ -222,7 +276,8 @@ class WebApiTest {
   void acceptsOnlyJsonAndItsOwnMethods() throws IOException {
     assertError(send("POST /api/analyses", host(), "Content-Type: text/plain\r\n", SUBMISSION), 415,
         "UNSUPPORTED_MEDIA_TYPE");
-    assertError(send("DELETE /api/analyses/1", host(), "", ""), 405, "METHOD_NOT_ALLOWED");
+    assertError(send("PUT /api/analyses/1", host(), "", ""), 405, "METHOD_NOT_ALLOWED");
+    assertError(send("DELETE /api/analyses", host(), "", ""), 405, "METHOD_NOT_ALLOWED");
     assertError(send("GET /api/analyses/1", host(), "Accept: text/html\r\n", ""), 404, "NOT_FOUND");
     add();
     assertError(send("GET /api/analyses/1", host(), "Accept: text/html\r\n", ""), 406, "NOT_ACCEPTABLE");
@@ -376,6 +431,10 @@ class WebApiTest {
 
   private Reply get(String path) throws IOException {
     return send("GET " + path, host(), "", "");
+  }
+
+  private Reply delete(String path) throws IOException {
+    return send("DELETE " + path, host(), "", "");
   }
 
   private Reply post(String body) throws IOException {
