@@ -48,6 +48,8 @@ class LocalRequestsOnly extends OncePerRequestFilter {
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
       throws ServletException, IOException {
+    // Un autre site ne doit pas afficher une page de GQS dans un cadre pour y faire cliquer à son insu.
+    response.setHeader("X-Frame-Options", "DENY");
     if (isLocal(request)) {
       chain.doFilter(request, response);
     } else {
