@@ -36,3 +36,8 @@ s'ouvre, un ajout envoyé depuis la page répond 201, et le navigateur ne contac
 Relecture `gqs-reviewer`, points corrigés : un test qui ne vérifiait rien, le document d'exemple d'un autre site
 coupé, l'affichage dans un cadre interdit, le `README.md`. `mvnw verify` complet sous Windows : 698 tests, 5 sautés,
 aucun échec.
+
+## Ajout du 27/12/2026 : demande « en cours » (D54)
+Un essai de Frédéric : `WAITING` pendant que `gqs process` analysait. L'API dit maintenant `RUNNING`, avec `startedAt`.
+Relecture `gqs-reviewer` : documentation précisée. `mvnw verify` complet sous Windows, sur une copie : 707 tests,
+5 sautés, aucun échec. Pas essayé avec un vrai `gqs process` (le plantage l'est par un programme de test tué).

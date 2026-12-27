@@ -24,3 +24,5 @@ Retrouver une demande par son numéro, jusqu'à son verdict, sans gêner `gqs pr
 - Une demande en cours d'analyse se lit « en attente ».
 - Rien ne lit encore la file : l'API vient en W1b, l'affichage en ligne de commande est l'idée I24.
 - La première lecture d'un programme, ou celle qui suit le déplacement du fichier, met le schéma à jour, et peut donc attendre qu'une écriture finisse.
+
+Depuis D54 (27/12/2026), une demande en cours d'analyse se lit « en cours » : voir `W1b.md`.
