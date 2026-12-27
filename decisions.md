@@ -118,6 +118,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - SonarQube répond 404 « introuvable », et non 403, quand un compte sans droit supprime un projet : vérifier avec un administrateur que le projet existe avant d'en conclure quelque chose.
 - Docker Desktop : un conteneur avec réseau atteint ce qui n'écoute que sur `127.0.0.1` du poste, par `host.docker.internal`. Écouter en local ne protège pas d'un conteneur ; seul un réseau fermé le fait.
 - Spring Boot : un refus décidé par Tomcat (corps mal découpé) passe par `/error` avec son statut. Il faut le reprendre tel quel, sinon une requête fausse devient une erreur 500.
+- Sous Windows, `mvnw verify` échoue si un jar de `target` est en cours d'exécution, et peut le laisser écrasé par un jar sans ses dépendances : arrêter le programme avant, ou construire sur une copie.
 
 ## Pile technique
 
@@ -158,5 +159,5 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | G9c | Taille d'un clone limitée, mesures Sonar impossibles, ménage des projets Sonar (terminée, PR 43 ; D48) |
 | Noms anglais | Commandes de GQS (PR 45 ; D49) et scripts (PR 46 ; D50) en anglais |
 | W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (terminée, PR 47 ; D51) |
-| W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52) |
+| W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52). Ajouts : Swagger UI (PR 49 ; D53), demande en cours (PR 50 ; D54), suppression d'une demande en attente (PR 51 ; D55) |
 | W2–W5 | Web : worker, pages, comptes (W4a–W4e), hébergement |
