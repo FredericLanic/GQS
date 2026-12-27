@@ -25,6 +25,7 @@ import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestLookup;
+import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
@@ -52,7 +53,7 @@ import org.sqlite.SQLiteDataSource;
  * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}) ne prend pas le droit d'écrire :
  * suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
-public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
+public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval {
 
   /** Le temps laissé à une autre commande GQS pour finir d'écrire. */
   private static final int BUSY_TIMEOUT_MILLIS = 10_000;
@@ -70,6 +71,9 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
       SELECT owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
              started_at, runner_pid, runner_started_at
       FROM queued_project WHERE id = ?""";
+  private static final String FIND_STATE =
+      "SELECT status, started_at, runner_pid, runner_started_at FROM queued_project WHERE id = ?";
+  private static final String DELETE_REQUEST = "DELETE FROM queued_project WHERE id = ?";
   private static final String TAKE_NEXT = """
       UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
       WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
@@ -183,6 +187,38 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
     inTransaction(connection -> fail(connection, id, reason));
   }
 
+  /** Lecture et suppression d'un seul tenant : la demande ne peut pas être prise entre les deux. */
+  @Override
+  public RequestRemoval.Outcome remove(long id) {
+    return inTransaction(connection -> {
+      try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
+        query.setLong(1, id);
+        try (ResultSet found = query.executeQuery()) {
+          if (!found.next()) {
+            return RequestRemoval.Outcome.UNKNOWN;
+          }
+          // Le reste de la ligne n'est pas relu : une demande abîmée doit pouvoir être supprimée.
+          if (!isWaiting(found)) {
+            return RequestRemoval.Outcome.NOT_WAITING;
+          }
+        }
+      }
+      delete(connection, id);
+      return RequestRemoval.Outcome.REMOVED;
+    });
+  }
+
+  private static boolean isWaiting(ResultSet row) throws SQLException {
+    return "WAITING".equals(row.getString("status")) && pending(row) instanceof RequestState.Waiting;
+  }
+
+  private static void delete(Connection connection, long id) throws SQLException {
+    try (PreparedStatement deletion = connection.prepareStatement(DELETE_REQUEST)) {
+      deletion.setLong(1, id);
+      deletion.executeUpdate();
+    }
+  }
+
   /** Un travail sur la base, d'un seul tenant. */
   private interface Work<T> {
     T on(Connection connection) throws SQLException;
@@ -223,7 +259,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
       return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"), state(row));
     } catch (IllegalArgumentException | DateTimeParseException refusal) {
       throw new UnreadableRequestException("La demande n° " + id + " a été modifiée hors de GQS et ne peut plus être lue : "
-          + "ajoutez de nouveau le dépôt avec gqs add.", refusal);
+          + "si elle attend, supprimez-la (DELETE /api/analyses/" + id + "), puis ajoutez de nouveau le dépôt.", refusal);
     }
   }
 

@@ -28,6 +28,8 @@ enum ErrorCode {
   NOT_FOUND(HttpStatus.NOT_FOUND, "Rien à cette adresse : vérifiez le numéro de la demande."),
   METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Méthode non permise à cette adresse."),
   NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "L'API ne répond qu'en JSON."),
+  NOT_WAITING(HttpStatus.CONFLICT,
+      "Seule une demande en attente peut être supprimée : celle-ci est en cours ou terminée."),
   REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "Corps trop grand : 4 Ko au plus."),
   UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Envoyez du JSON (Content-Type: application/json)."),
   QUEUE_FULL(HttpStatus.TOO_MANY_REQUESTS, "La file d'attente est pleine : réessayez plus tard."),
