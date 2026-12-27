@@ -35,7 +35,8 @@ public interface ProjectQueue {
 
   /**
    * La prochaine demande : la moins souvent essayée, puis la plus ancienne. Elle reste en attente tant qu'aucun
-   * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres.
+   * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres. Elle est
+   * dite en cours tant que le programme qui l'a prise tourne.
    */
   Optional<QueuedProject> takeNext();
 

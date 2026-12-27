@@ -21,8 +21,12 @@ import java.time.Instant;
 /** Où en est une demande. */
 public sealed interface RequestState {
 
-  /** Pas encore de résultat : la demande attend, ou elle est en cours d'analyse (D47). */
+  /** Pas encore de résultat, et personne ne l'analyse. */
   record Waiting() implements RequestState {
+  }
+
+  /** Pas encore de résultat : le programme qui a pris la demande tourne toujours (D54). */
+  record Running(Instant startedAt) implements RequestState {
   }
 
   /**

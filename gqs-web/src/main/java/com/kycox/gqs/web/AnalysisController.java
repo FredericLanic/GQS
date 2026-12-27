@@ -61,7 +61,7 @@ class AnalysisController {
   @RequestBody(required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
       schema = @Schema(type = "object"), examples = @ExampleObject(EXAMPLE)))
   @ApiResponse(responseCode = "201", description = "Demande ajoutée")
-  @ApiResponse(responseCode = "200", description = "Demande déjà en attente")
+  @ApiResponse(responseCode = "200", description = "Demande déjà en attente ou en cours")
   ResponseEntity<AnalysisView> add(HttpServletRequest request) throws IOException {
     Submission submission = Submission.read(request.getInputStream(), mapper);
     QueueAddition addition = queue.add(submission.url(), submission.ref());
