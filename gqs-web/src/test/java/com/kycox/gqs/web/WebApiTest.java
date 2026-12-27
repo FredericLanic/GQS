@@ -300,6 +300,51 @@ class WebApiTest {
         .hasMessageContaining("Impossible de créer le dossier");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/swagger-ui.html", "/swagger-ui/index.html", "/v3/api-docs", "/v3/api-docs/swagger-config",
+      "/webjars/swagger-ui/index.html"})
+  void servesNoSwaggerByDefault(String path) throws IOException {
+    assertError(get(path), 404, "NOT_FOUND");
+  }
+
+  @Test
+  void cannotBeShownInsideAnotherPage() throws IOException {
+    assertThat(get("/api/analyses/1").headers()).contains("X-Frame-Options: DENY");
+  }
+
+  @Test
+  void servesSwaggerWhenAsked() throws IOException {
+    restartWithSwagger();
+
+    assertThat(get("/swagger-ui.html").status()).isEqualTo(302);
+    assertThat(get("/swagger-ui/index.html").status()).isEqualTo(200);
+    JsonNode document = mapper.readTree(get("/v3/api-docs").body());
+    assertThat(document.path("paths").propertyNames()).containsExactlyInAnyOrder("/api/analyses", "/api/analyses/{id}");
+    JsonNode add = document.path("paths").path("/api/analyses").path("post");
+    assertThat(add.path("requestBody").toString()).contains("https://github.com/auteur/depot");
+    assertThat(add.path("responses").propertyNames()).contains("200", "201");
+    // Ni validation en ligne, ni document d'exemple pris sur un autre site.
+    assertThat(mapper.readTree(get("/v3/api-docs/swagger-config").body()).path("validatorUrl").stringValue())
+        .isEqualTo("none");
+    Reply initializer = get("/swagger-ui/swagger-initializer.js");
+    assertThat(initializer.status()).isEqualTo(200);
+    assertThat(initializer.body()).contains("SwaggerUIBundle").doesNotContain("petstore.swagger.io");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/swagger-ui/index.html", "/v3/api-docs"})
+  void protectsSwaggerLikeTheRestOfTheApi(String path) throws IOException {
+    restartWithSwagger();
+
+    assertError(send("GET " + path, "evil.example", "", ""), 403, "FORBIDDEN_ORIGIN");
+  }
+
+  private void restartWithSwagger() {
+    application.close();
+    application = GqsWebApplication.start("--server.port=0", "--spring.profiles.active=swagger");
+    port = ((WebServerApplicationContext) application).getWebServer().getPort();
+  }
+
   private void add() throws IOException {
     assertThat(post(SUBMISSION).status()).isEqualTo(201);
   }

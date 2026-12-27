@@ -175,7 +175,7 @@ s'arrête avec le code 1. `gqs add` marche à tout moment.
 ## L'API web
 
 Elle ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` qui
-juge. Elle n'a ni page ni compte, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
+juge. Elle n'a pas de compte ni, par défaut, de page, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
 
 | Windows (PowerShell) | Linux / macOS |
 |---|---|
@@ -196,6 +196,10 @@ Invoke-RestMethod http://127.0.0.1:8087/api/analyses -Method Post -ContentType a
 
 La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `DONE` ou `FAILED`),
 `addedAt`, `finishedAt`, `report` (le verdict en JSON) et `failure` (la raison d'un échec).
+
+**Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
+`--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. La page permet
+d'ajouter de vrais dépôts à la file.
 
 Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVALID_BODY`, `INVALID_URL`, `INVALID_REF`,
 `BAD_REQUEST` (400), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),

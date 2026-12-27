@@ -29,3 +29,10 @@ Envoyer un dépôt à GQS par HTTP et suivre sa demande jusqu'au verdict, sans o
 - Aucune analyse n'est lancée : il faut lancer `gqs process` (le worker viendra en W2).
 - Sans comptes, tout programme du poste peut appeler l'API, y compris un conteneur Docker ordinaire avec réseau (constaté avec Docker Desktop).
 - Une requête HTTP mal formée reçoit la page d'erreur HTML de Tomcat, sans détail.
+
+## Ajout du 27/12/2026 : Swagger UI (D53)
+Éteint par défaut ; `--spring.profiles.active=swagger` l'allume. Essayé avec le vrai jar, sur une file à part : la page
+s'ouvre, un ajout envoyé depuis la page répond 201, et le navigateur ne contacte que l'API.
+Relecture `gqs-reviewer`, points corrigés : un test qui ne vérifiait rien, le document d'exemple d'un autre site
+coupé, l'affichage dans un cadre interdit, le `README.md`. `mvnw verify` complet sous Windows : 698 tests, 5 sautés,
+aucun échec.

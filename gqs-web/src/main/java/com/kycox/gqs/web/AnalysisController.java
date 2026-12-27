@@ -20,6 +20,11 @@ import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.TrackedRequest;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.net.URI;
@@ -38,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
 class AnalysisController {
 
   static final String PATH = "/api/analyses";
+  private static final String EXAMPLE = "{\"url\": \"https://github.com/auteur/depot\", \"ref\": \"main\"}";
 
   private final ProjectQueue queue;
   private final RequestLookup requests;
@@ -51,6 +57,11 @@ class AnalysisController {
 
   /** Le type JSON est exigé : un formulaire d'un autre site ne peut pas l'envoyer. */
   @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
+  // Le corps est lu à la main : Swagger ne le devine pas, il est décrit ici.
+  @RequestBody(required = true, content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE,
+      schema = @Schema(type = "object"), examples = @ExampleObject(EXAMPLE)))
+  @ApiResponse(responseCode = "201", description = "Demande ajoutée")
+  @ApiResponse(responseCode = "200", description = "Demande déjà en attente")
   ResponseEntity<AnalysisView> add(HttpServletRequest request) throws IOException {
     Submission submission = Submission.read(request.getInputStream(), mapper);
     QueueAddition addition = queue.add(submission.url(), submission.ref());
