@@ -38,11 +38,12 @@ class TrackedRequestTest {
   }
 
   @Test
-  void keepsTheResultOfAFinishedRequest() {
+  void keepsWhatEachStateTells() {
     RequestState.Judged judged = new RequestState.Judged(NOW, COMMIT, Verdict.PUBLISHABLE, "{}");
     RequestState.Failed failed = new RequestState.Failed(NOW, "raison");
 
     assertThat(judged.report()).isEqualTo("{}");
     assertThat(failed.reason()).isEqualTo("raison");
+    assertThat(new RequestState.Running(NOW).startedAt()).isEqualTo(NOW);
   }
 }

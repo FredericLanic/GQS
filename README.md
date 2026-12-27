@@ -185,7 +185,7 @@ Pour un autre port (pas 80), ajouter `--server.port=<port>`.
 
 | Appel | Effet | Réponses |
 |---|---|---|
-| `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente |
+| `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente ou en cours |
 | `GET /api/analyses/<numéro>` | suit la demande | 200, ou 404 |
 
 Exemple, sous PowerShell :
@@ -194,8 +194,11 @@ Exemple, sous PowerShell :
 Invoke-RestMethod http://127.0.0.1:8087/api/analyses -Method Post -ContentType application/json -Body '{"url":"https://github.com/auteur/depot"}'
 ```
 
-La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `DONE` ou `FAILED`),
-`addedAt`, `finishedAt`, `report` (le verdict en JSON) et `failure` (la raison d'un échec).
+La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `RUNNING`, `DONE` ou `FAILED`),
+`addedAt`, `startedAt`, `finishedAt`, `report` (le verdict en JSON) et `failure` (la raison d'un échec).
+
+`RUNNING` veut dire que le `gqs process` qui a pris la demande tourne toujours ; `startedAt` donne l'heure de la prise (seulement pendant `RUNNING`).
+S'il s'arrête sans résultat (panne, `Ctrl+C`, plantage), la demande redevient `WAITING`.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
 `--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. La page permet

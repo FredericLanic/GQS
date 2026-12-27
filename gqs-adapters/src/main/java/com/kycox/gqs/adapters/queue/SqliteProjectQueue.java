@@ -67,10 +67,11 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
   private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
   private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
   private static final String FIND_REQUEST = """
-      SELECT owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure
+      SELECT owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
+             started_at, runner_pid, runner_started_at
       FROM queued_project WHERE id = ?""";
   private static final String TAKE_NEXT = """
-      UPDATE queued_project SET attempts = attempts + 1
+      UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
       WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
       RETURNING id, owner, name, ref""";
   private static final String RECORD_VERDICT = """
@@ -229,12 +230,30 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
   private static RequestState state(ResultSet row) throws SQLException {
     String status = required(row, "status");
     return switch (status) {
-      case "WAITING" -> new RequestState.Waiting();
+      case "WAITING" -> pending(row);
       case "DONE" -> new RequestState.Judged(instant(row, "finished_at"), new CommitSha(required(row, "commit_sha")),
           Verdict.valueOf(required(row, "verdict")), required(row, "report"));
       case "FAILED" -> new RequestState.Failed(instant(row, "finished_at"), required(row, "failure"));
       default -> throw new IllegalArgumentException("état inconnu : " + status);
     };
+  }
+
+  /**
+   * Une demande sans résultat : en cours si le programme qui l'a prise tourne encore. Des marques vides ou abîmées ne la
+   * rendent pas illisible : elle attend.
+   */
+  private static RequestState pending(ResultSet row) throws SQLException {
+    String startedAt = row.getString("started_at");
+    String runnerStartedAt = row.getString("runner_started_at");
+    if (startedAt == null || runnerStartedAt == null) {
+      return new RequestState.Waiting();
+    }
+    try {
+      Runner runner = new Runner(row.getLong("runner_pid"), Instant.parse(runnerStartedAt));
+      return runner.isAlive() ? new RequestState.Running(Instant.parse(startedAt)) : new RequestState.Waiting();
+    } catch (DateTimeParseException damaged) {
+      return new RequestState.Waiting();
+    }
   }
 
   private static Instant instant(ResultSet row, String column) throws SQLException {
@@ -258,13 +277,18 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup {
     }
   }
 
-  private static Optional<Row> takeRow(Connection connection) throws SQLException {
-    try (Statement update = connection.createStatement();
-        ResultSet taken = update.executeQuery(TAKE_NEXT)) {
-      return taken.next()
-          ? Optional.of(new Row(taken.getLong("id"), taken.getString("owner"), taken.getString("name"),
-              taken.getString("ref")))
-          : Optional.empty();
+  private Optional<Row> takeRow(Connection connection) throws SQLException {
+    Runner runner = Runner.current();
+    try (PreparedStatement update = connection.prepareStatement(TAKE_NEXT)) {
+      update.setString(1, clock.instant().toString());
+      update.setLong(2, runner.pid());
+      update.setString(3, runner.startedAt().toString());
+      try (ResultSet taken = update.executeQuery()) {
+        return taken.next()
+            ? Optional.of(new Row(taken.getLong("id"), taken.getString("owner"), taken.getString("name"),
+                taken.getString("ref")))
+            : Optional.empty();
+      }
     }
   }
 

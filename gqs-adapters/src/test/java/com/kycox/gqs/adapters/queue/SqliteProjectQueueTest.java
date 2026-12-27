@@ -217,12 +217,58 @@ class SqliteProjectQueueTest {
   }
 
   @Test
-  void findsAWaitingRequestEvenWhileItIsBeingTreated() {
+  void saysARequestIsRunningWhileTheProgramThatTookItLives() {
     queue().add(REPOSITORY, new GitRef("main"));
     queue().takeNext();
 
     assertThat(queue().find(1))
-        .contains(new TrackedRequest(1, REPOSITORY, new GitRef("main"), NOW, new RequestState.Waiting()));
+        .contains(new TrackedRequest(1, REPOSITORY, new GitRef("main"), NOW, new RequestState.Running(NOW)));
+    assertThat(queue().add(REPOSITORY, new GitRef("main"))).isEqualTo(new QueueAddition(1, true));
+  }
+
+  @Test
+  void saysARequestWaitsAgainOnceTheProgramThatTookItIsDead() throws Exception {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    Path log = folder.resolve("taker.log");
+    Process taker = startJava(log, QueueTaker.class, database().toString());
+    try {
+      long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+      while (!isRunning(1) && taker.isAlive() && System.nanoTime() < deadline) {
+        taker.waitFor(50, TimeUnit.MILLISECONDS);
+      }
+      assertThat(isRunning(1)).as(new String(Files.readAllBytes(log), Charset.defaultCharset())).isTrue();
+    } finally {
+      taker.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+    }
+
+    assertThat(state(1)).isEqualTo(new RequestState.Waiting());
+    assertThat(queue().takeNext()).isPresent();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"runner_started_at = '2000-01-01T00:00:00Z'", "runner_pid = -1", "runner_pid = 'abc'",
+      "runner_started_at = 'hier'", "started_at = 'hier'", "started_at = NULL", "runner_started_at = NULL"})
+  void saysARequestWaitsWhenItsMarksDoNotPointToALivingProgram(String change) throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+    execute("UPDATE queued_project SET " + change);
+
+    assertThat(state(1)).isEqualTo(new RequestState.Waiting());
+  }
+
+  private boolean isRunning(long id) {
+    return state(id) instanceof RequestState.Running;
+  }
+
+  private RequestState state(long id) {
+    return queue().find(id).orElseThrow().state();
+  }
+
+  private static Process startJava(Path log, Class<?> main, String... arguments) throws IOException {
+    List<String> command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+        "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"), main.getName()));
+    command.addAll(List.of(arguments));
+    return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
   }
 
   @Test
@@ -345,10 +391,7 @@ class SqliteProjectQueueTest {
   void sharesTheFileWithAnotherProgramThatWrites() throws Exception {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
     Path log = folder.resolve("writer.log");
-    Process writer = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-        "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"),
-        QueueWriter.class.getName(), database().toString(), "20")
-        .redirectErrorStream(true).redirectOutput(log.toFile()).start();
+    Process writer = startJava(log, QueueWriter.class, database().toString(), "20");
 
     SqliteProjectQueue reader = queue();
     int added = 0;

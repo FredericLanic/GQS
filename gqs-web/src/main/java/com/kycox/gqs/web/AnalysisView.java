@@ -24,25 +24,28 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Une demande telle que l'API la montre. Ce qui n'est pas encore connu vaut {@code null}. */
-record AnalysisView(long id, String repository, String ref, String status, Instant addedAt, Instant finishedAt,
-    JsonNode report, String failure) {
+/** Une demande telle que l'API la montre. Ce qui n'est pas connu vaut {@code null} ; {@code startedAt}
+ * n'est donné que pendant l'analyse. */
+record AnalysisView(long id, String repository, String ref, String status, Instant addedAt, Instant startedAt,
+    Instant finishedAt, JsonNode report, String failure) {
 
   static AnalysisView of(TrackedRequest request, JsonMapper mapper) {
     return switch (request.state()) {
-      case RequestState.Waiting _ -> view(request, "WAITING", null, null, null);
+      case RequestState.Waiting _ -> view(request, "WAITING", null, null, null, null);
+      case RequestState.Running running -> view(request, "RUNNING", running.startedAt(), null, null, null);
       case RequestState.Judged judged ->
-          view(request, "DONE", judged.finishedAt(), report(request.id(), judged.report(), mapper), null);
+          view(request, "DONE", null, judged.finishedAt(), report(request.id(), judged.report(), mapper), null);
       // La première ligne seulement : la suite d'un message d'erreur peut citer le poste.
       case RequestState.Failed failed ->
-          view(request, "FAILED", failed.finishedAt(), null, failed.reason().lines().findFirst().orElse(""));
+          view(request, "FAILED", null, failed.finishedAt(), null, failed.reason().lines().findFirst().orElse(""));
     };
   }
 
-  private static AnalysisView view(TrackedRequest request, String status, Instant finishedAt, JsonNode report,
+  private static AnalysisView view(TrackedRequest request, String status, Instant startedAt,
+      Instant finishedAt, JsonNode report,
       String failure) {
     return new AnalysisView(request.id(), request.url().toString(), request.ref().name(), status, request.addedAt(),
-        finishedAt, report, failure);
+        startedAt, finishedAt, report, failure);
   }
 
   /** Le rapport vient d'un fichier que l'on a pu modifier : il n'est renvoyé que si c'est bien un objet JSON. */

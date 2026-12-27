@@ -104,6 +104,7 @@ class WebApiTest {
     assertThat(view.path("ref").stringValue()).isEqualTo("main");
     assertThat(view.path("status").stringValue()).isEqualTo("WAITING");
     assertThat(view.path("addedAt").stringValue()).endsWith("Z");
+    assertThat(view.path("startedAt").isNull()).isTrue();
     assertThat(view.path("finishedAt").isNull()).isTrue();
   }
 
@@ -112,6 +113,18 @@ class WebApiTest {
       "{\"url\":\"https://github.com/owner/repo\",\"ref\":null}"})
   void analysesTheDefaultBranchWithoutARef(String submission) throws IOException {
     assertThat(mapper.readTree(post(submission).body()).path("ref").stringValue()).isEqualTo("HEAD");
+  }
+
+  @Test
+  void saysARequestIsRunningOnceItIsTaken() throws IOException {
+    add();
+    queue().takeNext();
+
+    JsonNode view = mapper.readTree(get("/api/analyses/1").body());
+
+    assertThat(view.path("status").stringValue()).isEqualTo("RUNNING");
+    assertThat(view.path("startedAt").stringValue()).endsWith("Z");
+    assertThat(view.path("finishedAt").isNull()).isTrue();
   }
 
   @Test
