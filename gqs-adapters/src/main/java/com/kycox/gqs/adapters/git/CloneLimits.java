@@ -24,14 +24,19 @@ import java.time.Duration;
  *
  * @param duration        durée maximale, téléchargement et extraction
  * @param downloadedBytes taille maximale des objets Git reçus, historique compris
+ * @param objects         nombre maximal d'objets Git reçus, historique compris : JGit garde chacun en mémoire
  * @param extractedBytes  taille maximale des fichiers du commit jugé
  * @param entries         nombre maximal de fichiers et de dossiers du commit jugé
  */
-public record CloneLimits(Duration duration, long downloadedBytes, long extractedBytes, int entries) {
+public record CloneLimits(Duration duration, long downloadedBytes, int objects, long extractedBytes,
+    int entries) {
 
   static final long MEGABYTE = 1024L * 1024;
 
-  /** 1 Go à télécharger, 1 Go de fichiers, 100 000 fichiers et dossiers, 10 minutes (D48). */
+  /**
+   * 1 Go à télécharger, 1 Go de fichiers, 100 000 fichiers et dossiers, 10 minutes (D48) ; 5 millions d'objets, soit
+   * environ 350 Mo de mémoire, estimés (D57).
+   */
   public static final CloneLimits DEFAULTS =
-      new CloneLimits(Duration.ofMinutes(10), 1024 * MEGABYTE, 1024 * MEGABYTE, 100_000);
+      new CloneLimits(Duration.ofMinutes(10), 1024 * MEGABYTE, 5_000_000, 1024 * MEGABYTE, 100_000);
 }

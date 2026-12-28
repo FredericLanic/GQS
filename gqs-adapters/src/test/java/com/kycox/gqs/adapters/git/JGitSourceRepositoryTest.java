@@ -62,6 +62,9 @@ class JGitSourceRepositoryTest {
 
   private static final RepositoryUrl URL = RepositoryUrl.parse("https://github.com/owner/repo");
   private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
+  /** Ce que contient le dépôt d'origine : deux commits, deux dossiers, deux fichiers et une étiquette annotée. */
+  private static final int ORIGIN_OBJECTS = 7;
+  private static final int MANY_OBJECTS = 1_000;
   private static final long TEN_MEGABYTES = 10 * CloneLimits.MEGABYTE;
 
   @TempDir
@@ -199,7 +202,7 @@ class JGitSourceRepositoryTest {
     byte[] noise = new byte[2 * (int) CloneLimits.MEGABYTE];
     new Random(1).nextBytes(noise);
     commitBytes("noise.bin", noise);
-    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, TEN_MEGABYTES, 100);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, MANY_OBJECTS, TEN_MEGABYTES, 100);
 
     assertThatThrownBy(() -> fetchWithin(limits)).isInstanceOf(RepositoryTooLargeException.class)
         .hasMessageContaining("owner/repo").hasMessageContaining("plus de 1 Mo à télécharger")
@@ -207,9 +210,18 @@ class JGitSourceRepositoryTest {
   }
 
   @Test
+  void stopsADownloadThatHasTooManyObjects() {
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, ORIGIN_OBJECTS - 1, TEN_MEGABYTES, 100);
+
+    assertThatThrownBy(() -> fetchWithin(limits)).isInstanceOf(RepositoryTooLargeException.class)
+        .hasMessageContaining("owner/repo").hasMessageContaining("plus de 6 objets Git")
+        .hasStackTraceContaining("cancelled");
+  }
+
+  @Test
   void refusesASmallRepositoryThatWouldFillTheDisk() throws Exception {
     commitBytes("zeros.bin", new byte[2 * (int) CloneLimits.MEGABYTE]);
-    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, CloneLimits.MEGABYTE, 100);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, CloneLimits.MEGABYTE, MANY_OBJECTS, CloneLimits.MEGABYTE, 100);
 
     assertThatThrownBy(() -> fetchWithin(limits)).isInstanceOf(RepositoryTooLargeException.class)
         .hasMessageContaining("plus de 1 Mo de fichiers");
@@ -239,7 +251,7 @@ class JGitSourceRepositoryTest {
 
   @Test
   void acceptsARepositoryExactlyAtTheLimits() {
-    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, "first".length(), 1);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, ORIGIN_OBJECTS, "first".length(), 1);
 
     assertThat(fetchWithin(limits).directory().resolve("readme.txt")).hasContent("first");
   }
@@ -277,7 +289,7 @@ class JGitSourceRepositoryTest {
   @Test
   void doesNotBlameTheRepositoryWhenTheDiskIsFull() throws Exception {
     commitEntryNamed("..");
-    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, Long.MAX_VALUE, 100);
+    CloneLimits limits = new CloneLimits(ONE_MINUTE, TEN_MEGABYTES, MANY_OBJECTS, Long.MAX_VALUE, 100);
 
     assertThatThrownBy(() -> fetchWithin(limits)).isExactlyInstanceOf(RepositoryFetchException.class)
         .hasMessageContaining("Place insuffisante");
@@ -311,7 +323,7 @@ class JGitSourceRepositoryTest {
   }
 
   private static CloneLimits limits(Duration duration) {
-    return new CloneLimits(duration, TEN_MEGABYTES, TEN_MEGABYTES, 100);
+    return new CloneLimits(duration, TEN_MEGABYTES, MANY_OBJECTS, TEN_MEGABYTES, 100);
   }
 
   /** Un commit dont l'unique entrée porte un nom que Git refuse d'écrire dans l'index. */
