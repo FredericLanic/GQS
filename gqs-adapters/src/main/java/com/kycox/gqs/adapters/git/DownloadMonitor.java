@@ -25,12 +25,13 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.stream.Stream;
+import org.eclipse.jgit.internal.JGitText;
 import org.eclipse.jgit.lib.EmptyProgressMonitor;
 
 /**
- * Surveille un téléchargement : JGit s'arrête quand la durée ou la taille maximale est dépassée. JGit pose la question
- * entre deux objets, et le disque n'est relu qu'après une pause : le dépassement peut donc atteindre la taille d'un objet,
- * plus ce qui arrive pendant une pause.
+ * Surveille un téléchargement : JGit s'arrête quand la durée, la taille ou le nombre d'objets maximal est dépassé. JGit
+ * pose la question entre deux objets, et le disque n'est relu qu'après une pause : la taille peut donc être dépassée de
+ * celle d'un objet, plus ce qui arrive pendant une pause.
  */
 final class DownloadMonitor extends EmptyProgressMonitor {
 
@@ -38,29 +39,45 @@ final class DownloadMonitor extends EmptyProgressMonitor {
   static final Duration PAUSE_BETWEEN_MEASURES = Duration.ofMillis(200);
 
   private final Deadline deadline;
-  private final Path objects;
-  private final long maximumBytes;
+  private final Path objectsDirectory;
+  private final CloneLimits limits;
   private final long pause;
   private long lastMeasure;
+  private long announcedObjects;
   /** Gardé ici : JGit efface le dossier d'un clone annulé, qu'on ne peut donc plus mesurer après coup. */
-  private boolean tooLarge;
+  private String exceededLimit;
 
-  /** @param objects le dossier où Git range ce qu'il reçoit ; il peut ne pas exister encore */
-  DownloadMonitor(Deadline deadline, Path objects, long maximumBytes, Duration pause) {
+  /** @param objectsDirectory le dossier où Git range ce qu'il reçoit ; il peut ne pas exister encore */
+  DownloadMonitor(Deadline deadline, Path objectsDirectory, CloneLimits limits, Duration pause) {
     this.deadline = deadline;
-    this.objects = objects;
-    this.maximumBytes = maximumBytes;
+    this.objectsDirectory = objectsDirectory;
+    this.limits = limits;
     this.pause = pause.toNanos();
     this.lastMeasure = System.nanoTime() - this.pause;
   }
 
+  /**
+   * JGit annonce le nombre d'objets d'un paquet avant de lire le premier ; un clone peut recevoir plusieurs paquets.
+   * Le serveur annonce aussi ses propres comptes, sous d'autres titres : ils ne disent pas ce qui sera reçu.
+   */
+  @Override
+  public void beginTask(String title, int total) {
+    if (!title.equals(JGitText.get().receivingObjects)) {
+      return;
+    }
+    announcedObjects += total;
+    if (announcedObjects > limits.objects()) {
+      exceededLimit = "plus de " + limits.objects() + " objets Git, historique compris";
+    }
+  }
+
   @Override
   public boolean isCancelled() {
-    if (!tooLarge && System.nanoTime() - lastMeasure >= pause) {
+    if (exceededLimit == null && System.nanoTime() - lastMeasure >= pause) {
       measure();
       lastMeasure = System.nanoTime();
     }
-    return tooLarge || deadline.isCancelled();
+    return exceededLimit != null || deadline.isCancelled();
   }
 
   /** Dernière mesure, une fois le téléchargement fini : un petit dépôt peut arriver entre deux mesures. */
@@ -71,15 +88,17 @@ final class DownloadMonitor extends EmptyProgressMonitor {
 
   /** La cause garde la trace de ce que faisait JGit quand il a été arrêté. */
   void ensureNotTooLarge(RepositoryUrl url, Throwable cause) {
-    if (tooLarge) {
-      throw new RepositoryTooLargeException(url,
-          "plus de " + maximumBytes / CloneLimits.MEGABYTE + " Mo à télécharger, historique compris", cause);
+    if (exceededLimit != null) {
+      throw new RepositoryTooLargeException(url, exceededLimit, cause);
     }
   }
 
   private void measure() {
-    try (Stream<Path> files = Files.walk(objects)) {
-      tooLarge = files.mapToLong(DownloadMonitor::size).sum() > maximumBytes;
+    try (Stream<Path> files = Files.walk(objectsDirectory)) {
+      if (files.mapToLong(DownloadMonitor::size).sum() > limits.downloadedBytes()) {
+        exceededLimit = "plus de " + limits.downloadedBytes() / CloneLimits.MEGABYTE
+            + " Mo à télécharger, historique compris";
+      }
     } catch (NoSuchFileException e) {
       // Rien n'est encore reçu.
     } catch (IOException e) {

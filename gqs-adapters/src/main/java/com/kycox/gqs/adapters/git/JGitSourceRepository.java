@@ -47,7 +47,7 @@ import org.eclipse.jgit.lib.StoredConfig;
 
 /**
  * Récupère un dépôt avec JGit. Le dépôt vient d'un inconnu : pas de sous-modules, pas de lien
- * symbolique sur le disque, fichiers écrits tels qu'ils sont commités, une durée et des tailles maximales.
+ * symbolique sur le disque, fichiers écrits tels qu'ils sont commités, une durée, des tailles et des nombres maximaux.
  */
 public final class JGitSourceRepository implements SourceRepository {
 
@@ -71,7 +71,7 @@ public final class JGitSourceRepository implements SourceRepository {
   public ClonedRepository fetch(RepositoryUrl url, GitRef ref, Path directory) {
     Deadline deadline = new Deadline(limits.duration());
     DownloadMonitor download = new DownloadMonitor(deadline,
-        directory.resolve(Constants.DOT_GIT).resolve(Constants.OBJECTS), limits.downloadedBytes(), pauseBetweenMeasures);
+        directory.resolve(Constants.DOT_GIT).resolve(Constants.OBJECTS), limits, pauseBetweenMeasures);
     try (Git git = cloneWithoutFiles(url, directory, deadline.networkTimeoutSeconds(), download)) {
       download.ensureFinalSizeAccepted(url);
       deadline.ensureNotExceeded(url);
