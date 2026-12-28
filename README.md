@@ -166,7 +166,8 @@ Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés
 en échec peut être remise dans la file avec `gqs add`. Code de sortie : 0 si toute la file a été traitée, même avec des
 dépôts refusés ; 1 si une panne l'a arrêtée.
 
-**Taille d'un dépôt :** au plus 1 Go à télécharger (historique compris), 1 Go de fichiers et 100 000 fichiers et dossiers.
+**Taille d'un dépôt :** au plus 1 Go et 5 millions d'objets Git à télécharger (historique compris),
+1 Go de fichiers et 100 000 fichiers et dossiers.
 Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 
 **Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs process` tourne déjà, l'autre commande le dit et
