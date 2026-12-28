@@ -50,3 +50,6 @@ Relecture `gqs-reviewer` : rien de bloquant, remarques reprises. `mvnw verify` c
 
 Les trois ajouts sont fusionnés (PR 49, 50 et 51). Sur `develop` (`f999a15`), `mvnw verify` : 722 tests, 5 sautés,
 aucun échec ; le `DELETE` n'est toujours pas essayé avec les vrais jars.
+
+## Ajout du 27/12/2026 : lister les demandes (D56)
+`GET /api/analyses?page=1&size=20` : page par page, sans les rapports ; une demande illisible a l'état `UNREADABLE`.
