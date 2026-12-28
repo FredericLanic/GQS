@@ -18,6 +18,7 @@ package com.kycox.gqs.adapters.queue;
 
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
@@ -25,6 +26,7 @@ import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestLookup;
+import com.kycox.gqs.core.RequestPage;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
@@ -41,6 +43,8 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 import org.flywaydb.core.Flyway;
@@ -50,8 +54,8 @@ import org.sqlite.SQLiteDataSource;
 
 /**
  * La file d'attente dans un fichier SQLite, dont Flyway tient le schéma à jour. Le fichier n'est créé qu'au premier
- * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}) ne prend pas le droit d'écrire :
- * suivre une demande ne gêne pas l'enregistrement d'un résultat.
+ * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}, {@link #findPage}) ne prend
+ * pas le droit d'écrire : suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
 public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval {
 
@@ -67,10 +71,13 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       RETURNING id""";
   private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
   private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
-  private static final String FIND_REQUEST = """
-      SELECT owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
+  private static final String SELECT_REQUESTS = """
+      SELECT id, owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
              started_at, runner_pid, runner_started_at
-      FROM queued_project WHERE id = ?""";
+      FROM queued_project""";
+  private static final String FIND_REQUEST = SELECT_REQUESTS + " WHERE id = ?";
+  private static final String FIND_PAGE = SELECT_REQUESTS + " ORDER BY id DESC LIMIT ? OFFSET ?";
+  private static final String COUNT_REQUESTS = "SELECT COUNT(*) FROM queued_project";
   private static final String FIND_STATE =
       "SELECT status, started_at, runner_pid, runner_started_at FROM queued_project WHERE id = ?";
   private static final String DELETE_REQUEST = "DELETE FROM queued_project WHERE id = ?";
@@ -127,16 +134,61 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
 
   @Override
   public Optional<TrackedRequest> find(long id) {
-    try {
-      // Le fichier a pu être déplacé depuis la dernière lecture : la file neuve a alors besoin de son schéma.
-      SQLiteDataSource source = upToDate && Files.exists(database) ? dataSource() : openMigratedDatabase();
-      upToDate = true;
-      try (Connection connection = source.getConnection();
-          PreparedStatement query = connection.prepareStatement(FIND_REQUEST)) {
+    return reading(connection -> {
+      try (PreparedStatement query = connection.prepareStatement(FIND_REQUEST)) {
         query.setLong(1, id);
         try (ResultSet found = query.executeQuery()) {
           return found.next() ? Optional.of(tracked(id, found)) : Optional.empty();
         }
+      }
+    });
+  }
+
+  @Override
+  public RequestPage findPage(int number, int size) {
+    return reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
+  }
+
+  private static List<ListedRequest> listedPage(Connection connection, int number, int size) throws SQLException {
+    try (PreparedStatement query = connection.prepareStatement(FIND_PAGE)) {
+      query.setInt(1, size);
+      query.setLong(2, (number - 1L) * size);
+      try (ResultSet found = query.executeQuery()) {
+        List<ListedRequest> requests = new ArrayList<>();
+        while (found.next()) {
+          requests.add(listedRequest(found));
+        }
+        return requests;
+      }
+    }
+  }
+
+  private static long count(Connection connection) throws SQLException {
+    try (PreparedStatement query = connection.prepareStatement(COUNT_REQUESTS);
+        ResultSet found = query.executeQuery()) {
+      found.next();
+      return found.getLong(1);
+    }
+  }
+
+  /** Une ligne abîmée ne doit pas cacher les autres. */
+  private static ListedRequest listedRequest(ResultSet row) throws SQLException {
+    long id = row.getLong("id");
+    try {
+      return new ListedRequest(id, Optional.of(tracked(id, row)));
+    } catch (UnreadableRequestException damaged) {
+      return new ListedRequest(id, Optional.empty());
+    }
+  }
+
+  /** Une lecture seule : elle ne prend pas le droit d'écrire. */
+  private <T> T reading(Work<T> work) {
+    try {
+      // Le fichier a pu être déplacé depuis la dernière lecture : la file neuve a alors besoin de son schéma.
+      SQLiteDataSource source = upToDate && Files.exists(database) ? dataSource() : openMigratedDatabase();
+      upToDate = true;
+      try (Connection connection = source.getConnection()) {
+        return work.on(connection);
       }
     } catch (IOException | SQLException | FlywayException e) {
       throw unreachable(e);

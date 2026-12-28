@@ -37,11 +37,12 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Ajoute un dépôt à la file, dit où en est une demande et supprime celle qui attend. Aucune analyse n'est lancée ici. */
+/** Ajoute un dépôt à la file, liste et suit les demandes, supprime celle qui attend. Aucune analyse n'est lancée ici. */
 @RestController
 @RequestMapping(AnalysisController.PATH)
 class AnalysisController {
@@ -75,6 +76,15 @@ class AnalysisController {
     return addition.alreadyWaiting()
         ? ResponseEntity.ok(view)
         : ResponseEntity.created(URI.create(PATH + "/" + addition.id())).body(view);
+  }
+
+  @GetMapping
+  @ApiResponse(responseCode = "200", description = "Une page de la liste")
+  @ApiResponse(responseCode = "400", description = "« page » ou « size » hors bornes")
+  AnalysisPage list(@RequestParam(defaultValue = PageQuery.DEFAULT_PAGE) String page,
+      @RequestParam(defaultValue = PageQuery.DEFAULT_SIZE) String size) {
+    PageQuery query = PageQuery.read(page, size);
+    return AnalysisPage.of(query, requests.findPage(query.page(), query.size()));
   }
 
   @GetMapping("/{id}")
