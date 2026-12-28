@@ -21,11 +21,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.RequestPage;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
@@ -46,6 +48,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
@@ -244,6 +247,48 @@ class SqliteProjectQueueTest {
 
     assertThat(state(1)).isEqualTo(new RequestState.Waiting());
     assertThat(queue().takeNext()).isPresent();
+  }
+
+  @Test
+  void listsNothingInANewQueue() {
+    assertThat(queue().findPage(1, 10)).isEqualTo(new RequestPage(List.of(), 0));
+  }
+
+  @Test
+  void listsTheLatestRequestsFirstPageByPage() {
+    queue().add(REPOSITORY, new GitRef("un"));
+    queue().add(REPOSITORY, new GitRef("deux"));
+    queue().add(REPOSITORY, new GitRef("trois"));
+
+    assertThat(queue().findPage(1, 2).requests()).extracting(ListedRequest::id).containsExactly(3L, 2L);
+    assertThat(queue().findPage(2, 2).requests()).extracting(ListedRequest::id).containsExactly(1L);
+    assertThat(queue().findPage(3, 2)).isEqualTo(new RequestPage(List.of(), 3));
+  }
+
+  @Test
+  void listsADamagedRequestWithoutHidingTheOthers() throws SQLException {
+    queue().add(REPOSITORY, new GitRef("un"));
+    queue().add(REPOSITORY, new GitRef("deux"));
+    execute("UPDATE queued_project SET added_at = 'hier' WHERE id = 1");
+
+    assertThat(queue().findPage(1, 10).requests()).containsExactly(
+        new ListedRequest(2, queue().find(2)), new ListedRequest(1, Optional.empty()));
+  }
+
+  @Test
+  void listsWhileAnotherProgramIsWriting() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    SqliteProjectQueue reader = queue();
+    reader.findPage(1, 10);
+
+    try (Connection writer = DriverManager.getConnection("jdbc:sqlite:" + database());
+        Statement statement = writer.createStatement()) {
+      statement.execute("BEGIN IMMEDIATE");
+
+      assertThat(reader.findPage(1, 10).requests()).hasSize(1);
+
+      statement.execute("ROLLBACK");
+    }
   }
 
   @Test

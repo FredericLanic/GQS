@@ -186,6 +186,7 @@ Pour un autre port (pas 80), ajouter `--server.port=<port>`.
 | Appel | Effet | Réponses |
 |---|---|---|
 | `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente ou en cours |
+| `GET /api/analyses?page=1&size=20` | liste les demandes, page par page | 200, ou 400 |
 | `GET /api/analyses/<numéro>` | suit la demande | 200, ou 404 |
 | `DELETE /api/analyses/<numéro>` | supprime une demande en attente | 204, 409 si elle est en cours ou terminée, ou 404 |
 
@@ -204,12 +205,17 @@ S'il s'arrête sans résultat (panne, `Ctrl+C`, plantage), la demande redevient 
 Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt. Un `gqs.jar` construit avant
 l'état `RUNNING` ne note pas sa prise : sa demande en cours se lit `WAITING` et pourrait être supprimée ; son résultat serait perdu et `gqs process` s'arrêterait.
 
+La liste donne `page`, `size`, `total` (toute la file) et `analyses`, la plus récente d'abord. Sans paramètre : page 1,
+20 demandes ; `size` va de 1 à 100. Elle donne pour chaque demande `id`, `repository`, `ref`, `status`, `verdict`, `addedAt`, `startedAt`, `finishedAt` et `failure`,
+sans le rapport. Une demande modifiée hors de GQS y figure avec son numéro et l'état `UNREADABLE`, sauf si
+seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
+
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
 `--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. La page permet
 d'ajouter de vrais dépôts à la file et d'en supprimer.
 
 Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVALID_BODY`, `INVALID_URL`, `INVALID_REF`,
-`BAD_REQUEST` (400), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
+`INVALID_PAGE`, `BAD_REQUEST` (400), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
 `NOT_WAITING` (409), `REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 

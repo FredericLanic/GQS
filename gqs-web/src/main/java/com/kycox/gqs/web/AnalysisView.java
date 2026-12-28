@@ -16,7 +16,6 @@
  */
 package com.kycox.gqs.web;
 
-import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import java.time.Instant;
@@ -30,22 +29,10 @@ record AnalysisView(long id, String repository, String ref, String status, Insta
     Instant finishedAt, JsonNode report, String failure) {
 
   static AnalysisView of(TrackedRequest request, JsonMapper mapper) {
-    return switch (request.state()) {
-      case RequestState.Waiting _ -> view(request, "WAITING", null, null, null, null);
-      case RequestState.Running running -> view(request, "RUNNING", running.startedAt(), null, null, null);
-      case RequestState.Judged judged ->
-          view(request, "DONE", null, judged.finishedAt(), report(request.id(), judged.report(), mapper), null);
-      // La première ligne seulement : la suite d'un message d'erreur peut citer le poste.
-      case RequestState.Failed failed ->
-          view(request, "FAILED", null, failed.finishedAt(), null, failed.reason().lines().findFirst().orElse(""));
-    };
-  }
-
-  private static AnalysisView view(TrackedRequest request, String status, Instant startedAt,
-      Instant finishedAt, JsonNode report,
-      String failure) {
-    return new AnalysisView(request.id(), request.url().toString(), request.ref().name(), status, request.addedAt(),
-        startedAt, finishedAt, report, failure);
+    StateDetails state = StateDetails.of(request.state());
+    JsonNode report = state.report() == null ? null : report(request.id(), state.report(), mapper);
+    return new AnalysisView(request.id(), request.url().toString(), request.ref().name(), state.status(),
+        request.addedAt(), state.startedAt(), state.finishedAt(), report, state.failure());
   }
 
   /** Le rapport vient d'un fichier que l'on a pu modifier : il n'est renvoyé que si c'est bien un objet JSON. */

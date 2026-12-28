@@ -26,8 +26,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ConfigurableApplicationContext;
 
 /**
- * L'API web de GQS : elle ajoute des dépôts à la file, dit où ils en sont et supprime les demandes en
- * attente. Elle ne lance aucune analyse.
+ * L'API web de GQS : elle ajoute des dépôts à la file, les liste, dit où ils en sont et supprime les
+ * demandes en attente. Elle ne lance aucune analyse.
  */
 @SpringBootApplication
 public class GqsWebApplication {

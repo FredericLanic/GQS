@@ -23,6 +23,7 @@ enum ErrorCode {
   INVALID_BODY(HttpStatus.BAD_REQUEST, "Corps attendu : un objet JSON avec « url » et, au choix, « ref »."),
   INVALID_URL(HttpStatus.BAD_REQUEST, "Adresse refusée. Forme attendue : https://github.com/auteur/depot"),
   INVALID_REF(HttpStatus.BAD_REQUEST, "Référence Git refusée : branche, étiquette ou commit attendu."),
+  INVALID_PAGE(HttpStatus.BAD_REQUEST, "Page refusée : « page » à partir de 1, « size » de 1 à 100."),
   BAD_REQUEST(HttpStatus.BAD_REQUEST, "Requête refusée."),
   FORBIDDEN_ORIGIN(HttpStatus.FORBIDDEN, "GQS ne répond qu'aux appels faits depuis ce poste, hors d'un autre site."),
   NOT_FOUND(HttpStatus.NOT_FOUND, "Rien à cette adresse : vérifiez le numéro de la demande."),

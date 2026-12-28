@@ -170,6 +170,90 @@ class WebApiTest {
   }
 
   @Test
+  void listsNothingInAnEmptyQueue() throws IOException {
+    Reply reply = get("/api/analyses");
+
+    assertThat(reply.status()).isEqualTo(200);
+    assertThat(mapper.readTree(reply.body()).path("total").longValue()).isZero();
+    assertThat(mapper.readTree(reply.body()).path("analyses").isEmpty()).isTrue();
+  }
+
+  @Test
+  void listsEveryStateLatestFirstWithoutTheReports() throws IOException {
+    for (String ref : new String[] {"done", "failed", "running", "waiting"}) {
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref));
+    }
+    // Un rapport abîmé ne gêne pas la liste : elle ne l'analyse pas.
+    queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "pas du JSON");
+    queue().recordFailure(2, "Dépôt introuvable\nC:\\Users\\secret");
+    queue().takeNext();
+
+    JsonNode list = mapper.readTree(get("/api/analyses").body()).path("analyses");
+
+    assertThat(list.valueStream().map(analysis -> analysis.path("status").stringValue()))
+        .containsExactly("WAITING", "RUNNING", "FAILED", "DONE");
+    assertThat(list.path(1).path("startedAt").stringValue()).endsWith("Z");
+    assertThat(list.path(2).path("failure").stringValue()).isEqualTo("Dépôt introuvable");
+    assertThat(list.path(3).path("verdict").stringValue()).isEqualTo("REJECTED");
+    assertThat(list.path(3).has("report")).isFalse();
+  }
+
+  @Test
+  void listsTwentyRequestsPerPageByDefault() throws IOException {
+    addFailed(21);
+
+    JsonNode first = mapper.readTree(get("/api/analyses").body());
+    JsonNode second = mapper.readTree(get("/api/analyses?page=2").body());
+
+    assertThat(first.path("page").intValue()).isEqualTo(1);
+    assertThat(first.path("size").intValue()).isEqualTo(20);
+    assertThat(first.path("total").longValue()).isEqualTo(21);
+    assertThat(first.path("analyses").size()).isEqualTo(20);
+    assertThat(second.path("analyses").size()).isEqualTo(1);
+    assertThat(second.path("analyses").path(0).path("id").longValue()).isEqualTo(1);
+  }
+
+  @Test
+  void acceptsThePageSizeUpToOneHundred() throws IOException {
+    addFailed(3);
+
+    JsonNode page = mapper.readTree(get("/api/analyses?page=2&size=2").body());
+
+    assertThat(page.path("analyses").path(0).path("id").longValue()).isEqualTo(1);
+    assertThat(get("/api/analyses?size=100").status()).isEqualTo(200);
+    assertThat(get("/api/analyses?page=2147483647&size=100").status()).isEqualTo(200);
+  }
+
+  @Test
+  void refusesAPageOutOfBounds() throws IOException {
+    for (String query : new String[] {"page=0", "page=-1", "page=abc", "page=2147483648", "size=0", "size=101"}) {
+      assertError(get("/api/analyses?" + query), 400, "INVALID_PAGE");
+    }
+  }
+
+  private void addFailed(int count) {
+    for (int i = 1; i <= count; i++) {
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i));
+      queue().recordFailure(i, "Dépôt introuvable");
+    }
+  }
+
+  @Test
+  void listsAnUnreadableRequestByItsNumberSoThatItCanBeRemoved() throws IOException, SQLException {
+    add();
+    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+        Statement statement = connection.createStatement()) {
+      statement.execute("UPDATE queued_project SET added_at = 'hier'");
+    }
+
+    JsonNode listed = mapper.readTree(get("/api/analyses").body()).path("analyses").path(0);
+
+    assertThat(listed.path("status").stringValue()).isEqualTo("UNREADABLE");
+    assertThat(listed.path("repository").isNull()).isTrue();
+    assertThat(delete("/api/analyses/" + listed.path("id").longValue()).status()).isEqualTo(204);
+  }
+
+  @Test
   void removesAWaitingRequest() throws IOException {
     add();
 

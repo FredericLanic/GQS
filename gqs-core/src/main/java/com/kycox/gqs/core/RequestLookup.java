@@ -19,7 +19,7 @@ package com.kycox.gqs.core;
 import java.util.Optional;
 
 /**
- * Retrouve une demande par son numéro, pour la suivre jusqu'à son résultat. Séparé de {@link ProjectQueue} : qui suit
+ * Retrouve les demandes, pour les suivre jusqu'à leur résultat. Séparé de {@link ProjectQueue} : qui suit
  * une demande ne doit rien pouvoir y prendre ni y écrire.
  */
 public interface RequestLookup {
@@ -29,4 +29,13 @@ public interface RequestLookup {
    * et une {@link UnreadableRequestException} si la demande, modifiée hors de GQS, est illisible.
    */
   Optional<TrackedRequest> find(long id);
+
+  /**
+   * Une page des demandes, la plus récente d'abord. Une demande illisible garde sa place. Lève une
+   * {@link QueueException} si la file ne peut pas être lue.
+   *
+   * @param number le numéro de la page, à partir de 1
+   * @param size   le nombre de demandes par page
+   */
+  RequestPage findPage(int number, int size);
 }
