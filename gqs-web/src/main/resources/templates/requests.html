@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Demandes', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Demandes</h1>
+  <p class="empty" th:if="${list.total() == 0}">Aucune demande pour l'instant. Pour en ajouter une :
+    <code>gqs add https://github.com/auteur/depot</code></p>
+  <p class="empty" th:if="${list.isBeyondTheEnd()}">Rien sur cette page.
+    <a href="/analyses">Revenir à la première</a></p>
+  <table th:unless="${list.requests().isEmpty()}">
+    <caption th:text="${list.total() == 1 ? '1 demande' : list.total() + ' demandes'}"></caption>
+    <thead>
+    <tr>
+      <th scope="col">N°</th>
+      <th scope="col">Dépôt</th>
+      <th scope="col">Branche</th>
+      <th scope="col">État</th>
+      <th scope="col">Ajoutée</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="request : ${list.requests()}">
+      <td th:text="${request.id()}"></td>
+      <td><a th:if="${request.repository()}" th:href="@{/analyses/{id}(id=${request.id()})}"
+          th:text="${request.repository()}"></a><span th:unless="${request.repository()}">Demande modifiée hors de GQS</span></td>
+      <td th:text="${request.ref()}"></td>
+      <td><span class="state" th:classappend="${request.state().cssClass()}" th:text="${request.state().text()}"></span></td>
+      <td th:text="${request.addedAt()}"></td>
+    </tr>
+    </tbody>
+  </table>
+  <nav th:if="${list.pageCount() > 1 and !list.isBeyondTheEnd()}" aria-label="Pages de la liste">
+    <a th:if="${list.hasPrevious()}" th:href="@{/analyses(page=${list.page() - 1})}">Plus récentes</a>
+    <span th:text="|Page ${list.page()} sur ${list.pageCount()}|"></span>
+    <a th:if="${list.hasNext()}" th:href="@{/analyses(page=${list.page() + 1})}">Plus anciennes</a>
+  </nav>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

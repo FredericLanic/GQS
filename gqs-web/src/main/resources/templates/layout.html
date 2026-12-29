@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:fragment="head(title, refresh)">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta th:if="${refresh}" http-equiv="refresh" content="10">
+  <title th:text="${title} + ' · GQS'">GQS</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header th:fragment="header">
+  <a class="brand" href="/analyses">GQS</a>
+</header>
+<footer th:fragment="footer">
+  GQS, logiciel libre sous licence AGPL v3 : <a href="https://github.com/FredericLanic/GQS">code source</a>
+</footer>
+</body>
+</html>
