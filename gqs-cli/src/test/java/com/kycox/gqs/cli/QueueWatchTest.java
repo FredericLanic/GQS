@@ -69,7 +69,7 @@ class QueueWatchTest {
 
   @BeforeEach
   void addARequest() {
-    queue = new PostgresProjectQueue(TestDatabase.create().settings(folder));
+    queue = new PostgresProjectQueue(TestDatabase.emptied().settings(folder));
     lock = new AnalysisLock(folder.resolve("analyse.lock"));
     queue.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
   }

@@ -23,6 +23,10 @@ updates:
       interval: weekly
     commit-message:
       prefix: "[Dépendances]"
+    # Le PostgreSQL des essais suit la version majeure de celui de infra/database (D69).
+    ignore:
+      - dependency-name: "io.zonky.test.postgres:*"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
     directory: /

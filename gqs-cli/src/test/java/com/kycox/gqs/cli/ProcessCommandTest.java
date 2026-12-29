@@ -111,7 +111,7 @@ class ProcessCommandTest {
 
   @BeforeEach
   void fillTheQueue() {
-    database = TestDatabase.create();
+    database = TestDatabase.emptied();
     queue = new PostgresProjectQueue(database.settings(folder));
     queue.add(FIRST, GitRef.DEFAULT_BRANCH);
     queue.add(SECOND, new GitRef("main"));

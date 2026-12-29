@@ -46,7 +46,9 @@
     <jackson.version>3.3.1</jackson.version>
     <slf4j.version>2.0.20</slf4j.version>
     <postgresql.version>42.7.15</postgresql.version>
-    <testcontainers.version>2.0.5</testcontainers.version>
+    <embedded-postgres.version>2.2.3</embedded-postgres.version>
+    <!-- Le PostgreSQL des essais : la même version majeure que celui de infra/database (D69). -->
+    <embedded-postgres-binaries.version>18.7.0</embedded-postgres-binaries.version>
     <flyway.version>13.15.0</flyway.version>
     <!-- Couverture minimale de chaque classe (lignes) -->
     <coverage.minimum>0.80</coverage.minimum>
@@ -99,9 +101,16 @@
         <version>${flyway.version}</version>
       </dependency>
       <dependency>
-        <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-postgresql</artifactId>
-        <version>${testcontainers.version}</version>
+        <groupId>io.zonky.test</groupId>
+        <artifactId>embedded-postgres</artifactId>
+        <version>${embedded-postgres.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>io.zonky.test.postgres</groupId>
+        <artifactId>embedded-postgres-binaries-bom</artifactId>
+        <version>${embedded-postgres-binaries.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
       </dependency>
       <dependency>
         <groupId>org.junit</groupId>
