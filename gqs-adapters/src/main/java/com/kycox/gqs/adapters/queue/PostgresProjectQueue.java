@@ -38,7 +38,7 @@ import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.NoSuchFileException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -53,19 +53,23 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
-import org.sqlite.SQLiteConfig;
-import org.sqlite.SQLiteDataSource;
+import org.postgresql.ds.PGSimpleDataSource;
 
 /**
- * La file d'attente dans un fichier SQLite, dont Flyway tient le schéma à jour. Le fichier n'est créé qu'au premier
- * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}, {@link #findPage},
- * {@link #findSteps}, {@link #hasWaiting}) ne prend pas le droit d'écrire : suivre une demande ne gêne pas
- * l'enregistrement d'un résultat.
+ * La file d'attente dans la base PostgreSQL de GQS (D68), dont Flyway tient le schéma à jour. La base n'est jointe qu'au
+ * premier usage : les autres commandes de GQS n'en ont pas besoin. Une écriture prend un verrou commun à tous les
+ * programmes de GQS ; une lecture ({@link #find}, {@link #findPage}, {@link #findSteps}, {@link #hasWaiting}) n'en
+ * prend pas : suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
-public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval, StepJournal {
+public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval, StepJournal {
 
   /** Le temps laissé à une autre commande GQS pour finir d'écrire. */
-  private static final int BUSY_TIMEOUT_MILLIS = 10_000;
+  private static final int LOCK_TIMEOUT_SECONDS = 10;
+  private static final int CONNECT_TIMEOUT_SECONDS = 5;
+  /** Au-delà du verrou : une base qui ne répond plus ne bloque pas GQS sans fin. */
+  private static final int ANSWER_TIMEOUT_SECONDS = 30;
+  /** Le numéro du verrou des écritures : « gqs » suivi de 1. */
+  static final long WRITE_LOCK = 0x67717301L;
   private static final String MIGRATIONS = "classpath:com/kycox/gqs/adapters/queue/migration";
 
   private static final String FIND_WAITING = """
@@ -101,30 +105,29 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       UPDATE queued_project SET status = 'FAILED', finished_at = ?, failure = ?
       WHERE id = ? AND status = 'WAITING'""";
 
-  private final Path database;
+  private final DatabaseSettings settings;
   private final Clock clock;
   private final int maximumWaiting;
-  /** Le schéma n'est mis à jour qu'à la première lecture, ou si le fichier a disparu :
-   * sinon, lire ne prend plus le droit d'écrire. */
-  private volatile boolean upToDate;
+  /** Le schéma est mis à jour au premier usage, et de nouveau après une erreur : la base a pu être recréée. */
+  private volatile boolean migrated;
 
   /** Une file sans limite, pour qui lance GQS sur ce poste. */
-  public SqliteProjectQueue(Path database) {
-    this(database, Integer.MAX_VALUE);
+  public PostgresProjectQueue(DatabaseSettings settings) {
+    this(settings, Integer.MAX_VALUE);
   }
 
   /** @param maximumWaiting le nombre de demandes en attente au-delà duquel un ajout est refusé */
-  public SqliteProjectQueue(Path database, int maximumWaiting) {
-    this(database, Clock.systemUTC(), maximumWaiting);
+  public PostgresProjectQueue(DatabaseSettings settings, int maximumWaiting) {
+    this(settings, Clock.systemUTC(), maximumWaiting);
   }
 
   /** Pour les tests : l'heure est choisie. */
-  SqliteProjectQueue(Path database, Clock clock) {
-    this(database, clock, Integer.MAX_VALUE);
+  PostgresProjectQueue(DatabaseSettings settings, Clock clock) {
+    this(settings, clock, Integer.MAX_VALUE);
   }
 
-  private SqliteProjectQueue(Path database, Clock clock, int maximumWaiting) {
-    this.database = database;
+  private PostgresProjectQueue(DatabaseSettings settings, Clock clock, int maximumWaiting) {
+    this.settings = settings;
     this.clock = clock;
     this.maximumWaiting = maximumWaiting;
   }
@@ -158,7 +161,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     return reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
   }
 
-  /** Des étapes d'avant la prise viennent d'une analyse arrêtée brutalement : un ancien GQS ne les efface pas. */
+  /** Des étapes d'avant la prise viennent d'une analyse arrêtée brutalement : elles ne sont pas montrées. */
   @Override
   public List<StepProgress> findSteps(long id) {
     return reading(connection -> {
@@ -213,16 +216,11 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     }
   }
 
-  /** Une lecture seule : elle ne prend pas le droit d'écrire. */
+  /** Une lecture seule : elle ne prend pas le verrou des écritures. */
   private <T> T reading(Work<T> work) {
-    try {
-      // Le fichier a pu être déplacé depuis la dernière lecture : la file neuve a alors besoin de son schéma.
-      SQLiteDataSource source = upToDate && Files.exists(database) ? dataSource() : openMigratedDatabase();
-      upToDate = true;
-      try (Connection connection = source.getConnection()) {
-        return work.on(connection);
-      }
-    } catch (IOException | SQLException | FlywayException e) {
+    try (Connection connection = connect()) {
+      return work.on(connection);
+    } catch (SQLException | FlywayException e) {
       throw unreachable(e);
     }
   }
@@ -245,7 +243,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
           StepTable.deleteAll(connection, row.get().id());
           return Optional.of(row.get().toProject());
         } catch (IllegalArgumentException refusal) {
-          // Le fichier a été modifié hors de GQS : cette ligne ne doit ni être clonée, ni bloquer les autres.
+          // La base a été modifiée hors de GQS : cette ligne ne doit ni être clonée, ni bloquer les autres.
           fail(connection, row.get().id(), "Demande illisible dans la file : " + refusal.getMessage());
         }
       }
@@ -341,21 +339,34 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     T on(Connection connection) throws SQLException;
   }
 
-  /** La transaction prend tout de suite le droit d'écrire : deux commandes simultanées ne se croisent pas. */
+  /** La transaction commence par le verrou des écritures : deux commandes simultanées ne se croisent pas. */
   private <T> T inTransaction(Work<T> work) {
-    try (Connection connection = openMigratedDatabase().getConnection()) {
+    try (Connection connection = connect()) {
       connection.setAutoCommit(false);
+      lockWrites(connection);
       T result = work.on(connection);
       connection.commit();
       return result;
-    } catch (IOException | SQLException | FlywayException e) {
+    } catch (SQLException | FlywayException e) {
       throw unreachable(e);
     }
   }
 
+  /** Le verrou est rendu avec la transaction, même si le programme est tué. */
+  private static void lockWrites(Connection connection) throws SQLException {
+    try (Statement statement = connection.createStatement()) {
+      statement.execute("SET LOCAL lock_timeout = '" + LOCK_TIMEOUT_SECONDS + "s'");
+      statement.execute("SELECT pg_advisory_xact_lock(" + WRITE_LOCK + ")");
+    }
+  }
+
   private QueueException unreachable(Exception cause) {
-    return new QueueException("File d'attente impossible à lire ou à écrire : " + database + " (" + cause.getMessage()
-        + "). Réessayez ; si le fichier est abîmé, déplacez-le : une file neuve sera créée.", cause);
+    migrated = false;
+    // Flyway entoure l'erreur de la base d'un long rapport : seule l'erreur de la base est montrée.
+    Throwable reason = cause.getCause() instanceof SQLException database ? database : cause;
+    return new QueueException("File d'attente impossible à lire ou à écrire : " + settings.url() + " ("
+        + reason.getMessage() + "). Vérifiez que la base de GQS est démarrée "
+        + "(infra/database/start-database), puis réessayez.", cause);
   }
 
   private void ensureRoom(Connection connection) throws SQLException {
@@ -368,7 +379,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     }
   }
 
-  /** La demande lue, vérifiée comme à la prise : le fichier a pu être modifié hors de GQS. */
+  /** La demande lue, vérifiée comme à la prise : la base a pu être modifiée hors de GQS. */
   private static TrackedRequest tracked(long id, ResultSet row) throws SQLException {
     try {
       QueuedProject project = new Row(id, row.getString("owner"), row.getString("name"), row.getString("ref"))
@@ -448,7 +459,8 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
   private int fail(Connection connection, long id, String reason) throws SQLException {
     try (PreparedStatement update = connection.prepareStatement(RECORD_FAILURE)) {
       update.setString(1, clock.instant().toString());
-      update.setString(2, reason);
+      // PostgreSQL refuse le caractère nul : la raison ne serait jamais notée, et la demande reprise sans fin.
+      update.setString(2, reason.replace("\0", ""));
       update.setLong(3, id);
       return finishOne(connection, update, id);
     }
@@ -465,31 +477,29 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     return finished;
   }
 
-  private SQLiteDataSource openMigratedDatabase() throws IOException, SQLException {
-    Files.createDirectories(database.toAbsolutePath().getParent());
-    SQLiteDataSource source = dataSource();
-    ensureReadable(source);
-    Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
-    return source;
+  /** Le mot de passe est relu à chaque connexion : il n'est gardé nulle part. */
+  private Connection connect() throws SQLException {
+    PGSimpleDataSource source = new PGSimpleDataSource();
+    source.setURL(settings.url());
+    source.setUser(settings.user());
+    source.setPassword(password());
+    source.setConnectTimeout(CONNECT_TIMEOUT_SECONDS);
+    source.setSocketTimeout(ANSWER_TIMEOUT_SECONDS);
+    if (!migrated) {
+      Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
+      migrated = true;
+    }
+    return source.getConnection();
   }
 
-  private SQLiteDataSource dataSource() {
-    SQLiteConfig config = new SQLiteConfig();
-    config.setBusyTimeout(BUSY_TIMEOUT_MILLIS);
-    config.setTransactionMode(SQLiteConfig.TransactionMode.IMMEDIATE);
-    SQLiteDataSource source = new SQLiteDataSource(config);
-    source.setUrl("jdbc:sqlite:" + database.toAbsolutePath());
-    return source;
-  }
-
-  /**
-   * Refuse un fichier qui n'est pas une base avant que Flyway ne l'ouvre : en échouant, Flyway le garde ouvert, et
-   * Windows ne permet alors plus de le remplacer.
-   */
-  private static void ensureReadable(SQLiteDataSource source) throws SQLException {
-    try (Connection connection = source.getConnection();
-        Statement statement = connection.createStatement()) {
-      statement.execute("PRAGMA schema_version");
+  private String password() {
+    try {
+      return Files.readString(settings.passwordFile()).strip();
+    } catch (NoSuchFileException missing) {
+      throw new QueueException("Mot de passe de la base absent : " + settings.passwordFile()
+          + ". Le script infra/database/start-database l'écrit.", missing);
+    } catch (IOException e) {
+      throw new QueueException("Impossible de lire le mot de passe de la base : " + settings.passwordFile(), e);
     }
   }
 

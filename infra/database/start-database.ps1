@@ -32,7 +32,7 @@ function New-EnvFile {
         throw 'docker volume ls failed. Is Docker running?'
     }
     if ($existing) {
-        throw "$EnvFile is missing but the database already exists (volume $Volume). Restore the .env file that holds its password."
+        throw "$EnvFile is missing but the database already exists (volume $Volume). Restore it: GQS_DB_PASSWORD= followed by the content of ~/.gqs/database.password."
     }
     if (-not $PSCmdlet.ShouldProcess($EnvFile, 'Create the .env file')) {
         return
@@ -43,6 +43,23 @@ function New-EnvFile {
     (Get-Content (Join-Path $DatabaseDir '.env.example')) -replace '^GQS_DB_PASSWORD=.*', "GQS_DB_PASSWORD=$password" |
         Set-Content -Path $EnvFile -Encoding utf8
     Write-Output '.env file created with a random password.'
+}
+
+# GQS reads the password from its own folder: it is copied there on every start.
+function Copy-Password {
+    [CmdletBinding(SupportsShouldProcess)]
+    param()
+    $gqsDir = Join-Path $HOME '.gqs'
+    $target = Join-Path $gqsDir 'database.password'
+    if (-not $PSCmdlet.ShouldProcess($target, 'Write the database password')) {
+        return
+    }
+    $line = @(Get-Content $EnvFile) -match '^GQS_DB_PASSWORD=' | Select-Object -First 1
+    if (-not $line) {
+        throw "$EnvFile holds no GQS_DB_PASSWORD line."
+    }
+    New-Item -ItemType Directory -Force -Path $gqsDir | Out-Null
+    [System.IO.File]::WriteAllText($target, ($line -replace '^GQS_DB_PASSWORD=', ''))
 }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
@@ -60,4 +77,5 @@ docker compose --project-directory $DatabaseDir up -d --wait --wait-timeout $Tim
 if ($LASTEXITCODE -ne 0) {
     throw 'docker compose up failed.'
 }
+Copy-Password
 Write-Output 'The GQS database is ready on 127.0.0.1:5433.'

@@ -9,7 +9,7 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 ## Prérequis
 
 - JDK 25 (Eclipse Temurin), pour construire et lancer GQS.
-- Docker (Docker Desktop sur PC et Mac), démarré, avec accès à internet pour les tests et les analyses.
+- Docker (Docker Desktop sur PC et Mac), démarré, avec accès à internet pour la file d'attente, les tests et les analyses.
 - Sous Linux seulement : `sudo sysctl -w vm.max_map_count=524288` (demandé par SonarQube).
 
 ## Construire
@@ -140,7 +140,7 @@ la couverture de chaque langage mesuré (ligne « Par langage »).
 
 ## La file d'attente
 
-`gqs add` met un dépôt en attente, sans rien télécharger ni analyser (ni Docker ni Sonar) :
+`gqs add` met un dépôt en attente, sans rien télécharger ni analyser (il ne faut que la base, sans Sonar) :
 
 | PC (PowerShell) | Mac, Linux |
 |---|---|
@@ -148,11 +148,11 @@ la couverture de chaque langage mesuré (ligne « Par langage »).
 
 L'option `--ref=<ref>` choisit une branche, une étiquette ou un commit ; son existence n'est pas vérifiée à l'ajout.
 Un même dépôt (majuscules ignorées) et une même référence déjà en attente ne sont pas ajoutés deux fois : GQS répond
-« Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est un fichier SQLite,
-`~/.gqs/queue.db`. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée.
+« Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est dans la [base PostgreSQL](#base-postgresql), à
+démarrer avant. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée.
 
 `gqs process` (sans argument) juge les dépôts de la file un par un, comme `gqs analyse`, puis s'arrête avec un résumé. Il
-lui faut Docker, Sonar et le jeton, sauf si la file est vide. Le verdict de chaque dépôt est gardé dans la file, avec le
+lui faut Docker, Sonar et le jeton, sauf si la file est vide (la base est toujours nécessaire). Le verdict de chaque dépôt est gardé dans la file, avec le
 commit jugé et le même JSON que `--json`.
 
 | Ce qui arrive | Ce que fait `gqs process` |
@@ -252,8 +252,7 @@ La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut)
 `RUNNING` veut dire que le `gqs process` qui a pris la demande tourne toujours et ne l'a pas rendue ; `startedAt` donne l'heure de la prise (seulement pendant `RUNNING`).
 Sans résultat, la demande redevient `WAITING` : `gqs process` la rend après une panne ou un `Ctrl+C`, et un plantage a le même effet.
 
-Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt. Un `gqs.jar` construit avant
-l'état `RUNNING` ne note pas sa prise : sa demande en cours se lit `WAITING` et pourrait être supprimée ; son résultat serait perdu et `gqs process` s'arrêterait.
+Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt.
 
 La liste donne `page`, `size`, `total` (toute la file) et `analyses`, la plus récente d'abord. Sans paramètre : page 1,
 20 demandes ; `size` va de 1 à 100. Elle donne pour chaque demande `id`, `repository`, `ref`, `status`, `verdict`, `addedAt`, `startedAt`, `finishedAt` et `failure`,
@@ -282,7 +281,8 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 
 ## Base PostgreSQL
 
-Elle remplacera le fichier SQLite de la file d'attente (décision D68). **GQS ne s'en sert pas encore.**
+La file d'attente est dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process` et l'API en ont besoin,
+`gqs analyse` non.
 
 | | PC (PowerShell) | Mac, Linux |
 |---|---|---|
@@ -290,10 +290,13 @@ Elle remplacera le fichier SQLite de la file d'attente (décision D68). **GQS ne
 | Arrêter | `.\infra\database\stop-database.ps1` | `./infra/database/stop-database.sh` |
 
 Au premier démarrage, le script crée `infra/database/.env` avec un mot de passe aléatoire. **Gardez ce fichier** : la base
-ne s'ouvre qu'avec ce mot de passe. S'il est
-perdu, il ne reste qu'à supprimer la base et son volume, **ce qui efface les données** :
+ne s'ouvre qu'avec ce mot de passe. À chaque démarrage, le script le recopie dans `~/.gqs/database.password`, où GQS le
+lit. Si `.env` est perdu, remettez-y la ligne `GQS_DB_PASSWORD=` avec le contenu de cette copie. Si les deux sont perdus,
+il ne reste qu'à supprimer la base et son volume, **ce qui efface les données** :
 `docker compose --project-directory infra/database --env-file infra/database/.env.example down --volumes`.
 La base écoute sur `127.0.0.1:5433`, depuis ce poste seulement.
+
+L'ancienne file `~/.gqs/queue.db` (SQLite) n'est plus lue : ses demandes ne sont pas reprises.
 
 ## Serveur SonarQube local
 

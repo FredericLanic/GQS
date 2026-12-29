@@ -19,7 +19,8 @@ package com.kycox.gqs.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
+import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.CodeAnalyser;
@@ -62,13 +63,13 @@ class QueueWatchTest {
   private final Deque<QueueWatch.Pass> passes = new ArrayDeque<>();
   private Runnable sonar = () -> { };
   private WatchPauses pauses = SHORT;
-  private SqliteProjectQueue queue;
+  private PostgresProjectQueue queue;
   private AnalysisLock lock;
   private Interruption stop;
 
   @BeforeEach
   void addARequest() {
-    queue = new SqliteProjectQueue(folder.resolve("queue.db"));
+    queue = new PostgresProjectQueue(TestDatabase.create().settings(folder));
     lock = new AnalysisLock(folder.resolve("analyse.lock"));
     queue.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
   }

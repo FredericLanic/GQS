@@ -24,7 +24,8 @@ import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.DatabaseSettings;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.adapters.sonar.SonarCodeAnalyser;
@@ -71,9 +72,6 @@ public final class GqsCommand {
   }
 
   public static void main(String[] args) {
-    // SQLite extrait son code natif avant de le charger : dans le dossier de GQS, pas dans le dossier temporaire du
-    // système, que d'autres comptes peuvent écrire.
-    System.setProperty("org.sqlite.tmpdir", GqsHome.directory().toString());
     System.exit(assembled()
         .setOut(consoleWriter(System.out, System.getProperty("stdout.encoding")))
         .setErr(consoleWriter(System.err, System.getProperty("stderr.encoding")))
@@ -91,7 +89,7 @@ public final class GqsCommand {
   static CommandLine assembled() {
     LocalWorkingDirectories directories = LocalWorkingDirectories.inGqsHome();
     DockerLeftovers dockerLeftovers = DockerLeftovers.create(System.err::println);
-    SqliteProjectQueue queue = new SqliteProjectQueue(GqsHome.queueFile());
+    PostgresProjectQueue queue = new PostgresProjectQueue(DatabaseSettings.local());
     return commandLine(new Adapters(
         new JGitSourceRepository(CloneLimits.DEFAULTS),
         new MavenProjectDetector(),

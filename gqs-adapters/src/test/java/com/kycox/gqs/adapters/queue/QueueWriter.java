@@ -20,15 +20,15 @@ import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import java.nio.file.Path;
 
-/** Un autre programme qui ajoute des demandes à la même file : {@code <fichier> <nombre>}. */
+/** Un autre programme qui ajoute des demandes à la même file : {@code <adresse> <fichier du mot de passe> <nombre>}. */
 final class QueueWriter {
 
   private QueueWriter() {
   }
 
   public static void main(String[] args) {
-    SqliteProjectQueue queue = new SqliteProjectQueue(Path.of(args[0]));
-    for (int i = 0; i < Integer.parseInt(args[1]); i++) {
+    PostgresProjectQueue queue = new PostgresProjectQueue(new DatabaseSettings(args[0], "gqs", Path.of(args[1])));
+    for (int i = 0; i < Integer.parseInt(args[2]); i++) {
       queue.add(new RepositoryUrl("Autre", "Depot"), new GitRef("la" + i));
     }
   }

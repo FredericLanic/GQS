@@ -18,7 +18,8 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
+import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
 import com.kycox.gqs.core.AnalysisStep;
@@ -64,7 +65,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -106,11 +106,13 @@ class ProcessCommandTest {
   /** Les dépôts déjà clonés au moment de chaque ménage. */
   private final List<List<RepositoryUrl>> clonedBeforeCleanup = new ArrayList<>();
 
-  private SqliteProjectQueue queue;
+  private TestDatabase database;
+  private PostgresProjectQueue queue;
 
   @BeforeEach
   void fillTheQueue() {
-    queue = new SqliteProjectQueue(folder.resolve("queue.db"));
+    database = TestDatabase.create();
+    queue = new PostgresProjectQueue(database.settings(folder));
     queue.add(FIRST, GitRef.DEFAULT_BRANCH);
     queue.add(SECOND, new GitRef("main"));
   }
@@ -480,11 +482,11 @@ class ProcessCommandTest {
     return queue.find(1).orElseThrow().state();
   }
 
-  /** Un dossier à la place du fichier : SQLite ne peut plus l'ouvrir. */
+  /** La base ne peut plus être jointe. */
   private void makeTheQueueUnreachable() {
     try {
-      Files.delete(folder.resolve("queue.db"));
-      Files.createDirectory(folder.resolve("queue.db"));
+      // Sans son mot de passe, la base ne répond plus à ce programme.
+      Files.delete(folder.resolve("database.password"));
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
@@ -504,7 +506,7 @@ class ProcessCommandTest {
 
   /** Une valeur SQL par demande, dans l'ordre des numéros. */
   private List<String> requests(String value) throws SQLException {
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("queue.db"));
+    try (Connection connection = database.connect();
         Statement query = connection.createStatement();
         ResultSet row = query.executeQuery("SELECT " + value + " FROM queued_project ORDER BY id")) {
       List<String> values = new ArrayList<>();

@@ -37,7 +37,7 @@ public class GqsWebApplication {
   }
 
   static ConfigurableApplicationContext start(String... args) {
-    keepSqliteNativeCodeInGqsHome();
+    createGqsHome();
     SpringApplication application = new SpringApplication(GqsWebApplication.class);
     // Seulement la configuration du jar : un application.properties du dossier courant, qui peut être celui d'un dépôt
     // inconnu, n'est pas lu.
@@ -45,13 +45,12 @@ public class GqsWebApplication {
     return application.run(args);
   }
 
-  /** Comme la ligne de commande : SQLite n'écrit pas son code natif dans le dossier temporaire commun. */
-  private static void keepSqliteNativeCodeInGqsHome() {
+  /** Le jeton est écrit dans ce dossier : il doit exister avant. */
+  private static void createGqsHome() {
     try {
       Files.createDirectories(GqsHome.directory());
     } catch (IOException e) {
       throw new UncheckedIOException("Impossible de créer le dossier " + GqsHome.directory(), e);
     }
-    System.setProperty("org.sqlite.tmpdir", GqsHome.directory().toString());
   }
 }
