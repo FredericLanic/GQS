@@ -203,10 +203,10 @@ Pendant l'attente qui suit une panne, aucune demande n'est jugée, même nouvell
 réessayé sans fin, après les autres : pour l'abandonner, supprimer sa demande (`DELETE /api/analyses/<numéro>`). Un worker qui attend n'empêche
 pas `gqs analyse`.
 
-## L'API web
+## L'API et les pages web
 
-Elle ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` (avec `--watch` pour ne pas y penser) qui
-juge. Elle n'a pas de compte ni, par défaut, de page, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
+L'API ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` (avec `--watch` pour ne pas y penser) qui
+juge. Elle n'a pas de compte, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
 
 | Windows (PowerShell) | Linux / macOS |
 |---|---|
@@ -253,6 +253,11 @@ La liste donne `page`, `size`, `total` (toute la file) et `analyses`, la plus r�
 20 demandes ; `size` va de 1 à 100. Elle donne pour chaque demande `id`, `repository`, `ref`, `status`, `verdict`, `addedAt`, `startedAt`, `finishedAt` et `failure`,
 sans le rapport. Une demande modifiée hors de GQS y figure avec son numéro et l'état `UNREADABLE`, sauf si
 seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
+
+**Les pages.** Ouvrir http://127.0.0.1:8087/ dans un navigateur : il demande un nom, `gqs`, et un mot de passe, le jeton
+local. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
+se recharge toute seule. Les pages ne font que lire : pour ajouter un dépôt, `gqs add` ou l'API. Le détail d'un verdict est pour
+l'instant dans le rapport JSON, en lien sur la page.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
 `--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. Le navigateur
