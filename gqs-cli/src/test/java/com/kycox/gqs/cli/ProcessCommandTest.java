@@ -66,6 +66,7 @@ import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -98,6 +99,7 @@ class ProcessCommandTest {
   private Runnable atBuild = () -> { };
   private GateStatus gate = GateStatus.PASSED;
   private boolean sonarDown;
+  private Runnable atSonarCheck = () -> { };
   /** Les dépôts déjà clonés au moment de chaque ménage. */
   private final List<List<RepositoryUrl>> clonedBeforeCleanup = new ArrayList<>();
 
@@ -377,6 +379,50 @@ class ProcessCommandTest {
   }
 
   @Test
+  void watchesOnAfterAnOutageAndStopsWhenInterruptedDuringAClone() throws SQLException {
+    atClone.put(FIRST, () -> {
+      if (cloned.size() > 1) {
+        interrupt();
+      }
+      throw new RepositoryFetchException("Clone impossible", null);
+    });
+
+    assertThat(run("process", "--watch")).isEqualTo(1);
+
+    assertThat(cloned).containsExactly(FIRST, SECOND, FIRST);
+    assertThat(statuses()).containsExactly("WAITING", "DONE PUBLISHABLE");
+    assertThat(firstRequest()).isEqualTo(new RequestState.Waiting());
+    assertThat(clonedBeforeCleanup).as("un ménage au début de chaque passage").hasSize(2);
+    assertThat(out.toString()).contains("Résultat enregistré : n° 2 : owner/second (main) : publiable")
+        .doesNotContain("Demandes traitées");
+    assertThat(err.toString()).containsOnlyOnce("Panne : nouvel essai");
+  }
+
+  @Test
+  void takesNothingMoreWhenInterruptedBetweenTwoRequests() throws SQLException {
+    atSonarCheck = () -> {
+      if (cloned.size() == 1) {
+        interrupt();
+      }
+    };
+
+    assertThat(run("process", "--watch")).isEqualTo(1);
+
+    assertThat(cloned).containsExactly(FIRST);
+    assertThat(statuses()).containsExactly("DONE PUBLISHABLE", "WAITING");
+    assertThat(attempts()).containsExactly("1", "0");
+  }
+
+  @Test
+  void doesNotStartWatchingWithoutSonar() {
+    sonarDown = true;
+
+    assertThat(run("process", "--watch")).isEqualTo(1);
+    assertThat(cloned).isEmpty();
+    assertThat(err.toString()).contains("Sonar est injoignable").doesNotContain("Panne");
+  }
+
+  @Test
   void doesNothingWhileAnotherAnalysisRuns() throws Exception {
     Path verdict = Files.writeString(folder.resolve("verdict.json"), "le verdict de l'autre analyse");
 
@@ -411,15 +457,23 @@ class ProcessCommandTest {
   }
 
   private List<String> statuses() throws SQLException {
+    return requests("status || coalesce(' ' || verdict, ' ' || failure, '')");
+  }
+
+  private List<String> attempts() throws SQLException {
+    return requests("attempts");
+  }
+
+  /** Une valeur SQL par demande, dans l'ordre des numéros. */
+  private List<String> requests(String value) throws SQLException {
     try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("queue.db"));
         Statement query = connection.createStatement();
-        ResultSet row = query.executeQuery("SELECT status, coalesce(' ' || verdict, ' ' || failure, '') AS detail "
-            + "FROM queued_project ORDER BY id")) {
-      List<String> statuses = new ArrayList<>();
+        ResultSet row = query.executeQuery("SELECT " + value + " FROM queued_project ORDER BY id")) {
+      List<String> values = new ArrayList<>();
       while (row.next()) {
-        statuses.add(row.getString("status") + row.getString("detail"));
+        values.add(row.getString(1));
       }
-      return statuses;
+      return values;
     }
   }
 
@@ -448,7 +502,7 @@ class ProcessCommandTest {
         queue, new AnalysisLock(folder.resolve("analyse.lock")), () -> {
           clonedBeforeCleanup.add(List.copyOf(cloned));
           directories.deleteLeftovers(message -> err.append(message).append('\n'));
-        });
+        }, new WatchPauses(Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1)));
     CommandLine command = GqsCommand.commandLine(adapters)
         .setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute(arguments);
@@ -477,6 +531,7 @@ class ProcessCommandTest {
 
     @Override
     public void checkReady() {
+      atSonarCheck.run();
       if (sonarDown) {
         throw new AnalysisException("Sonar est injoignable");
       }

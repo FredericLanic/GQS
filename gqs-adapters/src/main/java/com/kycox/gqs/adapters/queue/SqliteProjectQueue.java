@@ -55,8 +55,8 @@ import org.sqlite.SQLiteDataSource;
 
 /**
  * La file d'attente dans un fichier SQLite, dont Flyway tient le schéma à jour. Le fichier n'est créé qu'au premier
- * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}, {@link #findPage}) ne prend
- * pas le droit d'écrire : suivre une demande ne gêne pas l'enregistrement d'un résultat.
+ * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}, {@link #findPage},
+ * {@link #hasWaiting}) ne prend pas le droit d'écrire : suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
 public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval {
 
@@ -202,7 +202,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
 
   @Override
   public boolean hasWaiting() {
-    return inTransaction(connection -> {
+    return reading(connection -> {
       try (Statement query = connection.createStatement();
           ResultSet found = query.executeQuery(HAS_WAITING)) {
         return found.next() && found.getBoolean(1);

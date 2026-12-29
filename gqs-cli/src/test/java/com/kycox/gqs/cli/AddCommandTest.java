@@ -45,7 +45,7 @@ class AddCommandTest {
 
   /** {@code gqs add} n'a besoin que de la file : aucun autre branchement n'est appelé. */
   private int run(ProjectQueue queue, String... arguments) {
-    CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, queue, null, null));
+    CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, queue, null, null, null));
     command.setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute(arguments);
   }
