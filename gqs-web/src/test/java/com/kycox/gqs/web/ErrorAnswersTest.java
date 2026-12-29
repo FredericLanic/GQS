@@ -33,7 +33,7 @@ class ErrorAnswersTest {
 
   @Test
   void saysNothingAboutAnUnexpectedFailure() {
-    ResponseEntity<ApiError> answer = handler.unexpected(new IllegalStateException("C:\\secret"));
+    ResponseEntity<ApiError> answer = handler.refused(new IllegalStateException("C:\\secret"));
 
     assertThat(answer.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
     assertThat(answer.getBody()).isEqualTo(ErrorCode.INTERNAL_ERROR.body());

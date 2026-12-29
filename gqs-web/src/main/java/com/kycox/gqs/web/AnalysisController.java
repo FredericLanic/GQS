@@ -89,7 +89,7 @@ class AnalysisController {
 
   @GetMapping("/{id}")
   AnalysisView follow(@PathVariable String id) {
-    return view(number(id));
+    return view(RequestNumber.read(id));
   }
 
   @DeleteMapping("/{id}")
@@ -98,20 +98,12 @@ class AnalysisController {
   @ApiResponse(responseCode = "404", description = "Aucune demande de ce numéro")
   @ApiResponse(responseCode = "409", description = "Demande en cours ou terminée")
   void remove(@PathVariable String id) {
-    switch (removals.remove(number(id))) {
+    switch (removals.remove(RequestNumber.read(id))) {
       case REMOVED -> {
         // Rien à répondre.
       }
       case NOT_WAITING -> throw new ApiException(ErrorCode.NOT_WAITING);
       case UNKNOWN -> throw new ApiException(ErrorCode.NOT_FOUND);
-    }
-  }
-
-  private static long number(String id) {
-    try {
-      return Long.parseLong(id);
-    } catch (NumberFormatException notANumber) {
-      throw new ApiException(ErrorCode.NOT_FOUND);
     }
   }
 
