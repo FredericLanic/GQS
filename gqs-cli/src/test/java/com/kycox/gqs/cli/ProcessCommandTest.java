@@ -47,6 +47,7 @@ import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.SecretFindings;
@@ -57,6 +58,7 @@ import com.kycox.gqs.core.UnsupportedProjectException;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -290,6 +292,37 @@ class ProcessCommandTest {
   }
 
   @Test
+  void givesTheRequestBackAfterAnOutage() {
+    atAnalysis.put(FIRST, () -> {
+      assertThat(firstRequest()).isInstanceOf(RequestState.Running.class);
+      throw new SandboxException("Docker est-il installé ?", null);
+    });
+
+    assertThat(run("process")).isEqualTo(1);
+    assertThat(firstRequest()).isEqualTo(new RequestState.Waiting());
+  }
+
+  @Test
+  void givesTheRequestBackWhenInterrupted() {
+    atBuild = this::interrupt;
+
+    assertThat(run("process")).isEqualTo(1);
+    assertThat(firstRequest()).isEqualTo(new RequestState.Waiting());
+  }
+
+  @Test
+  void stillReportsTheOutageWhenTheRequestCannotBeGivenBack() {
+    atAnalysis.put(FIRST, () -> {
+      makeTheQueueUnreachable();
+      throw new SandboxException("Docker est-il installé ?", null);
+    });
+
+    assertThat(run("process")).isEqualTo(1);
+    assertThat(err.toString()).contains("La demande n° 1 n'a pas pu être rendue à la file.",
+        "Docker est-il installé ?");
+  }
+
+  @Test
   void stopsWhenSonarGoesDownDuringAnAnalysis() throws SQLException {
     atAnalysis.put(FIRST, () -> {
       sonarDown = true;
@@ -357,6 +390,20 @@ class ProcessCommandTest {
     assertThat(clonedBeforeCleanup).as("aucun ménage pendant l'autre analyse").isEmpty();
     assertThat(verdict).exists();
     assertThat(err.toString().lines()).containsExactly(AnalysisLock.BUSY, AnalysisLock.BUSY);
+  }
+
+  private RequestState firstRequest() {
+    return queue.find(1).orElseThrow().state();
+  }
+
+  /** Un dossier à la place du fichier : SQLite ne peut plus l'ouvrir. */
+  private void makeTheQueueUnreachable() {
+    try {
+      Files.delete(folder.resolve("queue.db"));
+      Files.createDirectory(folder.resolve("queue.db"));
+    } catch (IOException e) {
+      throw new UncheckedIOException(e);
+    }
   }
 
   private void interrupt() {

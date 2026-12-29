@@ -113,6 +113,11 @@ class AddCommandTest {
     }
 
     @Override
+    public void release(long id) {
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void recordVerdict(long id, CommitSha commit, Verdict verdict, String report) {
       throw new UnsupportedOperationException();
     }

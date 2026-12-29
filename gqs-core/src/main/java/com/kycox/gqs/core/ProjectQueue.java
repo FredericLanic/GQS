@@ -36,9 +36,16 @@ public interface ProjectQueue {
   /**
    * La prochaine demande : la moins souvent essayée, puis la plus ancienne. Elle reste en attente tant qu'aucun
    * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres. Elle est
-   * dite en cours tant que le programme qui l'a prise tourne.
+   * dite en cours tant que le programme qui l'a prise tourne et ne l'a pas rendue ({@link #release}).
    */
   Optional<QueuedProject> takeNext();
+
+  /**
+   * Rend une demande prise par ce programme et restée sans résultat, après une panne ou une interruption : elle n'est
+   * plus dite en cours, même si ce programme tourne encore. Son essai reste compté. Sans effet sur une demande terminée,
+   * supprimée ou prise par un autre programme.
+   */
+  void release(long id);
 
   /**
    * Termine une demande par un verdict, quel qu'il soit.

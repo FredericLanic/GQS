@@ -86,6 +86,10 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
       WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
       RETURNING id, owner, name, ref""";
+  /** Le numéro suffit : tant que ce programme tourne, aucun autre ne porte le sien. */
+  private static final String RELEASE = """
+      UPDATE queued_project SET started_at = NULL, runner_pid = NULL, runner_started_at = NULL
+      WHERE id = ? AND status = 'WAITING' AND runner_pid = ?""";
   private static final String RECORD_VERDICT = """
       UPDATE queued_project SET status = 'DONE', finished_at = ?, commit_sha = ?, verdict = ?, report = ?
       WHERE id = ? AND status = 'WAITING'""";
@@ -218,6 +222,17 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
         }
       }
       return Optional.empty();
+    });
+  }
+
+  @Override
+  public void release(long id) {
+    inTransaction(connection -> {
+      try (PreparedStatement update = connection.prepareStatement(RELEASE)) {
+        update.setLong(1, id);
+        update.setLong(2, Runner.current().pid());
+        return update.executeUpdate();
+      }
     });
   }
 

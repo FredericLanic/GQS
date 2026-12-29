@@ -250,6 +250,54 @@ class SqliteProjectQueueTest {
   }
 
   @Test
+  void saysAReleasedRequestWaitsEvenThoughTheProgramThatTookItLives() {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+
+    queue().release(1);
+
+    assertThat(state(1)).isEqualTo(new RequestState.Waiting());
+    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+  }
+
+  @Test
+  void keepsAReleasedRequestBehindTheOnesTriedLess() {
+    queue().add(REPOSITORY, new GitRef("un"));
+    queue().add(REPOSITORY, new GitRef("deux"));
+    queue().takeNext();
+
+    queue().release(1);
+
+    assertThat(queue().takeNext()).map(QueuedProject::id).contains(2L);
+    assertThat(queue().takeNext()).map(QueuedProject::id).contains(1L);
+  }
+
+  @Test
+  void doesNotReleaseARequestTakenByAnotherProgram() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+    long otherProgram = ProcessHandle.current().pid() + 1;
+    execute("UPDATE queued_project SET runner_pid = " + otherProgram);
+
+    queue().release(1);
+
+    assertThat(columns("runner_pid")).containsExactly(String.valueOf(otherProgram));
+  }
+
+  @Test
+  void releasesNeitherAFinishedNorAnUnknownRequest() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().takeNext();
+    queue().recordFailure(1, "Dépôt introuvable");
+
+    queue().release(1);
+    queue().release(42);
+
+    assertThat(state(1)).isEqualTo(new RequestState.Failed(NOW, "Dépôt introuvable"));
+    assertThat(columns("runner_pid")).containsExactly(String.valueOf(ProcessHandle.current().pid()));
+  }
+
+  @Test
   void listsNothingInANewQueue() {
     assertThat(queue().findPage(1, 10)).isEqualTo(new RequestPage(List.of(), 0));
   }

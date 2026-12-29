@@ -20,6 +20,7 @@ import com.kycox.gqs.cli.AnalysisRun.Outcome;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.ProjectDetectionException;
 import com.kycox.gqs.core.ProjectQueue;
+import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryAnalysisException;
 import com.kycox.gqs.core.RepositoryExtractionException;
@@ -119,13 +120,36 @@ final class ProcessCommand implements Callable<Integer> {
     return "n° " + project.id() + " : " + project.url() + " (" + RepositoryArguments.label(project.ref()) + ")";
   }
 
+  /** Juge un dépôt. Sans résultat, après une panne ou un Ctrl+C, sa demande est rendue à la file (D61). */
+  private Optional<String> process(QueuedProject project) throws IOException {
+    Optional<String> conclusion = Optional.empty();
+    try {
+      conclusion = judge(project);
+      return conclusion;
+    } finally {
+      if (conclusion.isEmpty()) {
+        release(project);
+      }
+    }
+  }
+
+  /** Une file devenue inaccessible ne doit pas cacher la panne qui a arrêté l'analyse. */
+  private void release(QueuedProject project) {
+    try {
+      queue.release(project.id());
+    } catch (QueueException refusal) {
+      spec.commandLine().getErr().println(
+          "La demande n° " + project.id() + " n'a pas pu être rendue à la file. " + refusal.getMessage());
+    }
+  }
+
   /**
    * Juge un dépôt et enregistre son résultat. Après un Ctrl+C rien n'est enregistré : ce qui échoue alors ne dit rien
    * du dépôt.
    *
    * @return la conclusion, vide si l'utilisateur a interrompu
    */
-  private Optional<String> process(QueuedProject project) throws IOException {
+  private Optional<String> judge(QueuedProject project) throws IOException {
     try (Interruption interruption = interruptions.apply(() -> { })) {
       Conclusion conclusion = conclude(project);
       if (interruption.happened()) {
