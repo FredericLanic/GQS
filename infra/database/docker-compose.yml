@@ -1,0 +1,45 @@
+# Copyright (C) 2026  Frédéric Lanic
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published
+# by the Free Software Foundation, either version 3 of the License, or
+# any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU Affero General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+# Base PostgreSQL de GQS (D68), séparée de celle de Sonar : ni volume ni réseau en commun.
+# Démarrage : start-database.ps1 (PC) ou start-database.sh (Mac, Linux).
+# Le mot de passe vient du fichier .env, jamais commité (modèle : .env.example).
+
+# Préfixe du volume et du réseau (gqs-database_…), repris par les scripts de démarrage.
+name: gqs-database
+
+services:
+  db:
+    # La version majeure reste figée : les données d'une version ne se lisent pas avec la suivante.
+    image: postgres:18
+    environment:
+      POSTGRES_USER: gqs
+      POSTGRES_DB: gqs
+      # Pris en compte seulement à la création du volume.
+      POSTGRES_PASSWORD: ${GQS_DB_PASSWORD:?Renseigner GQS_DB_PASSWORD dans .env}
+    healthcheck:
+      # Par le réseau : le serveur temporaire de la première initialisation ne l'écoute pas.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U gqs -d gqs"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgresql:/var/lib/postgresql
+    # Accessible depuis ce poste seulement, pas depuis le réseau local. 5433 : 5432 reste à un PostgreSQL du poste.
+    ports:
+      - "127.0.0.1:5433:5432"
+
+volumes:
+  postgresql:

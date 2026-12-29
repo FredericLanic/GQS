@@ -70,5 +70,7 @@ jobs:
       with:
         persist-credentials: false
 
-    - name: Valider docker-compose.yml
-      run: docker compose --project-directory infra/sonar --env-file infra/sonar/.env.example config --quiet
+    - name: Valider les docker-compose.yml
+      run: |
+        docker compose --project-directory infra/sonar --env-file infra/sonar/.env.example config --quiet
+        docker compose --project-directory infra/database --env-file infra/database/.env.example config --quiet
