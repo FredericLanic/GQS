@@ -145,8 +145,8 @@ class WebPagesTest {
     add("main");
 
     assertThat(get("/analyses/1").body()).contains("<title>Demande n° 1 · GQS</title>", "En attente",
-        "gqs process --watch", REFRESH, "https://github.com/owner/repo",
-        "href=\"/analyses/1/delete\"").doesNotContain("Commencée", "Terminée", "Étapes");
+        "dossier de GQS", "gqs.jar process --watch</code>", REFRESH, "https://github.com/owner/repo",
+        "href=\"/analyses/1/delete\"").doesNotContain("Commencée", "Terminée", "Étapes", "<code>gqs");
   }
 
   @Test
@@ -155,7 +155,7 @@ class WebPagesTest {
     queue().takeNext();
 
     assertThat(get("/analyses/1").body()).contains("En cours", "Commencée", REFRESH)
-        .doesNotContain("gqs process --watch", "Terminée", "/delete", "Étapes");
+        .doesNotContain("process --watch", "Terminée", "/delete", "Étapes");
   }
 
   @Test

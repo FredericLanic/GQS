@@ -65,6 +65,7 @@ class PagesController {
     TrackedRequest request = find(RequestNumber.read(id));
     model.addAttribute("request", RequestView.of(request));
     model.addAttribute("steps", steps(request));
+    model.addAttribute("workerCommand", WorkerCommand.forThisComputer());
     if (request.state() instanceof RequestState.Judged judged) {
       VerdictReport.read(request.url(), judged, mapper).map(VerdictView::of)
           .ifPresent(verdict -> model.addAttribute("verdict", verdict));
