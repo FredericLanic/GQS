@@ -129,6 +129,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - `.gitleaksignore` est gardé : `secrets.yml` lit tout l'historique Git, qui contient encore les anciens `curl -u`.
 - Les images `gqs-maven:<version>` et `gqs-spotbugs:…` se construisent à la main (les images publiques se téléchargent seules). `GQS_SONAR_TOKEN` doit être dans le terminal qui lance `gqs analyse` (un compte `gqs-analyse` se crée avec `.\infra\sonar\create-gqs-account.ps1`). Une seule analyse à la fois.
 - JGit n'a pas de réglage de taille pour un clone : on l'annule par son `ProgressMonitor`, interrogé entre deux objets. Il efface alors le dossier : noter la raison avant, on ne peut plus rien mesurer après.
+- JGit : après un clone sans fichiers, un `checkout` d'un commit qui modifie un fichier de la branche par défaut échoue (`CheckoutConflictException`) ; `reset --hard` écrit le commit demandé. Un essai de branche doit modifier un fichier, pas seulement en ajouter.
 - JGit : un nom de fichier interdit lance `InvalidPathException`, une `IllegalArgumentException` que `catch (GitAPIException | IOException)` laisse passer.
 - Le seuil de couverture par classe se mesure module par module : une classe de `gqs-core` doit avoir son test dans `gqs-core`, même si `gqs-cli` la teste déjà.
 - SonarQube répond 404 « introuvable », et non 403, quand un compte sans droit supprime un projet : vérifier avec un administrateur que le projet existe avant d'en conclure quelque chose.
