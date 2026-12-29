@@ -54,6 +54,7 @@ import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.UnsupportedProjectException;
+import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
@@ -95,6 +96,8 @@ class ProcessCommandTest {
   private Runnable atBuild = () -> { };
   private GateStatus gate = GateStatus.PASSED;
   private boolean sonarDown;
+  /** Les dépôts déjà clonés au moment de chaque ménage. */
+  private final List<List<RepositoryUrl>> clonedBeforeCleanup = new ArrayList<>();
 
   private SqliteProjectQueue queue;
 
@@ -125,6 +128,20 @@ class ProcessCommandTest {
 
     assertThat(exitCode).isZero();
     assertThat(out.toString()).contains("La file d'attente est vide.");
+  }
+
+  @Test
+  void removesTheClonesOfAKilledProgramButNotTheOnesToKeep() throws IOException {
+    Path abandoned = Files.createDirectories(folder.resolve("temporary/gqs-1/.git"));
+    Path kept = Files.createDirectories(folder.resolve("work/gqs-2/.git"));
+
+    assertThat(run("process")).isZero();
+
+    assertThat(abandoned.getParent()).doesNotExist();
+    assertThat(kept).isDirectory();
+    assertThat(clonedBeforeCleanup).as("un seul ménage, avant le premier clone").containsExactly(List.of());
+    assertThat(cloned).containsExactly(FIRST, SECOND);
+    assertThat(err.toString()).contains("Clones d'une analyse précédente supprimés : 1.");
   }
 
   @Test
@@ -337,6 +354,7 @@ class ProcessCommandTest {
     });
 
     assertThat(cloned).isEmpty();
+    assertThat(clonedBeforeCleanup).as("aucun ménage pendant l'autre analyse").isEmpty();
     assertThat(verdict).exists();
     assertThat(err.toString().lines()).containsExactly(AnalysisLock.BUSY, AnalysisLock.BUSY);
   }
@@ -359,6 +377,8 @@ class ProcessCommandTest {
   }
 
   private int run(String... arguments) {
+    LocalWorkingDirectories directories =
+        new LocalWorkingDirectories(folder.resolve("work"), folder.resolve("temporary"));
     Adapters adapters = new Adapters(
         (url, ref, directory) -> {
           cloned.add(url);
@@ -372,13 +392,16 @@ class ProcessCommandTest {
           return new BuildResult(builds.getOrDefault(cloned.getLast(), BuildStatus.SUCCEEDED), "");
         },
         new FakeSonar(), new SecurityScanners(new FakeGitleaks(), new FakeTrivy(), new FakeSpotBugs()),
-        new LocalWorkingDirectories(folder.resolve("work")),
+        directories,
         notice -> {
           Interruption interruption = Interruption.watch(notice);
           interruptions.add(interruption);
           return interruption;
         },
-        queue, new AnalysisLock(folder.resolve("analyse.lock")));
+        queue, new AnalysisLock(folder.resolve("analyse.lock")), () -> {
+          clonedBeforeCleanup.add(List.copyOf(cloned));
+          directories.deleteLeftovers(message -> err.append(message).append('\n'));
+        });
     CommandLine command = GqsCommand.commandLine(adapters)
         .setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute(arguments);

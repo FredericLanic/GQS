@@ -105,7 +105,7 @@ final class AnalysisRun {
    * @param console où écrire le rapport et les traces
    */
   Outcome run(RepositoryUrl url, GitRef ref, boolean keep, CommandLine console) throws IOException {
-    Path directory = directories.create();
+    Path directory = keep ? directories.createKept() : directories.createTemporary();
     try (var _ = Cleanup.onExit(() -> release(directory, keep, console))) {
       FetchedProject fetched = progress.during("Clone : téléchargement du dépôt et détection du projet",
           () -> analyseRepository.analyse(url, ref, directory));

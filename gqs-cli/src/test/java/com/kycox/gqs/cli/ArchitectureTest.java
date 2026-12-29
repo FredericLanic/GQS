@@ -19,6 +19,7 @@ package com.kycox.gqs.cli;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
+import com.kycox.gqs.adapters.docker.ProcessDockerCli;
 import com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
@@ -99,6 +100,13 @@ class ArchitectureTest {
           .that().resideInAnyPackage("com.kycox.gqs.adapters.gitleaks..", "com.kycox.gqs.adapters.trivy..",
               "com.kycox.gqs.adapters.sonar..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.adapters.spotbugs..");
+
+  /** Tout objet Docker porte l'étiquette de son créateur : un outil ne lance pas la commande sans elle (D60). */
+  @ArchTest
+  static final ArchRule DOCKER_IS_ONLY_USED_WITH_LABELS =
+      noClasses()
+          .that().resideOutsideOfPackage("com.kycox.gqs.adapters.docker..")
+          .should().dependOnClassesThat().haveFullyQualifiedName(ProcessDockerCli.class.getName());
 
   @ArchTest
   static final ArchRule MODULES_HAVE_NO_CYCLE =

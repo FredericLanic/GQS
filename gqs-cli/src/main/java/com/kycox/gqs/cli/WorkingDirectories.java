@@ -22,8 +22,11 @@ import java.nio.file.Path;
 /** Les dossiers de travail où les dépôts sont clonés. */
 interface WorkingDirectories {
 
-  /** Un nouveau dossier vide. */
-  Path create() throws IOException;
+  /** Un nouveau dossier vide que l'utilisateur veut garder : rangé à part de ceux que le ménage supprime. */
+  Path createKept() throws IOException;
+
+  /** Un nouveau dossier vide, à supprimer après l'analyse ; s'il reste, un prochain ménage le supprime. */
+  Path createTemporary() throws IOException;
 
   /** Supprime le dossier et tout son contenu. */
   void delete(Path directory) throws IOException;

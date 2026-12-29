@@ -16,14 +16,13 @@
  */
 package com.kycox.gqs.adapters.gitleaks;
 
-import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.LabellingDockerCli;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.SecretFindings;
 import com.kycox.gqs.core.SecretScanner;
 import com.kycox.gqs.core.StepResult;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -38,7 +37,7 @@ public final class GitleaksSecretScanner implements SecretScanner {
   public static GitleaksSecretScanner create(GitleaksSettings settings, ResourceLimits limits,
       Consumer<String> warnings) {
     return new GitleaksSecretScanner(
-        new GitleaksContainer(new ProcessDockerCli(List.of("docker")), settings, limits, warnings));
+        new GitleaksContainer(LabellingDockerCli.ofThisProgram(), settings, limits, warnings));
   }
 
   GitleaksSecretScanner(GitleaksContainer container) {
