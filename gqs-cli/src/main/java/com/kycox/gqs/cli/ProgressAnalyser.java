@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.QualityReport;
 
@@ -39,7 +40,8 @@ final class ProgressAnalyser implements CodeAnalyser {
 
   @Override
   public QualityReport analyse(AnalysisRequest request) {
-    return progress.during("Sonar : analyse dans un conteneur de confiance (copie des sources, scanner, calcul du rapport)",
+    return progress.during(AnalysisStep.SONAR,
+        "Sonar : analyse dans un conteneur de confiance (copie des sources, scanner, calcul du rapport)",
         () -> analyser.analyse(request));
   }
 

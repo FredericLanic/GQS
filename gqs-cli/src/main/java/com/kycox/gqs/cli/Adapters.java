@@ -22,16 +22,18 @@ import com.kycox.gqs.core.ProjectDetector;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
+import com.kycox.gqs.core.StepJournal;
 import java.util.function.Function;
 
 /**
  * Tout ce que la commande {@code gqs} branche sur le monde extérieur, choisi à un seul endroit.
  *
+ * @param steps     où noter les étapes d'une demande de la file
  * @param leftovers supprime ce que les analyses précédentes ont laissé ; à lancer sous le verrou
  * @param pauses    les attentes de {@code gqs process --watch}
  */
 record Adapters(SourceRepository source, ProjectDetector detector, Sandbox sandbox, BuildRecipe recipe,
     CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
-    Function<Runnable, Interruption> interruptions, ProjectQueue queue, AnalysisLock lock, Runnable leftovers,
-    WatchPauses pauses) {
+    Function<Runnable, Interruption> interruptions, ProjectQueue queue, StepJournal steps, AnalysisLock lock,
+    Runnable leftovers, WatchPauses pauses) {
 }

@@ -129,6 +129,11 @@ dl {
   gap: 0.4rem 1.5rem;
 }
 
+/* Un nom d'étape est long : il passe à la ligne plutôt que d'écraser sa durée sur un écran étroit. */
+.steps {
+  grid-template-columns: fit-content(60%) minmax(0, 1fr);
+}
+
 dt,
 .note,
 .empty,

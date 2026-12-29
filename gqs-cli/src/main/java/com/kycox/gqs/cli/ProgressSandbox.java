@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.JavaRuntime;
@@ -44,7 +45,8 @@ final class ProgressSandbox implements Sandbox {
       @Override
       public StepResult run(BuildStep step) {
         steps++;
-        return progress.during("Étape " + steps + " du bac à sable : " + describe(step), () -> session.run(step));
+        return progress.during(kind(step), "Étape " + steps + " du bac à sable : " + describe(step),
+            () -> session.run(step));
       }
 
       @Override
@@ -56,6 +58,14 @@ final class ProgressSandbox implements Sandbox {
       public void close() {
         session.close();
       }
+    };
+  }
+
+  /** Le réseau les distingue : il n'est ouvert, et filtré, que pour les dépendances. */
+  private static AnalysisStep kind(BuildStep step) {
+    return switch (step.network()) {
+      case DEPENDENCIES_ONLY -> AnalysisStep.DEPENDENCIES;
+      case NONE -> AnalysisStep.BUILD;
     };
   }
 

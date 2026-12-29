@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kycox.gqs.adapters.home.ApiToken;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.adapters.verdict.VerdictJson;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CheckResult;
 import com.kycox.gqs.core.CheckStatus;
 import com.kycox.gqs.core.CommitSha;
@@ -144,8 +145,8 @@ class WebPagesTest {
     add("main");
 
     assertThat(get("/analyses/1").body()).contains("<title>Demande n° 1 · GQS</title>", "En attente",
-        "gqs process --watch", REFRESH, "https://github.com/owner/repo",
-        "href=\"/analyses/1/delete\"").doesNotContain("Commencée", "Terminée");
+        "dossier de GQS", "gqs.jar process --watch</code>", REFRESH, "https://github.com/owner/repo",
+        "href=\"/analyses/1/delete\"").doesNotContain("Commencée", "Terminée", "Étapes", "<code>gqs");
   }
 
   @Test
@@ -154,7 +155,21 @@ class WebPagesTest {
     queue().takeNext();
 
     assertThat(get("/analyses/1").body()).contains("En cours", "Commencée", REFRESH)
-        .doesNotContain("gqs process --watch", "Terminée", "/delete");
+        .doesNotContain("process --watch", "Terminée", "/delete", "Étapes");
+  }
+
+  @Test
+  void showsTheStepsOfARunningRequestUntilItsResult() throws Exception {
+    add("main");
+    queue().takeNext();
+    queue().startStep(1, AnalysisStep.CLONE);
+    queue().startStep(1, AnalysisStep.BUILD);
+
+    assertThat(get("/analyses/1").body()).containsSubsequence("<h2>Étapes</h2>",
+        "<dt>Clone du dépôt</dt>", "<dd>a duré ", "<dt>Bac à sable : build et tests</dt>", "<dd>en cours depuis ");
+
+    queue().recordFailure(1, "Dépôt introuvable");
+    assertThat(get("/analyses/1").body()).doesNotContain("Étapes", "Clone du dépôt");
   }
 
   @ParameterizedTest

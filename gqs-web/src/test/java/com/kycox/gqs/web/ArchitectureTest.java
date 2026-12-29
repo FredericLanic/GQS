@@ -20,6 +20,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.RequestRemoval;
+import com.kycox.gqs.core.StepJournal;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.importer.ImportOption.DoNotIncludeTests;
 import com.tngtech.archunit.junit.AnalyzeClasses;
@@ -50,7 +51,8 @@ class ArchitectureTest {
       noClasses()
           .that().haveSimpleName("PagesController")
           .should().dependOnClassesThat().areAssignableTo(ProjectQueue.class)
-          .orShould().dependOnClassesThat().areAssignableTo(RequestRemoval.class);
+          .orShould().dependOnClassesThat().areAssignableTo(RequestRemoval.class)
+          .orShould().dependOnClassesThat().areAssignableTo(StepJournal.class);
 
   @ArchTest
   static final ArchRule THE_WEB_NEVER_PROCESSES_A_REQUEST =
@@ -58,6 +60,7 @@ class ArchitectureTest {
           .that().resideInAPackage("com.kycox.gqs.web..")
           .should().accessTargetWhere(
               DescribedPredicate.describe("the queue is asked for more than an addition",
-                  access -> access.getTargetOwner().isAssignableTo(ProjectQueue.class)
+                  access -> (access.getTargetOwner().isAssignableTo(ProjectQueue.class)
+                      || access.getTargetOwner().isAssignableTo(StepJournal.class))
                       && !ALLOWED.contains(access.getName())));
 }

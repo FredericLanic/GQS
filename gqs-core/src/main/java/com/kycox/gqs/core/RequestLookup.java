@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.core;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -38,4 +39,10 @@ public interface RequestLookup {
    * @param size   le nombre de demandes par page
    */
   RequestPage findPage(int number, int size);
+
+  /**
+   * Les étapes commencées de l'analyse en cours, dans l'ordre. Vide si la demande n'est pas en cours. Une étape abîmée est
+   * ignorée. Lève une {@link QueueException} si la file ne peut pas être lue.
+   */
+  List<StepProgress> findSteps(long id);
 }

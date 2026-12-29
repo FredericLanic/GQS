@@ -22,6 +22,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildRecipe;
 import com.kycox.gqs.core.BuildResult;
@@ -54,6 +55,7 @@ import com.kycox.gqs.core.CodeFinding;
 import com.kycox.gqs.core.CodeFindings;
 import com.kycox.gqs.core.CodeSecurityScanner;
 import com.kycox.gqs.core.SecretScanner;
+import com.kycox.gqs.core.StepJournal;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.BuildStep;
 import com.kycox.gqs.core.Sandbox;
@@ -979,9 +981,23 @@ class GqsCommandTest {
     CommandLine command = GqsCommand.commandLine(new Adapters(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
-        }, new SqliteProjectQueue(parent.resolve("queue.db")), new AnalysisLock(parent.resolve("analyse.lock")), () -> requestedBeforeCleanup.add(requestedRefs.size()), WatchPauses.DEFAULTS))
+        }, new SqliteProjectQueue(parent.resolve("queue.db")), new ForbiddenJournal(), new AnalysisLock(parent.resolve("analyse.lock")), () -> requestedBeforeCleanup.add(requestedRefs.size()), WatchPauses.DEFAULTS))
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);
+  }
+
+  /** {@code gqs analyse} n'a pas de demande à suivre : il ne note aucune étape dans la file. */
+  private static final class ForbiddenJournal implements StepJournal {
+
+    @Override
+    public void startStep(long requestId, AnalysisStep step) {
+      throw new AssertionError("étape notée : " + step);
+    }
+
+    @Override
+    public void finishStep(long requestId) {
+      throw new AssertionError("fin d'étape notée");
+    }
   }
 }

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.AnalysisStep;
 import java.io.PrintWriter;
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -25,7 +26,8 @@ import java.util.function.Supplier;
 
 /**
  * Les traces d'avancement : une ligne au début d'un travail long, un signe de vie régulier tant qu'il dure, puis sa
- * durée. Tout part sur la sortie d'erreur, pour que le rapport sur la sortie standard reste net.
+ * durée. Tout part sur la sortie d'erreur, pour que le rapport sur la sortie standard reste net. Chaque étape est aussi
+ * notée dans la file, si l'analyse vient d'une demande.
  */
 final class Progress {
 
@@ -34,11 +36,13 @@ final class Progress {
 
   private final Supplier<PrintWriter> err;
   private final Duration interval;
+  private final StepNotes notes;
 
   /** @param err lu à chaque trace : la sortie d'erreur n'existe qu'une fois la commande assemblée */
-  Progress(Supplier<PrintWriter> err, Duration interval) {
+  Progress(Supplier<PrintWriter> err, Duration interval, StepNotes notes) {
     this.err = err;
     this.interval = interval;
+    this.notes = notes;
   }
 
   /** Une information brève, sans durée. */
@@ -46,8 +50,18 @@ final class Progress {
     err.get().println(message);
   }
 
-  /** Lance le travail en le racontant ; une exception le traverse sans trace de fin. */
-  <T> T during(String label, Supplier<T> work) {
+  /** Lance le travail d'une étape en le racontant. Dans la file, l'étape finit même si une exception la traverse. */
+  <T> T during(AnalysisStep step, String label, Supplier<T> work) {
+    notes.start(step);
+    try {
+      return telling(label, work);
+    } finally {
+      notes.finish();
+    }
+  }
+
+  /** Une exception traverse le travail sans trace de fin. */
+  private <T> T telling(String label, Supplier<T> work) {
     say(label + " ...");
     long start = System.nanoTime();
     T result;

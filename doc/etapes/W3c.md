@@ -29,3 +29,5 @@ Comprendre un verdict depuis la page de sa demande, sans ouvrir le rapport JSON.
 - La page ne sait pas à quelle étape en est une analyse (D54), et ne donne pas l'adresse du projet dans Sonar.
 - Une demande en attente conseille `gqs process --watch`, mais `gqs` n'est pas une commande installée : à corriger avec
   l'affichage des étapes (W3d).
+
+Depuis D66 (29/12/2026), la page montre les étapes d'une analyse en cours et donne la commande complète du worker : voir `W3d.md`.

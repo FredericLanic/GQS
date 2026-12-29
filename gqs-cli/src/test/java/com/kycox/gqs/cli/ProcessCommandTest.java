@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
@@ -52,6 +53,7 @@ import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.SecretFindings;
 import com.kycox.gqs.core.SecretScanner;
+import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.UnsupportedProjectException;
@@ -96,6 +98,7 @@ class ProcessCommandTest {
   private final Map<RepositoryUrl, BuildStatus> builds = new HashMap<>();
   private final Map<RepositoryUrl, Runnable> atAnalysis = new HashMap<>();
   private Runnable atSecretScan = () -> { };
+  private Runnable atLibraryScan = () -> { };
   private Runnable atBuild = () -> { };
   private GateStatus gate = GateStatus.PASSED;
   private boolean sonarDown;
@@ -313,6 +316,41 @@ class ProcessCommandTest {
   }
 
   @Test
+  void notesTheStepsOfTheRequestInProgress() {
+    List<StepProgress> during = new ArrayList<>();
+    atSecretScan = () -> {
+      if (cloned.size() == 1) {
+        during.addAll(queue.findSteps(1));
+      }
+    };
+
+    assertThat(run("process")).isZero();
+
+    assertThat(during).extracting(StepProgress::step)
+        .containsExactly(AnalysisStep.CLONE, AnalysisStep.SONAR, AnalysisStep.SECRETS);
+    assertThat(during).extracting(step -> step.finishedAt().isPresent()).containsExactly(true, true, false);
+    assertThat(queue.findSteps(1)).isEmpty();
+  }
+
+  @Test
+  void notesTheNextStepAfterASearchThatFails() {
+    atSecretScan = () -> {
+      throw new AnalysisException("Gitleaks a échoué.");
+    };
+    List<StepProgress> during = new ArrayList<>();
+    atLibraryScan = () -> {
+      if (cloned.size() == 1) {
+        during.addAll(queue.findSteps(1));
+      }
+    };
+
+    assertThat(run("process")).isZero();
+
+    assertThat(during).filteredOn(step -> step.finishedAt().isEmpty())
+        .extracting(StepProgress::step).containsExactly(AnalysisStep.LIBRARIES);
+  }
+
+  @Test
   void stillReportsTheOutageWhenTheRequestCannotBeGivenBack() {
     atAnalysis.put(FIRST, () -> {
       makeTheQueueUnreachable();
@@ -499,7 +537,7 @@ class ProcessCommandTest {
           interruptions.add(interruption);
           return interruption;
         },
-        queue, new AnalysisLock(folder.resolve("analyse.lock")), () -> {
+        queue, queue, new AnalysisLock(folder.resolve("analyse.lock")), () -> {
           clonedBeforeCleanup.add(List.copyOf(cloned));
           directories.deleteLeftovers(message -> err.append(message).append('\n'));
         }, new WatchPauses(Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1)));
@@ -565,10 +603,11 @@ class ProcessCommandTest {
     }
   }
 
-  private static final class FakeTrivy implements LibraryScanner {
+  private final class FakeTrivy implements LibraryScanner {
 
     @Override
     public LibraryFindings scan(Path sources) {
+      atLibraryScan.run();
       return LibraryFindings.none(12);
     }
 

@@ -27,8 +27,8 @@
   <h1 th:text="${request.repository()}"></h1>
   <p><span class="state" th:classappend="${request.state().cssClass()}" th:text="${request.state().text()}"></span></p>
   <p class="failure" th:if="${request.failure()}" th:text="${request.failure()}"></p>
-  <p th:if="${request.isWaiting()}">Rien ne bouge ? Le worker doit tourner dans un terminal :
-    <code>gqs process --watch</code></p>
+  <p th:if="${request.isWaiting()}">Rien ne bouge ? Le worker doit tourner dans un terminal, ouvert dans le dossier de GQS :
+    <code th:text="${workerCommand}"></code></p>
   <p th:if="${request.isWaiting()}"><a th:href="@{/analyses/{id}/delete(id=${request.id()})}">Supprimer cette demande</a></p>
   <dl>
     <dt>Demande</dt>
@@ -52,6 +52,15 @@
       <dd th:text="${request.finishedAt()}"></dd>
     </th:block>
   </dl>
+  <th:block th:unless="${steps.isEmpty()}">
+    <h2>Étapes</h2>
+    <dl class="steps">
+      <th:block th:each="step : ${steps}">
+        <dt th:text="${step.name()}"></dt>
+        <dd th:text="${step.progress()}"></dd>
+      </th:block>
+    </dl>
+  </th:block>
   <p th:if="${request.commit() != null and verdict == null}">Le détail de ce verdict n'est pas lisible.</p>
   <th:block th:if="${verdict}">
     <h2 id="checks">Contrôles</h2>

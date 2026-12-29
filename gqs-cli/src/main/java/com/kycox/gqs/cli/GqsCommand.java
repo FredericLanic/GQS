@@ -91,6 +91,7 @@ public final class GqsCommand {
   static CommandLine assembled() {
     LocalWorkingDirectories directories = LocalWorkingDirectories.inGqsHome();
     DockerLeftovers dockerLeftovers = DockerLeftovers.create(System.err::println);
+    SqliteProjectQueue queue = new SqliteProjectQueue(GqsHome.queueFile());
     return commandLine(new Adapters(
         new JGitSourceRepository(CloneLimits.DEFAULTS),
         new MavenProjectDetector(),
@@ -103,7 +104,8 @@ public final class GqsCommand {
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
         directories,
         Interruption::watch,
-        new SqliteProjectQueue(GqsHome.queueFile()),
+        queue,
+        queue,
         new AnalysisLock(GqsHome.directory().resolve("analyse.lock")),
         new LeftoversCleanup(dockerLeftovers::remove, () -> directories.deleteLeftovers(System.err::println)),
         WatchPauses.DEFAULTS));
@@ -120,13 +122,15 @@ public final class GqsCommand {
   static CommandLine commandLine(Adapters adapters) {
     // Les traces s'écrivent sur la sortie d'erreur de la commande, qui n'existe qu'une fois celle-ci assemblée.
     AtomicReference<CommandLine> line = new AtomicReference<>();
-    Progress progress = new Progress(() -> line.get().getErr(), Progress.HEARTBEAT);
+    StepNotes notes = new StepNotes(adapters.steps(), () -> line.get().getErr());
+    Progress progress = new Progress(() -> line.get().getErr(), Progress.HEARTBEAT, notes);
     BuildProject buildProject = new BuildProject(
         new ProgressSandbox(new InterruptibleSandbox(adapters.sandbox()), progress), adapters.recipe());
     CodeAnalyser analyser = new ProgressAnalyser(new InterruptibleAnalyser(adapters.analyser()), progress);
     AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
         analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
-    QueuePass pass = new QueuePass(analysis, analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers());
+    QueuePass pass = new QueuePass(analysis, analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers(),
+        notes);
     QueueWatch watch = new QueueWatch(analyser, adapters.queue(), adapters.lock(), pass::run, adapters.interruptions(),
         adapters.pauses());
     line.set(new CommandLine(new GqsCommand())
