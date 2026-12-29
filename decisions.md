@@ -174,5 +174,5 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (terminée, PR 47 ; D51) |
 | W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52). Ajouts : Swagger UI (PR 49 ; D53), demande en cours (PR 50 ; D54), suppression d'une demande en attente (PR 51 ; D55), liste des demandes (PR 57 ; D56) |
 | W2 | Worker : `gqs process --watch`, en cinq PR (D58), terminé. W2a nombre d'objets Git limité (terminée, PR 58 ; D57) ; W2b jeton local de l'API (terminée, PR 59 ; D59) ; W2c ménage des restes Docker (terminée, PR 60 ; D60) ; W2d rendre une demande (terminée, PR 62 ; D61) ; W2e le worker (terminée, PR 63 ; D62) |
-| W3 | Pages web, en trois PR (D63). W3a lire : liste et suivi d'une demande (terminée, PR 65) ; W3b saisir et supprimer (terminée, PR 67 ; D64) ; W3c lire le verdict |
+| W3 | Pages web, en trois PR (D63). W3a lire : liste et suivi d'une demande (terminée, PR 65) ; W3b saisir et supprimer (terminée, PR 67 ; D64) ; W3c lire le verdict (terminée, PR 70 ; D65). Ajout choisi par Frédéric (29/12/2026) : W3d, montrer dans la page les étapes d'une analyse en cours, pas le log brut (à faire ; change D54) |
 | W4–W5 | Web : comptes (W4a–W4e), hébergement |
