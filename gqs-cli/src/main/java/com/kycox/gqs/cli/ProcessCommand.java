@@ -51,17 +51,19 @@ final class ProcessCommand implements Callable<Integer> {
   private final ProjectQueue queue;
   private final AnalysisLock lock;
   private final Function<Runnable, Interruption> interruptions;
+  private final Runnable leftovers;
 
   @Spec
   private CommandSpec spec;
 
   ProcessCommand(AnalysisRun analysis, CodeAnalyser analyser, ProjectQueue queue, AnalysisLock lock,
-      Function<Runnable, Interruption> interruptions) {
+      Function<Runnable, Interruption> interruptions, Runnable leftovers) {
     this.analysis = analysis;
     this.analyser = analyser;
     this.queue = queue;
     this.lock = lock;
     this.interruptions = interruptions;
+    this.leftovers = leftovers;
   }
 
   @Override
@@ -71,6 +73,7 @@ final class ProcessCommand implements Callable<Integer> {
 
   /** Le code de sortie dit si la file a été traitée, pas si les dépôts sont bons : les verdicts sont dans la file. */
   private int processAll() throws IOException {
+    leftovers.run();
     PrintWriter out = spec.commandLine().getOut();
     if (!queue.hasWaiting()) {
       out.println("La file d'attente est vide.");

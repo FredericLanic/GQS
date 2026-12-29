@@ -37,4 +37,9 @@ public final class GqsHome {
   public static Path apiTokenFile() {
     return directory().resolve("api.token");
   }
+
+  /** L'identifiant de ce dossier, écrit sur les objets Docker. Ce n'est pas un secret. */
+  public static Path identifierFile() {
+    return directory().resolve("home.id");
+  }
 }

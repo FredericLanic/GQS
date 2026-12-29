@@ -16,7 +16,7 @@
  */
 package com.kycox.gqs.adapters.sonar;
 
-import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.LabellingDockerCli;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
@@ -45,7 +45,7 @@ public final class SonarCodeAnalyser implements CodeAnalyser {
       Consumer<String> warnings) {
     SonarClient client = new SonarClient(settings.hostUrl(), token, Duration.ofSeconds(2));
     return new SonarCodeAnalyser(client,
-        new SonarScannerContainer(new ProcessDockerCli(List.of("docker")), settings, token, limits, warnings));
+        new SonarScannerContainer(LabellingDockerCli.ofThisProgram(), settings, token, limits, warnings));
   }
 
   SonarCodeAnalyser(SonarClient client, SonarScannerContainer scanner) {

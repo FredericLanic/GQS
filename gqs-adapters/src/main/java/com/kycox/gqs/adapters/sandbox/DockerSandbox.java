@@ -18,11 +18,10 @@ package com.kycox.gqs.adapters.sandbox;
 
 import com.kycox.gqs.core.JavaRuntime;
 import com.kycox.gqs.adapters.docker.DockerCli;
-import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.LabellingDockerCli;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SandboxSession;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -44,7 +43,7 @@ public final class DockerSandbox implements Sandbox {
    * @param warnings reçoit ce qui n'a pas pu être supprimé
    */
   public DockerSandbox(String imageName, ResourceLimits limits, Consumer<String> warnings) {
-    this(new ProcessDockerCli(List.of("docker")), java -> imageName + ":" + java.version(), limits, warnings);
+    this(LabellingDockerCli.ofThisProgram(), java -> imageName + ":" + java.version(), limits, warnings);
   }
 
   DockerSandbox(DockerCli docker, Function<JavaRuntime, String> images, ResourceLimits limits,

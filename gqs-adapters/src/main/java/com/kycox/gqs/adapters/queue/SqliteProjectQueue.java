@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.adapters.program.Runner;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ListedRequest;

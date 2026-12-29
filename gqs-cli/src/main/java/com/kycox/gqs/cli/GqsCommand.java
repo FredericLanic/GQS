@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
+import com.kycox.gqs.adapters.docker.DockerLeftovers;
 import com.kycox.gqs.adapters.git.CloneLimits;
 import com.kycox.gqs.adapters.git.JGitSourceRepository;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
@@ -93,6 +94,8 @@ public final class GqsCommand {
 
   /** La commande avec ses vrais adaptateurs. */
   static CommandLine assembled() {
+    LocalWorkingDirectories directories = LocalWorkingDirectories.inGqsHome();
+    DockerLeftovers dockerLeftovers = DockerLeftovers.create(System.err::println);
     return commandLine(new Adapters(
         new JGitSourceRepository(CloneLimits.DEFAULTS),
         new MavenProjectDetector(),
@@ -103,10 +106,11 @@ public final class GqsCommand {
             GitleaksSecretScanner.create(GitleaksSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
             TrivyLibraryScanner.create(TrivySettings.defaults(), ResourceLimits.DEFAULTS, System.err::println),
             SpotBugsCodeScanner.create(SpotBugsSettings.defaults(), ResourceLimits.DEFAULTS, System.err::println)),
-        new LocalWorkingDirectories(LocalWorkingDirectories.defaultParent()),
+        directories,
         Interruption::watch,
         new SqliteProjectQueue(GqsHome.queueFile()),
-        new AnalysisLock(GqsHome.directory().resolve("analyse.lock"))));
+        new AnalysisLock(GqsHome.directory().resolve("analyse.lock")),
+        new LeftoversCleanup(dockerLeftovers::remove, () -> directories.deleteLeftovers(System.err::println))));
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
@@ -127,10 +131,10 @@ public final class GqsCommand {
     AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
         analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
     line.set(new CommandLine(new GqsCommand())
-        .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock()))
+        .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock(), adapters.leftovers()))
         .addSubcommand(new AddCommand(adapters.queue()))
         .addSubcommand(new ProcessCommand(analysis, analyser, adapters.queue(), adapters.lock(),
-            adapters.interruptions()))
+            adapters.interruptions(), adapters.leftovers()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));

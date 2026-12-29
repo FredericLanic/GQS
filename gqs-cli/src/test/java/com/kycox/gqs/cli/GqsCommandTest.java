@@ -100,6 +100,8 @@ class GqsCommandTest {
   private final List<Path> usedDirectories = new ArrayList<>();
 
   private int destroyedSandboxes;
+  /** Le nombre de dépôts déjà demandés au moment de chaque ménage. */
+  private final List<Integer> requestedBeforeCleanup = new ArrayList<>();
   private Interruption interruption;
   private ProjectDetector detector =
       sources -> new ProjectDescription(JavaRuntime.JAVA_17, DetectionSource.POM, List.of());
@@ -804,6 +806,8 @@ class GqsCommandTest {
 
     assertThat(exitCode).isZero();
     assertThat(requestedRefs).containsExactly(new GitRef("v1.0"));
+    assertThat(usedDirectories.getFirst()).hasParentRaw(parent.resolve("temporary"));
+    assertThat(requestedBeforeCleanup).as("un seul ménage, avant le clone").containsExactly(0);
   }
 
   @Test
@@ -812,7 +816,7 @@ class GqsCommandTest {
 
     Path directory = usedDirectories.getFirst();
     assertThat(exitCode).isZero();
-    assertThat(directory).isDirectory();
+    assertThat(directory).isDirectory().hasParent(parent.resolve("kept"));
     assertThat(out.toString()).contains(directory.toString());
     Files.delete(directory);
   }
@@ -911,12 +915,17 @@ class GqsCommandTest {
 
   @Test
   void triesAgainWhenAFileIsStillInUse() {
-    LocalWorkingDirectories real = new LocalWorkingDirectories(parent);
+    LocalWorkingDirectories real = new LocalWorkingDirectories(parent.resolve("kept"), parent.resolve("temporary"));
     AtomicInteger attempts = new AtomicInteger();
     WorkingDirectories busy = new WorkingDirectories() {
       @Override
-      public Path create() throws IOException {
-        return real.create();
+      public Path createKept() throws IOException {
+        return real.createKept();
+      }
+
+      @Override
+      public Path createTemporary() throws IOException {
+        return real.createTemporary();
       }
 
       @Override
@@ -937,11 +946,16 @@ class GqsCommandTest {
 
   @Test
   void onlyWarnsWhenTheCloneCannotBeRemoved() throws IOException {
-    LocalWorkingDirectories real = new LocalWorkingDirectories(parent);
+    LocalWorkingDirectories real = new LocalWorkingDirectories(parent.resolve("kept"), parent.resolve("temporary"));
     WorkingDirectories stubborn = new WorkingDirectories() {
       @Override
-      public Path create() throws IOException {
-        return real.create();
+      public Path createKept() throws IOException {
+        return real.createKept();
+      }
+
+      @Override
+      public Path createTemporary() throws IOException {
+        return real.createTemporary();
       }
 
       @Override
@@ -958,14 +972,14 @@ class GqsCommandTest {
   }
 
   private int run(SourceRepository source, String... arguments) {
-    return run(source, new LocalWorkingDirectories(parent), arguments);
+    return run(source, new LocalWorkingDirectories(parent.resolve("kept"), parent.resolve("temporary")), arguments);
   }
 
   private int run(SourceRepository source, WorkingDirectories directories, String... arguments) {
     CommandLine command = GqsCommand.commandLine(new Adapters(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
-        }, new SqliteProjectQueue(parent.resolve("queue.db")), new AnalysisLock(parent.resolve("analyse.lock"))))
+        }, new SqliteProjectQueue(parent.resolve("queue.db")), new AnalysisLock(parent.resolve("analyse.lock")), () -> requestedBeforeCleanup.add(requestedRefs.size())))
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);

@@ -16,14 +16,13 @@
  */
 package com.kycox.gqs.adapters.spotbugs;
 
-import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.LabellingDockerCli;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.BuildOutputs;
 import com.kycox.gqs.core.CodeFindings;
 import com.kycox.gqs.core.CodeSecurityScanner;
 import com.kycox.gqs.core.StepResult;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -39,7 +38,7 @@ public final class SpotBugsCodeScanner implements CodeSecurityScanner {
   public static SpotBugsCodeScanner create(SpotBugsSettings settings, ResourceLimits limits,
       Consumer<String> warnings) {
     return new SpotBugsCodeScanner(
-        new SpotBugsContainer(new ProcessDockerCli(List.of("docker")), settings, limits, warnings));
+        new SpotBugsContainer(LabellingDockerCli.ofThisProgram(), settings, limits, warnings));
   }
 
   SpotBugsCodeScanner(SpotBugsContainer container) {

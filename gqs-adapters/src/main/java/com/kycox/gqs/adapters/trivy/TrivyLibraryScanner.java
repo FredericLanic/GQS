@@ -16,14 +16,13 @@
  */
 package com.kycox.gqs.adapters.trivy;
 
-import com.kycox.gqs.adapters.docker.ProcessDockerCli;
+import com.kycox.gqs.adapters.docker.LabellingDockerCli;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.LibraryFindings;
 import com.kycox.gqs.core.LibraryScanner;
 import com.kycox.gqs.core.StepResult;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -37,7 +36,7 @@ public final class TrivyLibraryScanner implements LibraryScanner {
   /** La recherche avec le vrai Docker. */
   public static TrivyLibraryScanner create(TrivySettings settings, ResourceLimits limits, Consumer<String> warnings) {
     return new TrivyLibraryScanner(
-        new TrivyContainer(new ProcessDockerCli(List.of("docker")), settings, limits, warnings));
+        new TrivyContainer(LabellingDockerCli.ofThisProgram(), settings, limits, warnings));
   }
 
   TrivyLibraryScanner(TrivyContainer container) {
