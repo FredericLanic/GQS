@@ -42,6 +42,11 @@ public record Runner(long pid, Instant startedAt) {
     return running().flatMap(process -> process.info().startInstant()).filter(this::isMyStart).isPresent();
   }
 
+  /** Vrai seulement si c'est le programme qui pose la question, sans aucun doute. */
+  public boolean isCurrent() {
+    return pid == ProcessHandle.current().pid() && isAlive();
+  }
+
   /**
    * Vrai seulement si ce programme est fini, sans aucun doute : ce n'est pas le contraire de {@link #isAlive}. Si un
    * programme porte ce numéro et qu'une des deux heures manque, on ne sait pas : la réponse est non.

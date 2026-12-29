@@ -35,15 +35,10 @@ import com.kycox.gqs.adapters.spotbugs.SpotBugsSettings;
 import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
 import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.core.AnalyseRepository;
-import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.GitRef;
-import com.kycox.gqs.core.ProjectDetectionException;
-import com.kycox.gqs.core.QueueException;
-import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
-import com.kycox.gqs.core.SandboxException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
@@ -66,7 +61,7 @@ import picocli.CommandLine.TypeConversionException;
 public final class GqsCommand {
 
   /** Une image par Java, étiquetée de son numéro : {@code gqs-maven:21}. Construites à partir de {@code infra/sandbox}. */
-  private static final String BUILD_IMAGE = "gqs-maven";
+  static final String BUILD_IMAGE = "gqs-maven";
 
   /** Héritée par les sous-commandes. */
   @Option(names = {"-h", "--help"}, usageHelp = true, scope = ScopeType.INHERIT, description = "Affiche cette aide.")
@@ -110,7 +105,8 @@ public final class GqsCommand {
         Interruption::watch,
         new SqliteProjectQueue(GqsHome.queueFile()),
         new AnalysisLock(GqsHome.directory().resolve("analyse.lock")),
-        new LeftoversCleanup(dockerLeftovers::remove, () -> directories.deleteLeftovers(System.err::println))));
+        new LeftoversCleanup(dockerLeftovers::remove, () -> directories.deleteLeftovers(System.err::println)),
+        WatchPauses.DEFAULTS));
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
@@ -130,11 +126,13 @@ public final class GqsCommand {
     CodeAnalyser analyser = new ProgressAnalyser(new InterruptibleAnalyser(adapters.analyser()), progress);
     AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
         analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
+    QueuePass pass = new QueuePass(analysis, analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers());
+    QueueWatch watch = new QueueWatch(analyser, adapters.queue(), adapters.lock(), pass::run, adapters.interruptions(),
+        adapters.pauses());
     line.set(new CommandLine(new GqsCommand())
         .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock(), adapters.leftovers()))
         .addSubcommand(new AddCommand(adapters.queue()))
-        .addSubcommand(new ProcessCommand(analysis, analyser, adapters.queue(), adapters.lock(),
-            adapters.interruptions(), adapters.leftovers()))
+        .addSubcommand(new ProcessCommand(pass, watch, adapters.lock()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));
@@ -152,22 +150,13 @@ public final class GqsCommand {
     };
   }
 
-  /**
-   * Un dépôt impossible à récupérer, un projet non pris en charge, un bac à sable en panne ou une file d'attente
-   * illisible s'annoncent simplement ; toute autre erreur garde sa pile d'appels.
-   */
+  /** Un échec prévu s'annonce simplement ; toute autre erreur garde sa pile d'appels. */
   private static IExecutionExceptionHandler reportingExpectedFailures() {
     return (error, command, arguments) -> {
-      if (!(error instanceof RepositoryFetchException || error instanceof ProjectDetectionException
-          || error instanceof SandboxException || error instanceof AnalysisException
-          || error instanceof QueueException)) {
+      if (!ExpectedFailures.include(error)) {
         throw error;
       }
-      command.getErr().println(error.getMessage());
-      if (error instanceof SandboxException) {
-        command.getErr().println("Vérifiez que Docker tourne et que l'image existe, par exemple pour Java 21 : "
-            + "docker build --build-arg JDK=21 -t " + BUILD_IMAGE + ":21 infra/sandbox (JDK : 17, 21 ou 25)");
-      }
+      ExpectedFailures.print(error, command.getErr());
       return command.getCommandSpec().exitCodeOnExecutionException();
     };
   }

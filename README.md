@@ -171,11 +171,11 @@ dépôts refusés ; 1 si une panne l'a arrêtée.
 Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 
 **Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs process` tourne déjà, l'autre commande le dit et
-s'arrête avec le code 1. `gqs add` marche à tout moment.
+s'arrête avec le code 1 ; avec `--watch`, elle attend son tour. `gqs add` marche à tout moment.
 
 **Après un arrêt brutal** (programme tué, plantage), des conteneurs, réseaux, volumes et clones peuvent rester. La
 commande `gqs analyse` ou `gqs process` suivante les supprime en commençant, et le dit. Elle ne touche qu'aux objets Docker
-qui portent l'étiquette d'un GQS fini, jamais à un objet d'après son seul nom, et ne supprime aucun clone de `--keep`. Pour
+qui portent l'étiquette d'un GQS fini, ou les siens restés d'une analyse précédente, jamais à un objet d'après son seul nom, et ne supprime aucun clone de `--keep`. Pour
 voir ce qui porte une étiquette de GQS :
 
 ```bash
@@ -184,9 +184,28 @@ docker network ls --filter label=com.kycox.gqs.pid
 docker volume ls --filter label=com.kycox.gqs.pid
 ```
 
+### Le worker : `gqs process --watch`
+
+`gqs process --watch` ne s'arrête pas quand la file est vide : il juge chaque demande dès qu'elle arrive, qu'elle vienne de
+`gqs add` ou de l'API web. Il se lance à la main et s'arrête par `Ctrl+C` (code 130). Sonar et le jeton sont vérifiés au
+lancement : s'il manque quelque chose, il le dit et s'arrête avec le code 1.
+
+| Ce qui arrive | Ce que fait le worker |
+|---|---|
+| File vide | Le dit une fois, puis la regarde toutes les 10 secondes |
+| Verdict, ou échec par la faute du dépôt | Le garde, puis passe au suivant |
+| Panne : Docker, Sonar, réseau, file inaccessible | Remet la demande en attente et réessaie après 1 minute, puis 2, 4, 8 et 15 au plus ; revient à 1 minute dès qu'un résultat est gardé |
+| Une autre analyse GQS tourne | Attend son tour |
+| `Ctrl+C` | S'arrête sans prendre d'autre demande ; celle en cours reste en attente |
+| Erreur imprévue (défaut de GQS, disque plein) | S'arrête avec le détail |
+
+Pendant l'attente qui suit une panne, aucune demande n'est jugée, même nouvelle. Un dépôt qui provoque toujours une panne est
+réessayé sans fin, après les autres : pour l'abandonner, supprimer sa demande (`DELETE /api/analyses/<numéro>`). Un worker qui attend n'empêche
+pas `gqs analyse`.
+
 ## L'API web
 
-Elle ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` qui
+Elle ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` (avec `--watch` pour ne pas y penser) qui
 juge. Elle n'a pas de compte ni, par défaut, de page, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
 
 | Windows (PowerShell) | Linux / macOS |

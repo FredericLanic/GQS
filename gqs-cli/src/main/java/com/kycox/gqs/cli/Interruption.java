@@ -21,7 +21,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Guette l'arrêt du programme (Ctrl+C) pendant une analyse : ce qui échoue alors ne dit rien du code jugé.
+ * Guette l'arrêt du programme (Ctrl+C) pendant une analyse, ou entre deux : ce qui échoue alors ne dit rien du code jugé.
  */
 final class Interruption implements AutoCloseable {
 
@@ -51,8 +51,18 @@ final class Interruption implements AutoCloseable {
   }
 
   boolean happened() {
+    return happensWithin(GRACE);
+  }
+
+  /** Sans attendre : l'arrêt est-il déjà connu ? */
+  boolean requested() {
+    return raised.getCount() == 0;
+  }
+
+  /** Attend au plus cette durée ; rend vrai dès que le programme s'arrête. */
+  boolean happensWithin(Duration pause) {
     try {
-      return raised.await(GRACE.toMillis(), TimeUnit.MILLISECONDS);
+      return raised.await(pause.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       return true;

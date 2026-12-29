@@ -36,9 +36,10 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Le ménage de ce qu'un GQS fini a laissé dans Docker, le plus souvent après un arrêt brutal. Un objet n'est supprimé
- * que si ses étiquettes disent qu'il vient de ce dossier de GQS et que son créateur est fini, sans aucun doute. Son nom
- * n'est jamais regardé : un objet sans étiquette, même nommé {@code gqs-…}, est gardé.
+ * Le ménage de ce que GQS a laissé dans Docker, après un arrêt brutal ou une panne de Docker. Un objet n'est supprimé
+ * que si ses étiquettes disent qu'il vient de ce dossier de GQS et que son créateur est, sans aucun doute, fini ou ce
+ * programme lui-même : un worker vit longtemps, ses propres restes n'attendent pas sa fin (D62). Son nom n'est jamais
+ * regardé : un objet sans étiquette, même nommé {@code gqs-…}, est gardé.
  */
 public final class DockerLeftovers {
 
@@ -80,7 +81,10 @@ public final class DockerLeftovers {
     return new DockerLeftovers(new ProcessDockerCli(List.of("docker")), GqsHome.identifierFile(), messages);
   }
 
-  /** Un ménage impossible n'empêche pas de travailler : un avertissement suffit. */
+  /**
+   * À lancer entre deux analyses, sous le verrou d'analyse : les objets de ce programme sont supprimés aussi. Un ménage
+   * impossible n'empêche pas de travailler : un avertissement suffit.
+   */
   public void remove() {
     Optional<String> home = HomeIdentifier.readOrCreate(identifierFile);
     if (home.isEmpty()) {
@@ -125,7 +129,7 @@ public final class DockerLeftovers {
           "docker " + String.join(" ", kind.listing) + " a échoué : " + listing.output().strip(), null);
     }
     return listing.output().lines().map(String::strip).map(LINE::matcher).filter(Matcher::matches)
-        .filter(line -> isGone(line.group(2), line.group(3))).map(line -> line.group(1)).toList();
+        .filter(line -> isLeftover(line.group(2), line.group(3))).map(line -> line.group(1)).toList();
   }
 
   /** Un Docker qui ne répond plus arrête tout le ménage : attendre autant pour chaque objet n'aiderait pas. */
@@ -142,9 +146,10 @@ public final class DockerLeftovers {
     return "{{.Label \"" + name + "\"}}";
   }
 
-  private static boolean isGone(String pid, String startedAt) {
+  private static boolean isLeftover(String pid, String startedAt) {
     try {
-      return new Runner(Long.parseLong(pid), Instant.parse(startedAt)).isGone();
+      Runner creator = new Runner(Long.parseLong(pid), Instant.parse(startedAt));
+      return creator.isGone() || creator.isCurrent();
     } catch (DateTimeParseException damaged) {
       return false;
     }

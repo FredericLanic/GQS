@@ -463,6 +463,7 @@ class SqliteProjectQueueTest {
       long start = System.nanoTime();
 
       assertThat(reader.find(1)).isPresent();
+      assertThat(reader.hasWaiting()).isTrue();
 
       // Bien avant les 10 s d'attente : la lecture n'a pas demandé le droit d'écrire.
       assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(5_000);

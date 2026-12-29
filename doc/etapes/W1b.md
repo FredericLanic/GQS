@@ -26,7 +26,7 @@ Envoyer un dépôt à GQS par HTTP et suivre sa demande jusqu'au verdict, sans o
   corrigé par deux entrées, lectures et écritures à part.
 
 ## Limites
-- Aucune analyse n'est lancée : il faut lancer `gqs process` (le worker viendra en W2).
+- Aucune analyse n'est lancée : il faut lancer `gqs process` (ou, depuis W2e, `gqs process --watch`).
 - Sans comptes, tout programme du poste peut appeler l'API, y compris un conteneur Docker ordinaire avec réseau (constaté avec Docker Desktop).
 - Une requête HTTP mal formée reçoit la page d'erreur HTML de Tomcat, sans détail.
 

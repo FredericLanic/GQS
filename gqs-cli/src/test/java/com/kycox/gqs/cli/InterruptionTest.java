@@ -18,6 +18,7 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +41,17 @@ class InterruptionTest {
 
       assertThat(interruption.happened()).isTrue();
       assertThat(notices).hasValue(1);
+    }
+  }
+
+  @Test
+  void waitsNoLongerThanAskedAndStopsWaitingWhenTheProgramStops() {
+    try (Interruption interruption = Interruption.watch(notices::incrementAndGet)) {
+      assertThat(interruption.happensWithin(Duration.ofMillis(1))).isFalse();
+
+      interruption.hook().run();
+
+      assertThat(interruption.happensWithin(Duration.ofDays(1))).isTrue();
     }
   }
 

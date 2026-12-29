@@ -23,6 +23,7 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.util.Optional;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 
@@ -42,13 +43,22 @@ final class AnalysisLock {
 
   /** Fait le travail et rend son code de sortie ; si une autre analyse tourne, le dit et ne fait rien. */
   int whileHeld(PrintWriter err, Callable<Integer> work) throws Exception {
+    Optional<Integer> exitCode = ifFree(work);
+    if (exitCode.isEmpty()) {
+      err.println(BUSY);
+    }
+    return exitCode.orElse(CommandLine.ExitCode.SOFTWARE);
+  }
+
+  /**
+   * Fait le travail, sauf si une autre analyse tourne.
+   *
+   * @return le résultat du travail, vide si le verrou était pris
+   */
+  <T> Optional<T> ifFree(Callable<T> work) throws Exception {
     Files.createDirectories(file.toAbsolutePath().getParent());
     try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
-      if (!isAcquiredOn(channel)) {
-        err.println(BUSY);
-        return CommandLine.ExitCode.SOFTWARE;
-      }
-      return work.call();
+      return isAcquiredOn(channel) ? Optional.of(work.call()) : Optional.empty();
     }
   }
 

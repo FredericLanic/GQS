@@ -66,4 +66,14 @@ class RunnerTest {
     assertThat(finished.isAlive()).isFalse();
     assertThat(finished.isGone()).isTrue();
   }
+
+  @Test
+  void recognisesOnlyTheProgramThatAsks() {
+    ProcessHandle parent = ProcessHandle.current().parent().orElseThrow();
+
+    assertThat(current.isCurrent()).isTrue();
+    assertThat(new Runner(parent.pid(), parent.info().startInstant().orElseThrow()).isCurrent()).isFalse();
+    assertThat(new Runner(current.pid(), current.startedAt().minusSeconds(3600)).isCurrent()).isFalse();
+    assertThat(new Runner(current.pid(), Instant.EPOCH).isCurrent()).isFalse();
+  }
 }

@@ -36,9 +36,9 @@ import org.junit.jupiter.api.io.TempDir;
 class DockerLeftoversTest {
 
   private static final String HOME = "2f1c0a52-7c1e-4b57-9a43-0d6e8b1f2a3c";
-  private static final Runner ALIVE = Runner.current();
+  private static final Runner CURRENT = Runner.current();
   /** Le numéro d'un programme vivant, mais avec une autre heure de démarrage : son ancien porteur est fini. */
-  private static final Runner GONE = new Runner(ALIVE.pid(), ALIVE.startedAt().minusSeconds(3600));
+  private static final Runner GONE = new Runner(CURRENT.pid(), CURRENT.startedAt().minusSeconds(3600));
 
   private final Map<String, StepResult> answers = new LinkedHashMap<>();
   private final List<String> commands = new ArrayList<>();
@@ -77,6 +77,15 @@ class DockerLeftoversTest {
   }
 
   @Test
+  void removesWhatThisProgramLeftBehindWithoutWaitingForItsEnd() {
+    lists("ps", line("mine", CURRENT), line("other", anotherLivingProgram()));
+
+    leftovers.remove();
+
+    assertThat(removals()).containsExactly("rm --force --volumes mine");
+  }
+
+  @Test
   void asksOnlyForTheObjectsOfItsOwnHome() {
     leftovers.remove();
 
@@ -86,7 +95,7 @@ class DockerLeftoversTest {
 
   @Test
   void keepsWhatItIsNotSureAbout() {
-    lists("ps", line("alive", ALIVE), line("unknown", new Runner(ALIVE.pid(), Instant.EPOCH)), "nopid||" + GONE.startedAt(),
+    lists("ps", line("alive", anotherLivingProgram()), line("unknown", new Runner(CURRENT.pid(), Instant.EPOCH)), "nopid||" + GONE.startedAt(),
         "nostart|" + GONE.pid() + "|", "damaged|" + GONE.pid() + "|hier", "--all|" + GONE.pid() + "|" + GONE.startedAt(),
         "WARNING: un message de Docker", "|" + GONE.pid() + "|" + GONE.startedAt());
 
@@ -161,6 +170,12 @@ class DockerLeftoversTest {
     }, identifierFile, messages::add).remove();
 
     assertThat(messages).singleElement().asString().contains("ménage des restes Docker arrêté");
+  }
+
+  /** Celui qui a lancé les tests. */
+  private static Runner anotherLivingProgram() {
+    ProcessHandle parent = ProcessHandle.current().parent().orElseThrow();
+    return new Runner(parent.pid(), parent.info().startInstant().orElseThrow());
   }
 
   private void lists(String command, String... lines) {
