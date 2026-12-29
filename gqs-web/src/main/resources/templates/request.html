@@ -29,6 +29,7 @@
   <p class="failure" th:if="${request.failure()}" th:text="${request.failure()}"></p>
   <p th:if="${request.isWaiting()}">Rien ne bouge ? Le worker doit tourner dans un terminal :
     <code>gqs process --watch</code></p>
+  <p th:if="${request.isWaiting()}"><a th:href="@{/analyses/{id}/delete(id=${request.id()})}">Supprimer cette demande</a></p>
   <dl>
     <dt>Demande</dt>
     <dd th:text="|n° ${request.id()}|"></dd>

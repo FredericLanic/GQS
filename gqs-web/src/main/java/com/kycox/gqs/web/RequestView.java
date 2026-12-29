@@ -58,6 +58,10 @@ record RequestView(long id, String repository, String ref, StateLabel state, Str
     return state == StateLabel.WAITING;
   }
 
+  public boolean isUnreadable() {
+    return state == StateLabel.UNREADABLE;
+  }
+
   /** Sans résultat, la page se recharge : la demande peut encore avancer. */
   public boolean isUnfinished() {
     return finishedAt == null;

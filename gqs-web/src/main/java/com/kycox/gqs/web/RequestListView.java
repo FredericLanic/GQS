@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestPage;
 import java.util.List;
 
@@ -28,7 +29,8 @@ import java.util.List;
  */
 record RequestListView(List<RequestView> requests, long total, int page, long pageCount) {
 
-  static RequestListView of(PageQuery query, RequestPage found) {
+  static RequestListView find(PageQuery query, RequestLookup requests) {
+    RequestPage found = requests.findPage(query.page(), query.size());
     long pageCount = Math.max(1, Math.ceilDiv(found.total(), query.size()));
     return new RequestListView(found.requests().stream().map(RequestView::of).toList(), found.total(), query.page(),
         pageCount);

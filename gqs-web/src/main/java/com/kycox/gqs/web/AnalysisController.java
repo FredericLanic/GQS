@@ -98,13 +98,7 @@ class AnalysisController {
   @ApiResponse(responseCode = "404", description = "Aucune demande de ce numéro")
   @ApiResponse(responseCode = "409", description = "Demande en cours ou terminée")
   void remove(@PathVariable String id) {
-    switch (removals.remove(RequestNumber.read(id))) {
-      case REMOVED -> {
-        // Rien à répondre.
-      }
-      case NOT_WAITING -> throw new ApiException(ErrorCode.NOT_WAITING);
-      case UNKNOWN -> throw new ApiException(ErrorCode.NOT_FOUND);
-    }
+    RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id)));
   }
 
   private AnalysisView view(long id) {

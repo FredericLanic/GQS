@@ -21,6 +21,7 @@ import com.kycox.gqs.core.InvalidRepositoryUrlException;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.UnreadableRequestException;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,6 +42,8 @@ final class FailureCodes {
       case InvalidRepositoryUrlException _ -> ErrorCode.INVALID_URL;
       case InvalidGitRefException _ -> ErrorCode.INVALID_REF;
       case QueueFullException _ -> ErrorCode.QUEUE_FULL;
+      // Formulaire trop grand ou mal codé. Le message de Tomcat recopie la valeur reçue : il n'est pas journalisé.
+      case InvalidParameterException refusal -> ErrorCode.forStatus(refusal.getErrorCode());
       case UnreadableRequestException _ -> {
         LOG.warn(failure.getMessage());
         yield ErrorCode.REQUEST_UNREADABLE;

@@ -256,8 +256,10 @@ seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
 
 **Les pages.** Ouvrir http://127.0.0.1:8087/ dans un navigateur : il demande un nom, `gqs`, et un mot de passe, le jeton
 local. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
-se recharge toute seule. Les pages ne font que lire : pour ajouter un dépôt, `gqs add` ou l'API. Le détail d'un verdict est pour
-l'instant dans le rapport JSON, en lien sur la page.
+se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s'il attend déjà, il mène à sa demande. Une
+demande en attente se supprime depuis sa page (depuis la liste si elle est illisible), après une page de confirmation.
+Le détail d'un verdict est pour l'instant dans le rapport JSON, en lien sur la page. Les formulaires sont faits pour un
+navigateur : ils exigent l'en-tête `Origin` ; un programme utilise l'API.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
 `--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. Le navigateur

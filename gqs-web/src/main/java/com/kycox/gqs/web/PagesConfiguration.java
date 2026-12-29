@@ -25,7 +25,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.ResourceHandlerRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Le style des pages, seul fichier servi, et les en-têtes qui les protègent. */
+/** Le style des pages, seul fichier servi, et ce qui les protège : en-têtes et contrôle des formulaires. */
 @Configuration
 class PagesConfiguration implements WebMvcConfigurer {
 
@@ -35,7 +35,7 @@ class PagesConfiguration implements WebMvcConfigurer {
    * site. Swagger n'a pas cette règle : sa page a besoin de scripts.
    */
   private static final String CONTENT_POLICY =
-      "default-src 'none'; style-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+      "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
   @Override
   public void addResourceHandlers(ResourceHandlerRegistry registry) {
@@ -46,6 +46,8 @@ class PagesConfiguration implements WebMvcConfigurer {
   public void addInterceptors(InterceptorRegistry registry) {
     registry.addInterceptor(new ProtectiveHeaders())
         .addPathPatterns(PagesController.LIST, PagesController.LIST + "/**", STYLE);
+    registry.addInterceptor(new FormsOfThisSiteOnly())
+        .addPathPatterns(PagesController.LIST, PagesController.LIST + "/**");
   }
 
   private static final class ProtectiveHeaders implements HandlerInterceptor {

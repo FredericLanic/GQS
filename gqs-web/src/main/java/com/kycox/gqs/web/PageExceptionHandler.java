@@ -18,6 +18,7 @@ package com.kycox.gqs.web;
 
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpMethod;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.servlet.ModelAndView;
@@ -26,17 +27,19 @@ import org.springframework.web.servlet.ModelAndView;
  * Les erreurs des pages s'affichent dans une page ; celles de l'API restent en JSON ({@link ApiExceptionHandler}), comme
  * un refus décidé avant le choix de la page (405, 406) ou une panne pendant son affichage ({@link ErrorEndpoint}).
  */
-@ControllerAdvice(assignableTypes = PagesController.class)
+@ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PageExceptionHandler {
 
   @ExceptionHandler
-  ModelAndView refused(RuntimeException failure) {
+  ModelAndView refused(RuntimeException failure, HttpMethod method) {
     ErrorCode code = FailureCodes.logAndTranslate(failure);
+    boolean reading = method.equals(HttpMethod.GET);
     ModelAndView page = new ModelAndView("refusal", code.status());
     page.addObject("message", code.body().message());
-    // Une file illisible peut l'être un instant : la page suivie reprend toute seule.
-    page.addObject("temporary", code == ErrorCode.QUEUE_UNAVAILABLE);
+    page.addObject("heading", reading ? "Impossible d'afficher cette page" : "Action impossible");
+    // Une file illisible peut l'être un instant : la page suivie reprend toute seule. Une action, elle, ne se refait pas ainsi.
+    page.addObject("temporary", reading && code == ErrorCode.QUEUE_UNAVAILABLE);
     return page;
   }
 }

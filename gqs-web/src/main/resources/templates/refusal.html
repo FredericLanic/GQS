@@ -23,7 +23,7 @@
 <body>
 <header th:replace="~{layout :: header}"></header>
 <main>
-  <h1>Impossible d'afficher cette page</h1>
+  <h1 th:text="${heading}"></h1>
   <p class="failure" th:text="${message}"></p>
   <p class="note" th:if="${temporary}">Nouvel essai toutes les 10 secondes.</p>
   <p><a href="/analyses">Toutes les demandes</a></p>

@@ -82,12 +82,12 @@ class WebPagesTest {
   }
 
   @Test
-  void saysHowToAddARequestWhenThereIsNone() throws Exception {
+  void offersToAddARequestWhenThereIsNone() throws Exception {
     HttpResponse<String> reply = get("/analyses");
 
     assertThat(reply.statusCode()).isEqualTo(200);
     assertThat(reply.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
-    assertThat(reply.body()).contains("Aucune demande", "gqs add").doesNotContain("<table", "<nav");
+    assertThat(reply.body()).contains("Aucune demande", "action=\"/analyses\"").doesNotContain("<table", "<nav", "role=\"alert\"");
     assertThat(get("/analyses?page=2").body()).contains("Aucune demande").doesNotContain("Rien sur cette page");
   }
 
@@ -126,8 +126,8 @@ class WebPagesTest {
     add("main");
     damageTheRequests();
 
-    assertThat(get("/analyses").body()).contains("1 demande<", "Illisible", "Demande modifiée hors de GQS")
-        .doesNotContain("href=\"/analyses/1\"");
+    assertThat(get("/analyses").body()).contains("1 demande<", "Illisible", "Demande modifiée hors de GQS",
+        "href=\"/analyses/1/delete\"").doesNotContain("href=\"/analyses/1\"");
   }
 
   @Test
@@ -135,7 +135,8 @@ class WebPagesTest {
     add("main");
 
     assertThat(get("/analyses/1").body()).contains("<title>Demande n° 1 · GQS</title>", "En attente",
-        "gqs process --watch", REFRESH, "https://github.com/owner/repo").doesNotContain("Commencée", "Terminée");
+        "gqs process --watch", REFRESH, "https://github.com/owner/repo",
+        "href=\"/analyses/1/delete\"").doesNotContain("Commencée", "Terminée");
   }
 
   @Test
@@ -144,7 +145,7 @@ class WebPagesTest {
     queue().takeNext();
 
     assertThat(get("/analyses/1").body()).contains("En cours", "Commencée", REFRESH)
-        .doesNotContain("gqs process --watch", "Terminée");
+        .doesNotContain("gqs process --watch", "Terminée", "/delete");
   }
 
   @ParameterizedTest
@@ -184,7 +185,7 @@ class WebPagesTest {
   @Test
   void refusesAnotherFormatOrMethodInJson() throws Exception {
     HttpRequest.Builder json = authorized("/analyses").header("Accept", "application/json");
-    HttpRequest.Builder post = authorized("/analyses").POST(HttpRequest.BodyPublishers.noBody());
+    HttpRequest.Builder post = authorized("/analyses/1").header("Origin", origin()).POST(HttpRequest.BodyPublishers.noBody());
 
     HttpResponse<String> format = browser.send(json.build(), HttpResponse.BodyHandlers.ofString());
     HttpResponse<String> method = browser.send(post.build(), HttpResponse.BodyHandlers.ofString());
@@ -214,12 +215,20 @@ class WebPagesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/analyses", "/analyses/42", "/style.css"})
+  @ValueSource(strings = {"/analyses", "/analyses/42", "/analyses/42/delete", "/style.css"})
   void protectsThePages(String path) throws Exception {
-    HttpResponse<String> reply = get(path);
+    assertProtected(get(path));
+  }
 
+  @Test
+  void protectsTheAnswerToAForm() throws Exception {
+    assertProtected(post("/analyses", "url=refusee"));
+  }
+
+  private static void assertProtected(HttpResponse<String> reply) {
     assertThat(reply.headers().firstValue("Content-Security-Policy").orElseThrow())
-        .contains("default-src 'none'", "style-src 'self'", "frame-ancestors 'none'").doesNotContain("unsafe");
+        .contains("default-src 'none'", "style-src 'self'", "form-action 'self'",
+            "frame-ancestors 'none'").doesNotContain("unsafe");
     assertThat(reply.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
     assertThat(reply.headers().firstValue("Referrer-Policy")).hasValue("same-origin");
     assertThat(reply.headers().firstValue("Cache-Control")).hasValue("no-store");
@@ -236,10 +245,162 @@ class WebPagesTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"/", "/analyses", "/analyses/1", "/style.css"})
+  @ValueSource(strings = {"/", "/analyses", "/analyses/1", "/analyses/1/delete", "/style.css"})
   void asksForTheToken(String path) throws Exception {
     assertThat(browser.send(HttpRequest.newBuilder(address(path)).build(), HttpResponse.BodyHandlers.ofString())
         .statusCode()).isEqualTo(401);
+  }
+
+  @Test
+  void addsARepositoryThenShowsItsRequest() throws Exception {
+    HttpResponse<String> reply = post("/analyses", "url=+https%3A%2F%2Fgithub.com%2Fowner%2Frepo+&ref=+main+");
+
+    assertSeeOther(reply, "/analyses/1");
+    assertThat(get("/analyses/1").body()).contains("owner/repo", "<dd>main</dd>");
+  }
+
+  @Test
+  void showsTheRequestThatWaitsAlready() throws Exception {
+    add("HEAD");
+
+    assertSeeOther(post("/analyses", "url=https://github.com/owner/repo&ref="), "/analyses/1");
+    assertThat(get("/analyses").body()).contains("1 demande<");
+  }
+
+  @ParameterizedTest
+  @CsvSource({"url=https://ghp_SECRET@github.com/owner/repo,Adresse refusée", "ref=main,Adresse refusée",
+      "url=https://github.com/owner/repo&ref=-x,Référence Git refusée"})
+  void showsTheFormAgainWithTheReasonOfARefusal(String form, String message) throws Exception {
+    HttpResponse<String> reply = post("/analyses", form);
+
+    assertFormAgain(reply, 400, message);
+    assertThat(reply.body()).contains("Aucune demande").doesNotContain("SECRET");
+  }
+
+  @Test
+  void refusesARefThatIsTooLong() throws Exception {
+    assertFormAgain(post("/analyses", "url=https://github.com/owner/repo&ref=" + "a".repeat(256)), 400,
+        "Référence Git refusée");
+  }
+
+  @Test
+  void refusesAFormWhenTheQueueIsFull() throws Exception {
+    for (int i = 0; i < 100; i++) {
+      add("branche" + i);
+    }
+
+    assertFormAgain(post("/analyses", "url=https://github.com/owner/repo"), 429, "pleine");
+  }
+
+  @Test
+  void refusesAFormThatIsTooLarge() throws Exception {
+    assertActionRefused(post("/analyses", "url=https://github.com/owner/repo&autre=" + "a".repeat(4096)), 413,
+        "4 Ko au plus");
+    assertThat(get("/analyses").body()).contains("Aucune demande");
+  }
+
+  @Test
+  void refusesAFormThatIsBadlyEncoded() throws Exception {
+    assertActionRefused(post("/analyses", "url=%zz"), 400, "Requête refusée");
+  }
+
+  @Test
+  void asksBeforeDeletingARequest() throws Exception {
+    add("main");
+
+    HttpResponse<String> reply = get("/analyses/1/delete");
+
+    assertThat(reply.statusCode()).isEqualTo(200);
+    assertThat(reply.body()).contains("Supprimer cette demande ?", "owner/repo", "<dd>main</dd>",
+        "method=\"post\" action=\"/analyses/1/delete\"", "Annuler").doesNotContain(REFRESH);
+    assertThat(queue().find(1)).isPresent();
+  }
+
+  @Test
+  void deletesAWaitingRequest() throws Exception {
+    add("main");
+
+    assertSeeOther(post("/analyses/1/delete", ""), "/analyses");
+
+    assertThat(queue().find(1)).isEmpty();
+    assertActionRefused(post("/analyses/1/delete", ""), 404, "Rien à cette adresse");
+  }
+
+  @Test
+  void deletesARequestThatCanNoLongerBeRead() throws Exception {
+    add("main");
+    damageTheRequests();
+
+    assertThat(get("/analyses/1/delete").body()).contains("Supprimer cette demande ?", "n° 1", "modifiée hors de GQS")
+        .doesNotContain("Dépôt</dt>");
+    assertSeeOther(post("/analyses/1/delete", ""), "/analyses");
+    assertThat(get("/analyses").body()).contains("Aucune demande");
+  }
+
+  @Test
+  void keepsARequestThatIsRunning() throws Exception {
+    add("main");
+    queue().takeNext();
+
+    assertRefusal(get("/analyses/1/delete"), 409, "Seule une demande en attente");
+    assertActionRefused(post("/analyses/1/delete", ""), 409, "Seule une demande en attente");
+    assertThat(queue().find(1)).isPresent();
+  }
+
+  @Test
+  void keepsAFinishedRequestThatCanNoLongerBeRead() throws Exception {
+    add("main");
+    queue().recordFailure(1, "Dépôt introuvable");
+    damageTheRequests();
+
+    assertActionRefused(post("/analyses/1/delete", ""), 409, "Seule une demande en attente");
+    assertThat(get("/analyses").body()).contains("1 demande<");
+  }
+
+  @Test
+  void hasNothingToConfirmForAnUnknownNumber() throws Exception {
+    assertRefusal(get("/analyses/42/delete"), 404, "Rien à cette adresse");
+  }
+
+  /** Recharger relirait l'adresse sans refaire l'action. */
+  @Test
+  void doesNotReloadAnActionThatFailed() throws Exception {
+    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+
+    assertActionRefused(post("/analyses/1/delete", ""), 503, "File d&#39;attente impossible à lire");
+    assertActionRefused(post("/analyses", "url=https://github.com/owner/repo"), 503, "File d&#39;attente impossible");
+    assertActionRefused(post("/analyses", "url=refusee"), 503, "File d&#39;attente impossible");
+  }
+
+  @Test
+  void changesNothingForAFormWithoutItsOrigin() throws Exception {
+    add("main");
+
+    assertActionRefused(send(form("/analyses/1/delete", "")), 403, "hors d&#39;un autre site");
+    assertActionRefused(send(form("/analyses", "url=https://github.com/owner/autre")), 403, "hors d&#39;un autre site");
+
+    assertThat(get("/analyses").body()).contains("1 demande<", "owner/repo");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"https://evil.example", "null", "http://127.0.0.1:1"})
+  void changesNothingForAnotherSite(String origin) throws Exception {
+    add("main");
+
+    assertThat(send(form("/analyses/1/delete", "").header("Origin", origin)).statusCode()).isEqualTo(403);
+    assertThat(send(form("/analyses", "url=https://github.com/owner/autre").header("Origin", origin)).statusCode())
+        .isEqualTo(403);
+    assertThat(get("/analyses").body()).contains("1 demande<", "owner/repo");
+  }
+
+  @Test
+  void changesNothingWithoutTheToken() throws Exception {
+    add("main");
+    HttpRequest.Builder request = HttpRequest.newBuilder(address("/analyses/1/delete")).header("Origin", origin())
+        .POST(HttpRequest.BodyPublishers.noBody());
+
+    assertThat(send(request).statusCode()).isEqualTo(401);
+    assertThat(queue().find(1)).isPresent();
   }
 
   private void add(String ref) {
@@ -279,9 +440,46 @@ class WebPagesTest {
     return browser.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
+  /** Comme un navigateur : il donne toujours l'origine d'un formulaire. */
+  private HttpResponse<String> post(String path, String form) throws IOException, InterruptedException {
+    return send(form(path, form).header("Origin", origin()));
+  }
+
+  private HttpRequest.Builder form(String path, String form) {
+    return authorized(path)
+        .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .POST(HttpRequest.BodyPublishers.ofString(form));
+  }
+
+  private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
+    return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
+  }
+
+  private String origin() {
+    String root = address("/").toString();
+    return root.substring(0, root.length() - 1);
+  }
+
+  private static void assertSeeOther(HttpResponse<String> reply, String path) {
+    assertThat(reply.statusCode()).as(reply.body()).isEqualTo(303);
+    assertThat(reply.headers().firstValue("Location")).hasValue(path);
+  }
+
+  private static void assertFormAgain(HttpResponse<String> reply, int status, String message) {
+    assertThat(reply.statusCode()).isEqualTo(status);
+    assertThat(reply.body()).containsSubsequence("action=\"/analyses\"", "role=\"alert\"", message, "name=\"url\"");
+  }
+
+  private static void assertActionRefused(HttpResponse<String> reply, int status, String message) {
+    assertThat(reply.statusCode()).as(reply.body()).isEqualTo(status);
+    assertThat(reply.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
+    assertThat(reply.body()).contains("Action impossible", message).doesNotContain(REFRESH);
+  }
+
   private static void assertRefusal(HttpResponse<String> reply, int status, String message) {
     assertThat(reply.statusCode()).isEqualTo(status);
     assertThat(reply.headers().firstValue("Content-Type")).hasValue("text/html;charset=UTF-8");
-    assertThat(reply.body()).contains("Impossible d'afficher cette page", message);
+    assertThat(reply.body()).contains("Impossible d&#39;afficher cette page", message);
   }
 }
