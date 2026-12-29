@@ -78,7 +78,7 @@ Toute autre clé est refusée. Il n'y a pas de commande de test à donner : GQS 
 | Option | Effet |
 |---|---|
 | `--ref=<ref>` | Branche, étiquette ou commit complet, au lieu de la branche par défaut |
-| `--keep` | Garde le dossier du clone (sous `~/.gqs/work`) et affiche son chemin |
+| `--keep` | Garde le dossier du clone (sous `~/.gqs/work`, que GQS ne nettoie jamais) et affiche son chemin |
 | `--json=<fichier>` | Écrit le verdict en JSON dans ce fichier. Un ancien fichier est supprimé dès le début (sauf si une autre analyse tourne déjà : GQS s'arrête alors sans rien toucher) : s'il n'y a pas de fichier, l'analyse a échoué avant le verdict |
 | `-h`, `--help` | Affiche l'aide |
 
@@ -172,6 +172,17 @@ Au-delà, GQS refuse le dépôt avant d'écrire ses fichiers.
 
 **Une seule analyse à la fois sur le poste :** si `gqs analyse` ou `gqs process` tourne déjà, l'autre commande le dit et
 s'arrête avec le code 1. `gqs add` marche à tout moment.
+
+**Après un arrêt brutal** (programme tué, plantage), des conteneurs, réseaux, volumes et clones peuvent rester. La
+commande `gqs analyse` ou `gqs process` suivante les supprime en commençant, et le dit. Elle ne touche qu'aux objets Docker
+qui portent l'étiquette d'un GQS fini, jamais à un objet d'après son seul nom, et ne supprime aucun clone de `--keep`. Pour
+voir ce qui porte une étiquette de GQS :
+
+```bash
+docker ps --all --filter label=com.kycox.gqs.pid
+docker network ls --filter label=com.kycox.gqs.pid
+docker volume ls --filter label=com.kycox.gqs.pid
+```
 
 ## L'API web
 
