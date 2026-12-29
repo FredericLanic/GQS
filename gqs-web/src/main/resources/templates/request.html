@@ -52,6 +52,36 @@
       <dd th:text="${request.finishedAt()}"></dd>
     </th:block>
   </dl>
+  <p th:if="${request.commit() != null and verdict == null}">Le détail de ce verdict n'est pas lisible.</p>
+  <th:block th:if="${verdict}">
+    <h2 id="checks">Contrôles</h2>
+    <table class="checks" aria-labelledby="checks">
+      <thead>
+      <tr>
+        <th scope="col">Contrôle</th>
+        <th scope="col">Portée</th>
+        <th scope="col">Résultat</th>
+        <th scope="col">Détail</th>
+      </tr>
+      </thead>
+      <tbody>
+      <tr th:each="check : ${verdict.checks()}">
+        <th scope="row" th:text="${check.name()}"></th>
+        <td th:text="${check.scope()}"></td>
+        <td><span class="state" th:classappend="${check.label().cssClass()}" th:text="${check.label().text()}"></span></td>
+        <td><div th:unless="${check.measure().isEmpty()}" th:text="${check.measure()}"></div><div
+            th:unless="${check.detail().isEmpty()}" th:text="${check.detail()}"></div></td>
+      </tr>
+      </tbody>
+    </table>
+    <h2>Mesures de Sonar</h2>
+    <dl>
+      <th:block th:each="measure : ${verdict.measures()}">
+        <dt th:text="${measure.name()}"></dt>
+        <dd th:text="${measure.value()}"></dd>
+      </th:block>
+    </dl>
+  </th:block>
   <p th:if="${request.commit()}"><a th:href="@{/api/analyses/{id}(id=${request.id()})}">Rapport complet, en JSON</a></p>
   <p class="note" th:if="${request.isUnfinished()}">Cette page se recharge toutes les 10 secondes jusqu'au résultat.</p>
 </main>

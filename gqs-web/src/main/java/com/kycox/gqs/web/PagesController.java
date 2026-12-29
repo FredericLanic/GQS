@@ -18,6 +18,7 @@ package com.kycox.gqs.web;
 
 import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.RequestLookup;
+import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import java.util.Optional;
@@ -27,6 +28,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
+import tools.jackson.databind.json.JsonMapper;
 
 /** Les pages à lire dans un navigateur (D63). Elles ne reçoivent que la lecture de la file ; {@link PageActionsController} la change. */
 @Controller
@@ -37,9 +39,11 @@ class PagesController {
   static final String DELETION = LIST + "/{id}/delete";
 
   private final RequestLookup requests;
+  private final JsonMapper mapper;
 
-  PagesController(RequestLookup requests) {
+  PagesController(RequestLookup requests, JsonMapper mapper) {
     this.requests = requests;
+    this.mapper = mapper;
   }
 
   @GetMapping("/")
@@ -56,7 +60,12 @@ class PagesController {
 
   @GetMapping(path = LIST + "/{id}", produces = MediaType.TEXT_HTML_VALUE)
   String follow(@PathVariable String id, Model model) {
-    model.addAttribute("request", RequestView.of(find(RequestNumber.read(id))));
+    TrackedRequest request = find(RequestNumber.read(id));
+    model.addAttribute("request", RequestView.of(request));
+    if (request.state() instanceof RequestState.Judged judged) {
+      VerdictReport.read(request.url(), judged, mapper).map(VerdictView::of)
+          .ifPresent(verdict -> model.addAttribute("verdict", verdict));
+    }
     return "request";
   }
 

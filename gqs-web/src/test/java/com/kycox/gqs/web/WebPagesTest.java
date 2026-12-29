@@ -20,8 +20,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kycox.gqs.adapters.home.ApiToken;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.verdict.VerdictJson;
+import com.kycox.gqs.core.CheckResult;
+import com.kycox.gqs.core.CheckStatus;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
+import com.kycox.gqs.core.Judgement;
+import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
@@ -35,6 +41,9 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.List;
+import java.util.Optional;
+import java.util.OptionalDouble;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -159,6 +168,33 @@ class WebPagesTest {
         .contains("<span class=\"state " + cssClass + "\">" + text + "</span>", COMMIT.value(), "Terminée",
             "href=\"/api/analyses/1\"")
         .doesNotContain(REFRESH);
+  }
+
+  @Test
+  void explainsAVerdictWithItsChecksAndMeasures() throws Exception {
+    add("main");
+    judge("2 alertes : <script>alert(1)</script> [[${request.id()}]]", COMMIT);
+
+    assertThat(get("/analyses/1").body())
+        .containsSubsequence("Publiable avec avertissements", "<h2 id=\"checks\">Contrôles</h2>", "<th scope=\"row\">Sécurité du code</th>", "Java",
+            "<span class=\"state caution\">Avertissement</span>",
+            "&lt;script&gt;alert(1)&lt;/script&gt; [[${request.id()}]]",
+            "Couverture", "Dépôt entier", "<span class=\"state good\">Réussi</span>", "96,8 % (minimum 80,0 %)",
+            "<h2>Mesures de Sonar</h2>", "Duplication", "0,4 %", "href=\"/api/analyses/1\"")
+        .doesNotContain("<script", "pas lisible");
+  }
+
+  /** Le rapport d'un autre commit ne doit pas expliquer celui-ci. */
+  @Test
+  void keepsTheVerdictWhenItsReportCannotBeTrusted() throws Exception {
+    add("main");
+    judge("1 alerte", new CommitSha("0".repeat(40)));
+
+    HttpResponse<String> reply = get("/analyses/1");
+
+    assertThat(reply.statusCode()).isEqualTo(200);
+    assertThat(reply.body()).contains("Publiable avec avertissements", COMMIT.value(),
+        "Le détail de ce verdict n'est pas lisible").doesNotContain("<table", "1 alerte");
   }
 
   @Test
@@ -405,6 +441,16 @@ class WebPagesTest {
 
   private void add(String ref) {
     queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref));
+  }
+
+  /** Un rapport écrit comme par {@code gqs process}. */
+  private void judge(String warning, CommitSha reported) {
+    Judgement judgement = new Judgement(List.of(
+        new CheckResult("global", "coverage", CheckStatus.PASSED, OptionalDouble.of(96.8), OptionalDouble.of(80), ""),
+        new CheckResult("java", "security", CheckStatus.WARNING, OptionalDouble.empty(), OptionalDouble.empty(), warning)));
+    QualityMeasures measures = new QualityMeasures(Optional.of(96.8), 0.4, 4844, 0, 0, 0, Rating.A, Rating.A, Rating.A);
+    String report = new VerdictJson().write("owner/repo", reported.value(), judgement, measures);
+    queue().recordVerdict(1, COMMIT, judgement.verdict(), report);
   }
 
   private void damageTheRequests() throws SQLException {
