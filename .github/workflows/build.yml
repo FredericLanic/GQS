@@ -18,12 +18,11 @@
 name: Build
 
 on:
-  # Une pull request qui ne change que de la documentation ou des skills n'a rien à compiler.
+  # Le job démarre sur toute pull request : « Maven verify » est un contrôle requis de develop, et un workflow qui ne
+  # démarre pas laisserait la pull request en attente. Si elle ne change que de la documentation ou des skills, les
+  # étapes de construction sont sautées (si elle vise develop).
   # Le push sur develop reste complet : develop est toujours construit et analysé.
   pull_request:
-    paths-ignore:
-      - '**/*.md'
-      - '.claude/**'
   push:
     branches: [ develop ]
 
@@ -45,7 +44,22 @@ jobs:
         persist-credentials: false
         fetch-depth: 0   # SonarQube Cloud a besoin de tout l'historique
 
+    # Seulement vers develop : sinon, une pull request redirigée ensuite vers develop garderait un contrôle vert sans build.
+    # Sur une pull request, HEAD est le commit de fusion et HEAD^1 la branche visée. Sans renommages : un .java renommé
+    # en .md reste un changement de code. Une erreur de git donne « true » : dans le doute, on construit.
+    - name: Chercher un changement à construire
+      id: changes
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = pull_request ] && [ "$GITHUB_BASE_REF" = develop ] &&
+          git diff --quiet --no-renames HEAD^1 HEAD -- . ':(exclude)*.md' ':(exclude).claude/**'; then
+          echo "code=false" >> "$GITHUB_OUTPUT"
+          echo "::notice::Documentation seule : rien à construire"
+        else
+          echo "code=true" >> "$GITHUB_OUTPUT"
+        fi
+
     - uses: actions/setup-java@v6
+      if: steps.changes.outputs.code == 'true'
       with:
         distribution: temurin
         java-version: 25
@@ -54,6 +68,7 @@ jobs:
     # Les tests du bac à sable utilisent de vrais conteneurs : Java 17 et 21, et le proxy.
     # On garde ces images d'une exécution à l'autre au lieu de les retélécharger. Sans cache, rien ne change.
     - name: Lister les images du bac à sable
+      if: steps.changes.outputs.code == 'true'
       run: |
         {
           grep -oE '^FROM maven:[^ ]+temurin-(17|21)@sha256:[0-9a-f]+' infra/sandbox/Dockerfile | sed 's/^FROM //'
@@ -63,6 +78,7 @@ jobs:
         cat "$RUNNER_TEMP/images.txt"
 
     - name: Retrouver les images en cache
+      if: steps.changes.outputs.code == 'true'
       id: images-cache
       uses: actions/cache@v6
       with:
@@ -70,11 +86,11 @@ jobs:
         key: images-bac-a-sable-${{ hashFiles('infra/sandbox/Dockerfile', 'gqs-adapters/src/main/java/com/kycox/gqs/adapters/sandbox/DockerSandboxSession.java') }}
 
     - name: Charger les images du cache
-      if: steps.images-cache.outputs.cache-hit == 'true'
+      if: steps.changes.outputs.code == 'true' && steps.images-cache.outputs.cache-hit == 'true'
       run: docker load -i "$RUNNER_TEMP/images.tar"
 
     - name: Télécharger les images et les mettre en cache
-      if: steps.images-cache.outputs.cache-hit != 'true'
+      if: steps.changes.outputs.code == 'true' && steps.images-cache.outputs.cache-hit != 'true'
       continue-on-error: true   # échec ici = pas de cache, les tests téléchargeront eux-mêmes
       run: |
         xargs -n1 docker pull < "$RUNNER_TEMP/images.txt"
@@ -82,12 +98,14 @@ jobs:
 
     # L'essai réel de SpotBugs a besoin de son image (versions fixées dans infra/spotbugs). Un échec ici se voit : l'essai ne doit pas être sauté sans bruit.
     - name: Construire l'image de SpotBugs
+      if: steps.changes.outputs.code == 'true'
       run: docker build -t gqs-spotbugs:4.10.5-1.14.0 infra/spotbugs
 
     # Maven Central limite le débit par adresse : les machines de GitHub en partagent peu, et le bac à sable
     # n'a aucun cache (il retélécharge tout). Un échec dû à un « 429 Too Many Requests » est relancé une seule fois ;
     # tout autre échec reste un échec, et la deuxième exécution refait tous les tests.
     - name: Compiler et vérifier
+      if: steps.changes.outputs.code == 'true'
       run: |
         ./mvnw -B verify 2>&1 | tee "$RUNNER_TEMP/verify.log"
         status=${PIPESTATUS[0]}
@@ -102,6 +120,7 @@ jobs:
     # Les pull requests de Dependabot et des forks n'ont pas accès au secret : pas d'analyse pour elles.
     - name: Analyser avec SonarQube Cloud
       if: >-
+        steps.changes.outputs.code == 'true' &&
         github.actor != 'dependabot[bot]' &&
         (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
       env:

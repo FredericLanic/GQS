@@ -17,9 +17,8 @@
 name: CodeQL
 
 on:
+  # Toute pull request, même de documentation : les deux « Analyze » sont des contrôles requis de develop.
   pull_request:
-    paths-ignore:
-      - '**/*.md'
   push:
     branches: [ develop ]
     paths-ignore:
