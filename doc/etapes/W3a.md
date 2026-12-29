@@ -28,3 +28,5 @@ Suivre ses demandes dans un navigateur, sans passer par l'API ni par Swagger. Le
 - Reçoivent la réponse JSON de l'API : une adresse inconnue, un jeton refusé, une méthode ou un format refusé, et une panne
   pendant l'affichage d'une page.
 - Le détail du verdict vient avec W3c, la saisie et la suppression avec W3b.
+
+Depuis D66 (29/12/2026), la page montre les étapes d'une analyse en cours et donne la commande complète du worker : voir `W3d.md`.
