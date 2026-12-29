@@ -23,7 +23,9 @@ Ajouter un dépôt et supprimer une demande en attente depuis les pages, sans pa
   des majuscules, que l'API accepte.
 - Vrai jar, sur une file d'essai, dans un navigateur : adresse mal écrite, référence refusée, ajout, annulation,
   suppression, demande illisible, écran étroit, thème sombre. Le navigateur envoie bien `Origin`.
-- Pas essayé : la fenêtre de connexion du navigateur. Un relais local ajoutait le jeton, sans changer `Host` ni `Origin`.
+- Pour cet essai, un relais local ajoutait le jeton, sans changer `Host` ni `Origin`.
+- Fenêtre de connexion : essayée par Frédéric dans son navigateur, sans le relais ; connexion réussie.
+- Pas essayé : les pages avec un vrai worker.
 
 ## Limites
 - Après un refus, les champs sont à remplir de nouveau ; le navigateur arrête avant l'envoi la plupart des adresses mal écrites.
