@@ -23,6 +23,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
+import com.kycox.gqs.adapters.home.ApiToken;
 import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
@@ -38,6 +39,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Base64;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -77,8 +79,7 @@ class WebApiTest {
     System.setProperty("user.home", home.toString());
     application = GqsWebApplication.start("--server.port=0");
     port = ((WebServerApplicationContext) application).getWebServer().getPort();
-    log.start();
-    ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).addAppender(log);
+    recordsTheLog();
   }
 
   @AfterEach
@@ -319,9 +320,7 @@ class WebApiTest {
 
     assertError(reply, 400, "INVALID_URL");
     assertThat(reply.body()).doesNotContain("SECRET");
-    assertThat(log.list).noneMatch(event -> event.getFormattedMessage().contains("SECRET")
-        || event.getThrowableProxy() != null
-            && ThrowableProxyUtil.asString(event.getThrowableProxy()).contains("SECRET"));
+    assertNeverLogged("SECRET");
   }
 
   @ParameterizedTest
@@ -491,14 +490,144 @@ class WebApiTest {
     assertError(send("GET " + path, "evil.example", "", ""), 403, "FORBIDDEN_ORIGIN");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"/swagger-ui.html", "/swagger-ui/index.html", "/swagger-ui/swagger-initializer.js",
+      "/v3/api-docs", "/v3/api-docs/swagger-config"})
+  void asksForTheTokenBeforeShowingSwagger(String path) throws IOException {
+    restartWithSwagger();
+
+    assertError(sendAs("", "GET " + path, host(), "", ""), 401, "TOKEN_REQUIRED");
+    assertThat(sendAs(basic("gqs", token()), "GET " + path, host(), "", "").status()).isIn(200, 302);
+  }
+
+  @Test
+  void acceptsTheTokenFromAProgramAndFromABrowser() throws IOException {
+    assertThat(sendAs(bearer(token()), "GET /api/analyses", host(), "", "").status()).isEqualTo(200);
+    assertThat(sendAs(basic("gqs", token()), "GET /api/analyses", host(), "", "").status()).isEqualTo(200);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"/api/analyses", "/api/analyses/1", "/autre", "/error"})
+  void answersNothingWithoutTheToken(String path) throws IOException {
+    Reply reply = sendAs("", "GET " + path, host(), "", "");
+
+    assertError(reply, 401, "TOKEN_REQUIRED");
+    assertThat(reply.headers()).contains("WWW-Authenticate: Basic realm=\"GQS\"", "X-Frame-Options: DENY");
+  }
+
+  @Test
+  void refusesAWrongTokenInEveryForm() throws IOException {
+    for (String authorization : new String[] {bearer(wrongToken()), bearer(""), bearer(token() + "x"),
+        basic("gqs", wrongToken()), basic("autre", token()), "Authorization: Basic %%%\r\n",
+        "Authorization: " + token() + "\r\n"}) {
+      assertError(sendAs(authorization, "GET /api/analyses", host(), "", ""), 401, "TOKEN_REQUIRED");
+    }
+  }
+
+  @Test
+  void doesNotAcceptTheTokenInTheAddress() throws IOException {
+    assertError(sendAs("", "GET /api/analyses?token=" + token() + "&access_token=" + token(), host(), "", ""), 401,
+        "TOKEN_REQUIRED");
+  }
+
+  @Test
+  void changesNothingWithoutTheToken() throws IOException {
+    add();
+
+    assertError(sendAs("", "DELETE /api/analyses/1", host(), "", ""), 401, "TOKEN_REQUIRED");
+    assertError(sendAs(bearer(wrongToken()), "POST /api/analyses", host(), "Content-Type: application/json\r\n",
+        "{\"url\":\"https://github.com/owner/other\"}"), 401, "TOKEN_REQUIRED");
+
+    assertThat(mapper.readTree(get("/api/analyses").body()).path("total").longValue()).isEqualTo(1);
+    assertThat(get("/api/analyses/1").status()).isEqualTo(200);
+  }
+
+  @Test
+  void checksTheHostAndTheOriginEvenWithTheToken() throws IOException {
+    assertError(sendAs(basic("gqs", token()), "GET /api/analyses", "evil.example", "", ""), 403, "FORBIDDEN_ORIGIN");
+    assertError(sendAs(basic("gqs", token()), "GET /api/analyses", host(), "Origin: https://evil.example\r\n", ""), 403,
+        "FORBIDDEN_ORIGIN");
+  }
+
+  @Test
+  void keepsTheTokenAfterARestart() throws IOException {
+    String first = token();
+    restartWithSwagger();
+
+    assertThat(token()).isEqualTo(first);
+    assertThat(Files.readString(home.resolve(".gqs").resolve("api.token"))).isEqualTo(first);
+  }
+
+  @Test
+  void neverShowsTheTokenInTheLogOrInAnAnswer() throws IOException {
+    restartWithSwagger();
+    String encoded = basic("gqs", token()).replace("Authorization: Basic ", "").strip();
+
+    for (String authorization : new String[] {bearer(token()), basic("gqs", token()), bearer(token() + "x"),
+        // En-têtes mal formés : Tomcat les refuse lui-même, avant les contrôles de GQS.
+        "Authorization : Bearer " + token() + "\r\n", "Authorization: Bearer " + token() + "\u0001\r\n",
+        "Bearer " + token() + "\r\n", "Authorization : Basic " + encoded + "\r\n"}) {
+      for (String request : new String[] {"GET /api/analyses", "GET /autre", "GET /v3/api-docs"}) {
+        Reply reply = sendAs(authorization, request, host(), "", "");
+        assertThat(reply.headers() + reply.body()).doesNotContain(token(), encoded);
+      }
+    }
+
+    LoggerFactory.getLogger(getClass()).info("fin des appels");
+    assertThat(log.list).as("le journal est bien écouté").isNotEmpty();
+    assertNeverLogged(token());
+    assertNeverLogged(encoded);
+  }
+
+  /** Le jeton est lu pendant le démarrage, avant que le journal soit écouté : la même étape est rejouée ici. */
+  @Test
+  void logsWhereTheTokenIsButNotItsValue() {
+    String loaded = new TokenConfiguration().apiToken().value();
+
+    assertThat(loaded).isEqualTo(token());
+    assertThat(log.list).anyMatch(event -> event.getFormattedMessage().contains("api.token"));
+    assertNeverLogged(loaded);
+  }
+
   private void restartWithSwagger() {
     application.close();
     application = GqsWebApplication.start("--server.port=0", "--spring.profiles.active=swagger");
     port = ((WebServerApplicationContext) application).getWebServer().getPort();
+    recordsTheLog();
+  }
+
+  /** À refaire après chaque démarrage : Spring remet le journal à zéro. */
+  private void recordsTheLog() {
+    log.start();
+    ((Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)).addAppender(log);
   }
 
   private void add() throws IOException {
     assertThat(post(SUBMISSION).status()).isEqualTo(201);
+  }
+
+  private String token() {
+    return application.getBean(ApiToken.class).value();
+  }
+
+  private static String bearer(String token) {
+    return "Authorization: Bearer " + token + "\r\n";
+  }
+
+  private static String basic(String user, String token) {
+    return "Authorization: Basic "
+        + Base64.getEncoder().encodeToString((user + ":" + token).getBytes(StandardCharsets.UTF_8)) + "\r\n";
+  }
+
+  /** Un autre jeton de la bonne forme : seul le premier caractère change. */
+  private String wrongToken() {
+    return (token().startsWith("A") ? "B" : "A") + token().substring(1);
+  }
+
+  private void assertNeverLogged(String secret) {
+    assertThat(log.list).noneMatch(event -> event.getFormattedMessage().contains(secret)
+        || event.getThrowableProxy() != null
+            && ThrowableProxyUtil.asString(event.getThrowableProxy()).contains(secret));
   }
 
   private SqliteProjectQueue queue() {
@@ -527,11 +656,17 @@ class WebApiTest {
         body);
   }
 
+  /** Avec le bon jeton ; {@link #sendAs} permet de le changer ou de l'omettre. */
   private Reply send(String request, String host, String headers, String body) throws IOException {
+    return sendAs(bearer(token()), request, host, headers, body);
+  }
+
+  private Reply sendAs(String authorization, String request, String host, String headers, String body)
+      throws IOException {
     String length = headers.contains("Content-Length") || headers.contains("Transfer-Encoding") || body.isEmpty()
         ? "" : "Content-Length: " + body.getBytes(StandardCharsets.UTF_8).length + "\r\n";
-    String message = request + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + headers + length + "\r\n"
-        + body;
+    String message = request + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n" + authorization + headers
+        + length + "\r\n" + body;
     try (Socket socket = new Socket(InetAddress.getByName("127.0.0.1"), port)) {
       socket.setSoTimeout(30_000);
       socket.getOutputStream().write(message.getBytes(StandardCharsets.UTF_8));

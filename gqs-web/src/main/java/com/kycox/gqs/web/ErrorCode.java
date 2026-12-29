@@ -25,6 +25,7 @@ enum ErrorCode {
   INVALID_REF(HttpStatus.BAD_REQUEST, "Référence Git refusée : branche, étiquette ou commit attendu."),
   INVALID_PAGE(HttpStatus.BAD_REQUEST, "Page refusée : « page » à partir de 1, « size » de 1 à 100."),
   BAD_REQUEST(HttpStatus.BAD_REQUEST, "Requête refusée."),
+  TOKEN_REQUIRED(HttpStatus.UNAUTHORIZED, "Jeton de l'API absent ou faux : il est dans ~/.gqs/api.token."),
   FORBIDDEN_ORIGIN(HttpStatus.FORBIDDEN, "GQS ne répond qu'aux appels faits depuis ce poste, hors d'un autre site."),
   NOT_FOUND(HttpStatus.NOT_FOUND, "Rien à cette adresse : vérifiez le numéro de la demande."),
   METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "Méthode non permise à cette adresse."),
