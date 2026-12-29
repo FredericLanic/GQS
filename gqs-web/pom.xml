@@ -28,7 +28,7 @@
 
   <artifactId>gqs-web</artifactId>
   <name>gqs-web</name>
-  <description>API web de GQS, pour ce poste seulement</description>
+  <description>API web et pages de GQS, pour ce poste seulement</description>
 
   <properties>
     <spring-boot.version>4.2.1</spring-boot.version>
@@ -67,6 +67,11 @@
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
+    </dependency>
+    <!-- Les pages (D63). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-thymeleaf</artifactId>
     </dependency>
     <!-- Swagger UI, éteint sauf avec le profil « swagger » (D53). -->
     <dependency>

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Demande n° ' + ${request.id()}, ${request.isUnfinished()})}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <p><a href="/analyses">Toutes les demandes</a></p>
+  <h1 th:text="${request.repository()}"></h1>
+  <p><span class="state" th:classappend="${request.state().cssClass()}" th:text="${request.state().text()}"></span></p>
+  <p class="failure" th:if="${request.failure()}" th:text="${request.failure()}"></p>
+  <p th:if="${request.isWaiting()}">Rien ne bouge ? Le worker doit tourner dans un terminal :
+    <code>gqs process --watch</code></p>
+  <dl>
+    <dt>Demande</dt>
+    <dd th:text="|n° ${request.id()}|"></dd>
+    <dt>Dépôt</dt>
+    <dd><a th:href="|https://github.com/${request.repository()}|" th:text="|github.com/${request.repository()}|"></a></dd>
+    <dt>Branche</dt>
+    <dd th:text="${request.ref()}"></dd>
+    <th:block th:if="${request.commit()}">
+      <dt>Commit jugé</dt>
+      <dd><code th:text="${request.commit()}"></code></dd>
+    </th:block>
+    <dt>Ajoutée</dt>
+    <dd th:text="${request.addedAt()}"></dd>
+    <th:block th:if="${request.startedAt()}">
+      <dt>Commencée</dt>
+      <dd th:text="${request.startedAt()}"></dd>
+    </th:block>
+    <th:block th:if="${request.finishedAt()}">
+      <dt>Terminée</dt>
+      <dd th:text="${request.finishedAt()}"></dd>
+    </th:block>
+  </dl>
+  <p th:if="${request.commit()}"><a th:href="@{/api/analyses/{id}(id=${request.id()})}">Rapport complet, en JSON</a></p>
+  <p class="note" th:if="${request.isUnfinished()}">Cette page se recharge toutes les 10 secondes jusqu'au résultat.</p>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>
