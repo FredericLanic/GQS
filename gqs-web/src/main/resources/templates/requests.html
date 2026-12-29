@@ -24,8 +24,17 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
   <h1>Demandes</h1>
-  <p class="empty" th:if="${list.total() == 0}">Aucune demande pour l'instant. Pour en ajouter une :
-    <code>gqs add https://github.com/auteur/depot</code></p>
+  <form class="add" method="post" action="/analyses">
+    <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+    <label>Dépôt GitHub public
+      <input type="url" name="url" required maxlength="200" placeholder="https://github.com/auteur/depot"
+          pattern="https://github\.com/[^\/]+/[^\/]+/?" title="https://github.com/auteur/depot"></label>
+    <label>Branche, étiquette ou commit (facultatif)
+      <input type="text" name="ref" maxlength="255" placeholder="branche par défaut" autocapitalize="none"
+          spellcheck="false"></label>
+    <button type="submit">Ajouter</button>
+  </form>
+  <p class="empty" th:if="${list.total() == 0}">Aucune demande pour l'instant.</p>
   <p class="empty" th:if="${list.isBeyondTheEnd()}">Rien sur cette page.
     <a href="/analyses">Revenir à la première</a></p>
   <table th:unless="${list.requests().isEmpty()}">
@@ -43,7 +52,10 @@
     <tr th:each="request : ${list.requests()}">
       <td th:text="${request.id()}"></td>
       <td><a th:if="${request.repository()}" th:href="@{/analyses/{id}(id=${request.id()})}"
-          th:text="${request.repository()}"></a><span th:unless="${request.repository()}">Demande modifiée hors de GQS</span></td>
+          th:text="${request.repository()}"></a><th:block th:if="${request.isUnreadable()}">
+        Demande modifiée hors de GQS
+        <a th:href="@{/analyses/{id}/delete(id=${request.id()})}"
+            th:attr="aria-label=|Supprimer la demande n° ${request.id()}|">Supprimer</a></th:block></td>
       <td th:text="${request.ref()}"></td>
       <td><span class="state" th:classappend="${request.state().cssClass()}" th:text="${request.state().text()}"></span></td>
       <td th:text="${request.addedAt()}"></td>

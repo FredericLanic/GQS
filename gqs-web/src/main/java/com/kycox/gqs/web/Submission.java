@@ -24,7 +24,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Le dépôt demandé, lu dans le corps d'une requête : un texte venu de l'extérieur, lu avec méfiance. */
+/** Le dépôt demandé, lu dans le corps JSON d'un appel ou dans un formulaire : un texte venu de l'extérieur, lu avec méfiance. */
 record Submission(RepositoryUrl url, GitRef ref) {
 
   private static final int MAXIMUM_BYTES = 4096;
@@ -39,6 +39,11 @@ record Submission(RepositoryUrl url, GitRef ref) {
     JsonNode json = parse(received, mapper);
     JsonNode url = json.path("url");
     return new Submission(RepositoryUrl.parse(url.isString() ? url.stringValue() : null), ref(json.path("ref")));
+  }
+
+  /** Les champs d'un formulaire : les espaces d'un copier-coller sont retirés, un champ vide vaut une valeur absente. */
+  static Submission ofForm(String url, String ref) {
+    return new Submission(RepositoryUrl.parse(url.strip()), ref.isBlank() ? GitRef.DEFAULT_BRANCH : ref(ref.strip()));
   }
 
   private static JsonNode parse(byte[] received, JsonMapper mapper) {
@@ -58,9 +63,16 @@ record Submission(RepositoryUrl url, GitRef ref) {
     if (ref.isMissingNode() || ref.isNull()) {
       return GitRef.DEFAULT_BRANCH;
     }
-    if (!ref.isString() || ref.stringValue().length() > MAXIMUM_REF_LENGTH) {
+    if (!ref.isString()) {
       throw new ApiException(ErrorCode.INVALID_REF);
     }
-    return new GitRef(ref.stringValue());
+    return ref(ref.stringValue());
+  }
+
+  private static GitRef ref(String name) {
+    if (name.length() > MAXIMUM_REF_LENGTH) {
+      throw new ApiException(ErrorCode.INVALID_REF);
+    }
+    return new GitRef(name);
   }
 }

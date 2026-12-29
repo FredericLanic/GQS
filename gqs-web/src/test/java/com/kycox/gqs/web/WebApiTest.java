@@ -226,6 +226,11 @@ class WebApiTest {
   }
 
   @Test
+  void refusesAPageThatIsBadlyEncoded() throws IOException {
+    assertError(get("/api/analyses?page=%zz"), 400, "BAD_REQUEST");
+  }
+
+  @Test
   void refusesAPageOutOfBounds() throws IOException {
     for (String query : new String[] {"page=0", "page=-1", "page=abc", "page=2147483648", "size=0", "size=101"}) {
       assertError(get("/api/analyses?" + query), 400, "INVALID_PAGE");
@@ -319,6 +324,19 @@ class WebApiTest {
     Reply reply = post("{\"url\":\"https://ghp_SECRET@github.com/owner/repo\"}");
 
     assertError(reply, 400, "INVALID_URL");
+    assertThat(reply.body()).doesNotContain("SECRET");
+    assertNeverLogged("SECRET");
+  }
+
+  /** Un formulaire des pages : le message de GQS, puis celui de Tomcat, recopient la valeur reçue. */
+  @ParameterizedTest
+  @CsvSource({"url=https://ghp_SECRET@github.com/owner/repo", "url=https://ghp_SECRET@github.com/owner/repo%zz"})
+  void neverLogsTheAddressRefusedInAForm(String form) throws IOException {
+    String headers = "Content-Type: application/x-www-form-urlencoded\r\nOrigin: http://" + host() + "\r\n";
+
+    Reply reply = send("POST /analyses", host(), headers, form);
+
+    assertThat(reply.status()).isEqualTo(400);
     assertThat(reply.body()).doesNotContain("SECRET");
     assertNeverLogged("SECRET");
   }

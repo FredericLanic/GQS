@@ -16,8 +16,11 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.TrackedRequest;
+import com.kycox.gqs.core.UnreadableRequestException;
+import java.util.Optional;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -25,11 +28,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
-/** Les pages à lire dans un navigateur (D63). Elles ne reçoivent que la lecture de la file : elles n'y changent rien. */
+/** Les pages à lire dans un navigateur (D63). Elles ne reçoivent que la lecture de la file ; {@link PageActionsController} la change. */
 @Controller
 class PagesController {
 
   static final String LIST = "/analyses";
+  /** À lire, la confirmation ; en envoyant son formulaire, la suppression. */
+  static final String DELETION = LIST + "/{id}/delete";
 
   private final RequestLookup requests;
 
@@ -45,15 +50,37 @@ class PagesController {
   @GetMapping(path = LIST, produces = MediaType.TEXT_HTML_VALUE)
   String list(@RequestParam(defaultValue = PageQuery.DEFAULT_PAGE) String page, Model model) {
     PageQuery query = PageQuery.read(page, PageQuery.DEFAULT_SIZE);
-    model.addAttribute("list", RequestListView.of(query, requests.findPage(query.page(), query.size())));
+    model.addAttribute("list", RequestListView.find(query, requests));
     return "requests";
   }
 
   @GetMapping(path = LIST + "/{id}", produces = MediaType.TEXT_HTML_VALUE)
   String follow(@PathVariable String id, Model model) {
-    TrackedRequest found = requests.find(RequestNumber.read(id))
-        .orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
-    model.addAttribute("request", RequestView.of(found));
+    model.addAttribute("request", RequestView.of(find(RequestNumber.read(id))));
     return "request";
+  }
+
+  /** Demande confirmation, sans rien supprimer : c'est le bouton de cette page qui le fait. */
+  @GetMapping(path = DELETION, produces = MediaType.TEXT_HTML_VALUE)
+  String confirmDeletion(@PathVariable String id, Model model) {
+    RequestView request = RequestView.of(findEvenDamaged(RequestNumber.read(id)));
+    if (!request.isWaiting() && !request.isUnreadable()) {
+      throw new ApiException(ErrorCode.NOT_WAITING);
+    }
+    model.addAttribute("request", request);
+    return "deletion";
+  }
+
+  /** Une demande abîmée doit pouvoir être supprimée (D55) : il en reste le numéro. */
+  private ListedRequest findEvenDamaged(long id) {
+    try {
+      return new ListedRequest(id, Optional.of(find(id)));
+    } catch (UnreadableRequestException _) {
+      return new ListedRequest(id, Optional.empty());
+    }
+  }
+
+  private TrackedRequest find(long id) {
+    return requests.find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
   }
 }

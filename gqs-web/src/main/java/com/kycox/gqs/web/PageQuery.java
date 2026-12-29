@@ -28,6 +28,10 @@ record PageQuery(int page, int size) {
     return new PageQuery(number(page, Integer.MAX_VALUE), number(size, MAXIMUM_SIZE));
   }
 
+  static PageQuery first() {
+    return read(DEFAULT_PAGE, DEFAULT_SIZE);
+  }
+
   private static int number(String text, int maximum) {
     try {
       int value = Integer.parseInt(text);
