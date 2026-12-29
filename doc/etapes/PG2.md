@@ -39,7 +39,8 @@ pas. Testcontainers est remplacé par un PostgreSQL embarqué (`io.zonky.test`, 
   `postgres.exe` resté.
 - `gqs analyse` sur `develop`, après la fusion (30/12/2026, commit `78e75c0`) : build et tests réussis dans le bac à
   sable, barrière « GQS » réussie, couverture 97,3 %, aucun secret ni faille haute ou critique. Verdict « publiable avec
-  avertissements » : un point SpotBugs de priorité moyenne à relire (`COMMAND_INJECTION`, `ProcessDockerCli`).
+  avertissements » : un point SpotBugs de priorité moyenne (`COMMAND_INJECTION`, `ProcessDockerCli`), relu ensuite : faux
+  positif (D70).
 - Fusionnés : les essais sans Docker (PR 78), puis la correction de `--ref` que cette analyse avait révélée (PR 79, voir
   `G4.md`).
 
