@@ -74,7 +74,7 @@ class PostgresProjectQueueTest {
 
   @BeforeEach
   void createsADatabase() {
-    database = TestDatabase.create();
+    database = TestDatabase.emptied();
     settings = database.settings(folder);
   }
 

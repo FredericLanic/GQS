@@ -18,8 +18,8 @@ Ranger la file d'attente dans la base PostgreSQL de GQS (PG1), avant d'y ajouter
 - SQLite est retiré (dépendance, code natif, `Enable-Native-Access`).
 - **Base vide** (choix de Frédéric) : les demandes de `~/.gqs/queue.db` ne sont pas reprises ; GQS ne lit ni ne touche ce
   fichier.
-- **Tests** : un vrai PostgreSQL 18 par Testcontainers, une base neuve par essai (`TestDatabase`). Les propriétés Java
-  `gqs.db.port` et `gqs.db.name` y dirigent l'API web pendant ses essais.
+- **Tests** : un vrai PostgreSQL 18, vidé avant chaque essai (`TestDatabase`). Les propriétés Java `gqs.db.port` et
+  `gqs.db.name` y dirigent l'API web pendant ses essais.
 
 ## Vérifications
 - Build complet (`mvnw clean verify`, 29/12/2026, Windows) : réussi, 976 tests, 0 échec, 6 sautés ; seuils de couverture
@@ -28,12 +28,22 @@ Ranger la file d'attente dans la base PostgreSQL de GQS (PG1), avant d'y ajouter
 - Vrais jars `gqs.jar` et `gqs-web.jar`, sur une base PostgreSQL jetable et un dossier personnel à part : ajout et doublon,
   liste par l'API, page des demandes (réponse 200), ajout puis suppression, demande gardée après un redémarrage de la base,
   base arrêtée (503 pour l'API, message clair et code 1 pour `gqs add`).
-- Pas essayé : un vrai `gqs process` avec Docker et Sonar ; les tests le couvrent avec de faux outils.
+- Essai réel après la fusion (29/12/2026) : `ladybug` ajouté à la file puis analysé avec Docker et Sonar. Demande
+  terminée en environ 7 min 30, verdict « publiable avec avertissements » (commit `44e07f1`), gardé dans la base.
+
+## Suite : des essais sans Docker (D69)
+Après PG2, `gqs analyse` sur GQS échouait : les essais de la file lançaient un conteneur, ce que le bac à sable ne permet
+pas. Testcontainers est remplacé par un PostgreSQL embarqué (`io.zonky.test`, 18.7.0).
+
+- Build complet (`mvnw clean verify`, 29/12/2026, Windows, 10 min 30) : réussi, 976 tests, 0 échec, 6 sautés ; aucun
+  `postgres.exe` resté.
+- `gqs analyse` sur la branche : à faire avant la fusion.
 
 ## Limites
 - `gqs add`, `gqs process` et l'API ne marchent plus sans la base, donc sans Docker. `gqs analyse` s'en passe.
 - **Une seule machine** : « en cours » se juge sur les programmes de ce poste, et le verrou d'analyse est un fichier. La
   base ne doit pas être partagée entre deux machines ni deux dossiers `~/.gqs`.
 - Le compte `gqs` est administrateur de la base.
-- Les tests de la file, de la ligne de commande et du web **échouent sans Docker** au lieu de se sauter.
+- Les essais de la base sont environ 1,5 à 2,5 fois plus lents qu'avec Docker sur le poste de Frédéric (D69).
+- Un build coupé peut laisser des `postgres.exe` actifs, qui bloquent `mvn clean` (voir `README.md`).
 - Si Docker s'arrête pendant une analyse, la base s'arrête aussi : le résultat n'est pas noté et l'analyse sera refaite.

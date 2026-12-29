@@ -72,7 +72,7 @@ class WebPagesTest {
     // Sous target, et non un dossier temporaire du système : « mvn clean » l'efface.
     home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
     System.setProperty("user.home", home.toString());
-    database = TestDatabase.create();
+    database = TestDatabase.emptied();
     database.writePassword(passwordFile());
     System.setProperty("gqs.db.port", Integer.toString(database.port()));
     System.setProperty("gqs.db.name", database.name());
