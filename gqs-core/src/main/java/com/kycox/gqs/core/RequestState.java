@@ -25,7 +25,7 @@ public sealed interface RequestState {
   record Waiting() implements RequestState {
   }
 
-  /** Pas encore de résultat : le programme qui a pris la demande tourne toujours (D54). */
+  /** Pas encore de résultat : le programme qui a pris la demande tourne toujours et ne l'a pas rendue (D54, D61). */
   record Running(Instant startedAt) implements RequestState {
   }
 
