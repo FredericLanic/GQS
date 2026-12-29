@@ -258,8 +258,9 @@ seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
 local. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
 se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s'il attend déjà, il mène à sa demande. Une
 demande en attente se supprime depuis sa page (depuis la liste si elle est illisible), après une page de confirmation.
-Le détail d'un verdict est pour l'instant dans le rapport JSON, en lien sur la page. Les formulaires sont faits pour un
-navigateur : ils exigent l'en-tête `Origin` ; un programme utilise l'API.
+La page d'une demande jugée explique son verdict : les contrôles, ce qui bloque d'abord, puis les mesures de Sonar ; le
+rapport JSON reste en lien. Si ce rapport est abîmé ou contredit la file, la page garde le verdict et dit que son détail n'est
+pas lisible. Les formulaires sont faits pour un navigateur : ils exigent l'en-tête `Origin` ; un programme utilise l'API.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
 `--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. Le navigateur

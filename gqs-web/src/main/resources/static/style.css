@@ -52,6 +52,11 @@ h1 {
   line-height: 1.25;
 }
 
+h2 {
+  margin-top: 2rem;
+  font-size: 1.2rem;
+}
+
 .brand {
   color: inherit;
   font-weight: 700;
@@ -80,6 +85,19 @@ td {
 th,
 td:last-child {
   white-space: nowrap;
+}
+
+/* Le détail d'un contrôle peut être long : il passe à la ligne, et a sa propre ligne sur un écran étroit. */
+.checks td {
+  white-space: nowrap;
+}
+
+.checks tbody th {
+  font-weight: inherit;
+}
+
+.checks td:last-child {
+  white-space: normal;
 }
 
 .state {
@@ -183,8 +201,13 @@ footer {
     border-bottom: 1px solid var(--line);
   }
 
-  td {
+  td,
+  tbody th {
     padding: 0;
     border: 0;
+  }
+
+  .checks td:last-child {
+    flex-basis: 100%;
   }
 }

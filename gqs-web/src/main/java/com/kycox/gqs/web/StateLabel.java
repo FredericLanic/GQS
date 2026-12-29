@@ -18,7 +18,6 @@ package com.kycox.gqs.web;
 
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.Verdict;
-import java.util.Locale;
 
 /** Ce que les pages affichent de l'état d'une demande : un texte, et une couleur qui ne fait que l'appuyer. Lu par Thymeleaf. */
 enum StateLabel {
@@ -30,11 +29,6 @@ enum StateLabel {
   UNCERTAIN("Incertain", Tone.CAUTION),
   FAILED("Échec", Tone.BAD),
   UNREADABLE("Illisible", Tone.BAD);
-
-  /** Les classes de {@code style.css}. */
-  private enum Tone {
-    NEUTRAL, ACTIVE, GOOD, CAUTION, BAD
-  }
 
   private final String text;
   private final Tone tone;
@@ -67,6 +61,6 @@ enum StateLabel {
   }
 
   public String cssClass() {
-    return tone.name().toLowerCase(Locale.ROOT);
+    return tone.cssClass();
   }
 }
