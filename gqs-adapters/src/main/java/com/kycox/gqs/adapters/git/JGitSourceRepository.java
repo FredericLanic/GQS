@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.ResetCommand.ResetType;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.InvalidPathException;
@@ -42,6 +43,7 @@ import org.eclipse.jgit.errors.IncorrectObjectTypeException;
 import org.eclipse.jgit.errors.NoRemoteRepositoryException;
 import org.eclipse.jgit.lib.Constants;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.RefUpdate;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.lib.StoredConfig;
 
@@ -102,11 +104,13 @@ public final class JGitSourceRepository implements SourceRepository {
 
   /**
    * Le réseau n'est plus en cause : si les fichiers ne peuvent pas être écrits, c'est le dépôt qui l'est (nom interdit ou
-   * trop long), sauf si le temps ou la place manque.
+   * trop long), sauf si le temps ou la place manque. Un « reset » et non un « checkout » : le clone n'a encore
+   * aucun fichier, et JGit prend alors pour un conflit tout fichier qui diffère de la branche par défaut.
    */
   private void extract(Git git, ObjectId commit, RepositoryUrl url, Deadline deadline) throws IOException {
     try {
-      git.checkout().setName(commit.name()).setProgressMonitor(deadline).call();
+      detachHead(git.getRepository(), commit);
+      git.reset().setMode(ResetType.HARD).setRef(commit.name()).setProgressMonitor(deadline).call();
     } catch (GitAPIException | JGitInternalException | InvalidPathException e) {
       deadline.ensureNotExceeded(url, e);
       if (Files.getFileStore(git.getRepository().getDirectory().toPath()).getUsableSpace() < limits.extractedBytes()) {
@@ -114,6 +118,13 @@ public final class JGitSourceRepository implements SourceRepository {
       }
       throw new RepositoryExtractionException(url, e);
     }
+  }
+
+  /** Sans cela, le « reset » déplacerait la branche par défaut : un clone gardé se dirait sur elle. */
+  private static void detachHead(Repository repository, ObjectId commit) throws IOException {
+    RefUpdate head = repository.updateRef(Constants.HEAD, true);
+    head.setNewObjectId(commit);
+    head.forceUpdate();
   }
 
   private static void keepFilesAsCommitted(Repository repository) throws IOException {

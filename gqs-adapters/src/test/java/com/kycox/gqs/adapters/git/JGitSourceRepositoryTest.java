@@ -107,6 +107,21 @@ class JGitSourceRepositoryTest {
     assertThat(cloned.directory().resolve("feature.txt")).hasContent("feature");
   }
 
+  @Test
+  void clonesABranchThatModifiesAFileOfTheDefaultBranch() throws Exception {
+    origin.checkout().setCreateBranch(true).setName("changes").call();
+    String changes = commitFile("readme.txt", "changed");
+    origin.checkout().setName("main").call();
+
+    ClonedRepository cloned = fetch(new GitRef("changes"));
+
+    assertThat(cloned.commit().value()).isEqualTo(changes);
+    assertThat(cloned.directory().resolve("readme.txt")).hasContent("changed");
+    try (Git clone = Git.open(cloned.directory().toFile())) {
+      assertThat(clone.getRepository().getFullBranch()).isEqualTo(changes);
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"v1", "main"})
   void findsTheCommitOfAnAnnotatedTagOrABranch(String name) {
