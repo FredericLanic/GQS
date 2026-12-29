@@ -17,6 +17,7 @@
 package com.kycox.gqs.adapters.queue;
 
 import com.kycox.gqs.adapters.program.Runner;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ListedRequest;
@@ -30,6 +31,8 @@ import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestPage;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.StepJournal;
+import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
@@ -56,9 +59,10 @@ import org.sqlite.SQLiteDataSource;
 /**
  * La file d'attente dans un fichier SQLite, dont Flyway tient le schéma à jour. Le fichier n'est créé qu'au premier
  * usage : les autres commandes de GQS n'en ont pas besoin. Une lecture ({@link #find}, {@link #findPage},
- * {@link #hasWaiting}) ne prend pas le droit d'écrire : suivre une demande ne gêne pas l'enregistrement d'un résultat.
+ * {@link #findSteps}, {@link #hasWaiting}) ne prend pas le droit d'écrire : suivre une demande ne gêne pas
+ * l'enregistrement d'un résultat.
  */
-public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval {
+public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval, StepJournal {
 
   /** Le temps laissé à une autre commande GQS pour finir d'écrire. */
   private static final int BUSY_TIMEOUT_MILLIS = 10_000;
@@ -154,6 +158,29 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     return reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
   }
 
+  /** Des étapes d'avant la prise viennent d'une analyse arrêtée brutalement : un ancien GQS ne les efface pas. */
+  @Override
+  public List<StepProgress> findSteps(long id) {
+    return reading(connection -> {
+      if (!(findPending(connection, id) instanceof RequestState.Running running)) {
+        return List.of();
+      }
+      return StepTable.find(connection, id).stream()
+          .filter(step -> !step.startedAt().isBefore(running.startedAt()))
+          .toList();
+    });
+  }
+
+  /** L'état d'une demande sans résultat ; en attente si elle est terminée ou inconnue. */
+  private static RequestState findPending(Connection connection, long id) throws SQLException {
+    try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
+      query.setLong(1, id);
+      try (ResultSet found = query.executeQuery()) {
+        return found.next() && "WAITING".equals(found.getString("status")) ? pending(found) : new RequestState.Waiting();
+      }
+    }
+  }
+
   private static List<ListedRequest> listedPage(Connection connection, int number, int size) throws SQLException {
     try (PreparedStatement query = connection.prepareStatement(FIND_PAGE)) {
       query.setInt(1, size);
@@ -215,6 +242,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
     return inTransaction(connection -> {
       for (Optional<Row> row = takeRow(connection); row.isPresent(); row = takeRow(connection)) {
         try {
+          StepTable.deleteAll(connection, row.get().id());
           return Optional.of(row.get().toProject());
         } catch (IllegalArgumentException refusal) {
           // Le fichier a été modifié hors de GQS : cette ligne ne doit ni être clonée, ni bloquer les autres.
@@ -231,8 +259,28 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       try (PreparedStatement update = connection.prepareStatement(RELEASE)) {
         update.setLong(1, id);
         update.setLong(2, Runner.current().pid());
-        return update.executeUpdate();
+        int released = update.executeUpdate();
+        if (released == 1) {
+          StepTable.deleteAll(connection, id);
+        }
+        return released;
       }
+    });
+  }
+
+  @Override
+  public void startStep(long requestId, AnalysisStep step) {
+    inTransaction(connection -> {
+      StepTable.start(connection, requestId, Runner.current().pid(), step, clock.instant());
+      return null;
+    });
+  }
+
+  @Override
+  public void finishStep(long requestId) {
+    inTransaction(connection -> {
+      StepTable.finish(connection, requestId, Runner.current().pid(), clock.instant());
+      return null;
     });
   }
 
@@ -245,7 +293,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
         update.setString(3, verdict.name());
         update.setString(4, report);
         update.setLong(5, id);
-        return finishOne(update, id);
+        return finishOne(connection, update, id);
       }
     });
   }
@@ -285,6 +333,7 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       deletion.setLong(1, id);
       deletion.executeUpdate();
     }
+    StepTable.deleteAll(connection, id);
   }
 
   /** Un travail sur la base, d'un seul tenant. */
@@ -401,17 +450,18 @@ public final class SqliteProjectQueue implements ProjectQueue, RequestLookup, Re
       update.setString(1, clock.instant().toString());
       update.setString(2, reason);
       update.setLong(3, id);
-      return finishOne(update, id);
+      return finishOne(connection, update, id);
     }
   }
 
   /** Un résultat qui ne trouve plus sa demande serait perdu sans que personne le sache. */
-  private static int finishOne(PreparedStatement update, long id) throws SQLException {
+  private static int finishOne(Connection connection, PreparedStatement update, long id) throws SQLException {
     int finished = update.executeUpdate();
     if (finished != 1) {
       throw new QueueException("La demande n° " + id + " n'est plus en attente : son résultat n'est pas enregistré.",
           null);
     }
+    StepTable.deleteAll(connection, id);
     return finished;
   }
 

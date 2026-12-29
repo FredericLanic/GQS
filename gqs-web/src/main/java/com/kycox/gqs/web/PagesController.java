@@ -21,6 +21,8 @@ import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
@@ -62,11 +64,21 @@ class PagesController {
   String follow(@PathVariable String id, Model model) {
     TrackedRequest request = find(RequestNumber.read(id));
     model.addAttribute("request", RequestView.of(request));
+    model.addAttribute("steps", steps(request));
     if (request.state() instanceof RequestState.Judged judged) {
       VerdictReport.read(request.url(), judged, mapper).map(VerdictView::of)
           .ifPresent(verdict -> model.addAttribute("verdict", verdict));
     }
     return "request";
+  }
+
+  /** Rien si la demande lue n'était pas en cours : le worker a pu la prendre depuis, et la page se contredirait. */
+  private List<StepView> steps(TrackedRequest request) {
+    if (!(request.state() instanceof RequestState.Running)) {
+      return List.of();
+    }
+    Instant now = Instant.now();
+    return requests.findSteps(request.id()).stream().map(step -> StepView.of(step, now)).toList();
   }
 
   /** Demande confirmation, sans rien supprimer : c'est le bouton de cette page qui le fait. */

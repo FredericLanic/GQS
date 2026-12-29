@@ -20,6 +20,7 @@ import com.kycox.gqs.adapters.verdict.VerdictJson;
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.AnalysisRequest;
+import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.BuildResult;
 import com.kycox.gqs.core.BuildStatus;
@@ -107,7 +108,7 @@ final class AnalysisRun {
   Outcome run(RepositoryUrl url, GitRef ref, boolean keep, CommandLine console) throws IOException {
     Path directory = keep ? directories.createKept() : directories.createTemporary();
     try (var _ = Cleanup.onExit(() -> release(directory, keep, console))) {
-      FetchedProject fetched = progress.during("Clone : téléchargement du dépôt et détection du projet",
+      FetchedProject fetched = progress.during(AnalysisStep.CLONE, "Clone : téléchargement du dépôt et détection du projet",
           () -> analyseRepository.analyse(url, ref, directory));
       announce(fetched.repository(), fetched.project(), console.getOut());
       return buildAndJudge(fetched, console);
@@ -163,8 +164,9 @@ final class AnalysisRun {
    * n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult secretCheck(ClonedRepository repository) {
-    return search("Gitleaks : recherche de secrets dans un conteneur de confiance", scanners.secrets()::cancel,
-        () -> SecretCheck.evaluate(scanners.secrets().scan(repository.directory())), SecretCheck::notEvaluated);
+    return search(AnalysisStep.SECRETS, "Gitleaks : recherche de secrets dans un conteneur de confiance",
+        scanners.secrets()::cancel, () -> SecretCheck.evaluate(scanners.secrets().scan(repository.directory())),
+        SecretCheck::notEvaluated);
   }
 
   /**
@@ -172,7 +174,7 @@ final class AnalysisRun {
    * faille » : le contrôle n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult libraryCheck(ClonedRepository repository) {
-    return search("Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance",
+    return search(AnalysisStep.LIBRARIES, "Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance",
         scanners.libraries()::cancel, () -> LibraryCheck.evaluate(scanners.libraries().scan(repository.directory())),
         LibraryCheck::notEvaluated);
   }
@@ -182,16 +184,16 @@ final class AnalysisRun {
    * n'est pas « aucun problème » : le contrôle n'est pas évalué, et le verdict reste incertain.
    */
   private CheckResult codeCheck(BuiltProject built) {
-    return search("SpotBugs : recherche de problèmes de sécurité dans un conteneur de confiance",
+    return search(AnalysisStep.CODE_SECURITY, "SpotBugs : recherche de problèmes de sécurité dans un conteneur de confiance",
         scanners.code()::cancel, () -> CodeSecurityCheck.evaluate(scanners.code().scan(built.outputs())),
         CodeSecurityCheck::notEvaluated);
   }
 
   /** Lance une recherche de sécurité avec son avancement ; si elle ne peut pas se faire, le contrôle n'est pas évalué. */
-  private CheckResult search(String title, Runnable cancel, Supplier<CheckResult> search,
+  private CheckResult search(AnalysisStep step, String title, Runnable cancel, Supplier<CheckResult> search,
       Function<String, CheckResult> notEvaluated) {
     try (var _ = Cleanup.onExit(cancel)) {
-      return progress.during(title, search);
+      return progress.during(step, title, search);
     } catch (AnalysisException | SandboxException e) {
       return notEvaluated.apply("recherche impossible : " + e.getMessage());
     }

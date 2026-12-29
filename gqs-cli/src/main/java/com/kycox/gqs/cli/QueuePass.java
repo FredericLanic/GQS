@@ -47,14 +47,16 @@ final class QueuePass {
   private final ProjectQueue queue;
   private final Function<Runnable, Interruption> interruptions;
   private final Runnable leftovers;
+  private final StepNotes notes;
 
   QueuePass(AnalysisRun analysis, CodeAnalyser analyser, ProjectQueue queue,
-      Function<Runnable, Interruption> interruptions, Runnable leftovers) {
+      Function<Runnable, Interruption> interruptions, Runnable leftovers, StepNotes notes) {
     this.analysis = analysis;
     this.analyser = analyser;
     this.queue = queue;
     this.interruptions = interruptions;
     this.leftovers = leftovers;
+    this.notes = notes;
   }
 
   /**
@@ -144,7 +146,7 @@ final class QueuePass {
   }
 
   private Conclusion conclude(QueuedProject project, CommandLine console) throws IOException {
-    try {
+    try (var _ = notes.follow(project.id())) {
       return switch (analysis.run(project.url(), project.ref(), false, console)) {
         case Outcome.Judged judged -> () -> verdict(project, judged);
         case Outcome.BuildFailed failed ->
