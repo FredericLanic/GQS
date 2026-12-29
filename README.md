@@ -280,6 +280,21 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 `NOT_WAITING` (409), `REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 
+## Base PostgreSQL
+
+Elle remplacera le fichier SQLite de la file d'attente (décision D68). **GQS ne s'en sert pas encore.**
+
+| | PC (PowerShell) | Mac, Linux |
+|---|---|---|
+| Démarrer | `.\infra\database\start-database.ps1` | `./infra/database/start-database.sh` |
+| Arrêter | `.\infra\database\stop-database.ps1` | `./infra/database/stop-database.sh` |
+
+Au premier démarrage, le script crée `infra/database/.env` avec un mot de passe aléatoire. **Gardez ce fichier** : la base
+ne s'ouvre qu'avec ce mot de passe. S'il est
+perdu, il ne reste qu'à supprimer la base et son volume, **ce qui efface les données** :
+`docker compose --project-directory infra/database --env-file infra/database/.env.example down --volumes`.
+La base écoute sur `127.0.0.1:5433`, depuis ce poste seulement.
+
 ## Serveur SonarQube local
 
 | Action | PC (PowerShell) | Mac, Linux |
