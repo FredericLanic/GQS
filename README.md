@@ -224,8 +224,8 @@ printf 'Authorization: Bearer %s' "$(cat ~/.gqs/api.token)" | curl -H @- http://
 La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `RUNNING`, `DONE` ou `FAILED`),
 `addedAt`, `startedAt`, `finishedAt`, `report` (le verdict en JSON) et `failure` (la raison d'un échec).
 
-`RUNNING` veut dire que le `gqs process` qui a pris la demande tourne toujours ; `startedAt` donne l'heure de la prise (seulement pendant `RUNNING`).
-S'il s'arrête sans résultat (panne, `Ctrl+C`, plantage), la demande redevient `WAITING`.
+`RUNNING` veut dire que le `gqs process` qui a pris la demande tourne toujours et ne l'a pas rendue ; `startedAt` donne l'heure de la prise (seulement pendant `RUNNING`).
+Sans résultat, la demande redevient `WAITING` : `gqs process` la rend après une panne ou un `Ctrl+C`, et un plantage a le même effet.
 
 Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt. Un `gqs.jar` construit avant
 l'état `RUNNING` ne note pas sa prise : sa demande en cours se lit `WAITING` et pourrait être supprimée ; son résultat serait perdu et `gqs process` s'arrêterait.
