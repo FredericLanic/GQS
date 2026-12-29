@@ -184,6 +184,12 @@ juge. Elle n'a pas de compte ni, par défaut, de page, et n'écoute que sur ce p
 
 Pour un autre port (pas 80), ajouter `--server.port=<port>`.
 
+**Le jeton local.** Chaque appel doit donner le jeton gardé dans `~/.gqs/api.token`, créé au premier démarrage : sinon la
+réponse est 401 (`TOKEN_REQUIRED`), après les contrôles de `Host` et `Origin` (403). Un conteneur Docker ordinaire peut joindre ce port, mais pas lire ce fichier. Un
+programme lancé sous votre compte peut le lire : le jeton n'arrête pas celui-là, ni un conteneur à qui on donne le
+dossier personnel ou l'accès à Docker. Ce n'est pas le jeton Sonar, que l'API ne voit pas. Pour en changer : arrêter
+l'API, supprimer le fichier, la relancer.
+
 | Appel | Effet | Réponses |
 |---|---|---|
 | `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente ou en cours |
@@ -194,7 +200,14 @@ Pour un autre port (pas 80), ajouter `--server.port=<port>`.
 Exemple, sous PowerShell :
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8087/api/analyses -Method Post -ContentType application/json -Body '{"url":"https://github.com/auteur/depot"}'
+$token = Get-Content "$HOME\.gqs\api.token"
+Invoke-RestMethod http://127.0.0.1:8087/api/analyses -Headers @{Authorization = "Bearer $token"} -Method Post -ContentType application/json -Body '{"url":"https://github.com/auteur/depot"}'
+```
+
+Sous Linux et macOS, sans montrer le jeton dans la liste des programmes :
+
+```bash
+printf 'Authorization: Bearer %s' "$(cat ~/.gqs/api.token)" | curl -H @- http://127.0.0.1:8087/api/analyses
 ```
 
 La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut), `status` (`WAITING`, `RUNNING`, `DONE` ou `FAILED`),
@@ -212,11 +225,12 @@ sans le rapport. Une demande modifiée hors de GQS y figure avec son numéro et 
 seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
-`--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. La page permet
-d'ajouter de vrais dépôts à la file et d'en supprimer.
+`--spring.profiles.active=swagger` au lancement, puis ouvrir http://127.0.0.1:8087/swagger-ui.html. Le navigateur
+demande un nom, `gqs`, et un mot de passe : le jeton local. La page permet d'ajouter de vrais dépôts à la file et d'en
+supprimer.
 
 Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVALID_BODY`, `INVALID_URL`, `INVALID_REF`,
-`INVALID_PAGE`, `BAD_REQUEST` (400), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
+`INVALID_PAGE`, `BAD_REQUEST` (400), `TOKEN_REQUIRED` (401), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
 `NOT_WAITING` (409), `REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 
