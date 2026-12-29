@@ -40,6 +40,7 @@ import java.util.regex.Pattern;
 public final class ApiToken {
 
   private static final int RANDOM_BYTES = 32;
+  private static final SecureRandom RANDOM = new SecureRandom();
   /** 32 octets en base64 pour adresses, sans remplissage. */
   private static final Pattern FORMAT = Pattern.compile("[A-Za-z0-9_-]{43}");
 
@@ -66,7 +67,7 @@ public final class ApiToken {
 
   private static ApiToken create(Path file) throws IOException {
     byte[] random = new byte[RANDOM_BYTES];
-    new SecureRandom().nextBytes(random);
+    RANDOM.nextBytes(random);
     String value = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
     try (WritableByteChannel channel = Files.newByteChannel(file,
         Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), readableByItsOwnerOnly(file))) {
