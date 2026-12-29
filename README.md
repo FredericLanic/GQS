@@ -9,7 +9,7 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 ## Prérequis
 
 - JDK 25 (Eclipse Temurin), pour construire et lancer GQS.
-- Docker (Docker Desktop sur PC et Mac), démarré, avec accès à internet pour la file d'attente, les tests et les analyses.
+- Docker (Docker Desktop sur PC et Mac), démarré, avec accès à internet pour la file d'attente, les tests du bac à sable et les analyses.
 - Sous Linux seulement : `sudo sysctl -w vm.max_map_count=524288` (demandé par SonarQube).
 
 ## Construire
@@ -19,6 +19,14 @@ Le plan, la pile technique et les choix faits sont dans [decisions.md](decisions
 | `.\mvnw.cmd verify` | `./mvnw verify` |
 
 Le build échoue si une classe est couverte à moins de 80 % ou si le cœur (`gqs-core`) dépend d'autre chose que du JDK.
+
+Les essais de la file d'attente lancent leur propre PostgreSQL, sans Docker (D69) ; la base de ce poste n'est pas touchée.
+Si un build est coupé, ce serveur peut rester actif et empêcher `mvn clean`. Il accepte un administrateur sans mot de
+passe sur la boucle locale : l'arrêter même s'il ne gêne pas. Sous Windows (aucun build ne doit tourner) :
+
+```powershell
+Get-Process postgres -ErrorAction SilentlyContinue | Where-Object Path -like '*embedded-pg*' | Stop-Process
+```
 
 ## Construire les images des analyses
 
