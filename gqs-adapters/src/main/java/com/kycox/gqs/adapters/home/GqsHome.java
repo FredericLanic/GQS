@@ -28,9 +28,9 @@ public final class GqsHome {
     return Path.of(System.getProperty("user.home"), ".gqs");
   }
 
-  /** La file d'attente, partagée. */
-  public static Path queueFile() {
-    return directory().resolve("queue.db");
+  /** Le mot de passe de la base, écrit par le script qui la démarre (D68). */
+  public static Path databasePasswordFile() {
+    return directory().resolve("database.password");
   }
 
   /** Le jeton local, demandé à chaque appel de l'API web. */

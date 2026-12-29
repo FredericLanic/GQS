@@ -19,7 +19,8 @@ package com.kycox.gqs.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kycox.gqs.adapters.home.ApiToken;
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
+import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.adapters.verdict.VerdictJson;
 import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CheckResult;
@@ -39,7 +40,6 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.List;
@@ -62,15 +62,20 @@ class WebPagesTest {
 
   private final HttpClient browser = HttpClient.newHttpClient();
   private String userHome;
+  private TestDatabase database;
   private Path home;
   private ConfigurableApplicationContext application;
 
   @BeforeEach
   void startsTheWeb() throws IOException {
     userHome = System.getProperty("user.home");
-    // Sous target, et non un dossier temporaire : Windows garde le code natif de SQLite ouvert jusqu'à la fin des tests.
+    // Sous target, et non un dossier temporaire du système : « mvn clean » l'efface.
     home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
     System.setProperty("user.home", home.toString());
+    database = TestDatabase.create();
+    database.writePassword(passwordFile());
+    System.setProperty("gqs.db.port", Integer.toString(database.port()));
+    System.setProperty("gqs.db.name", database.name());
     application = GqsWebApplication.start("--server.port=0");
   }
 
@@ -81,6 +86,8 @@ class WebPagesTest {
       application.close();
     }
     System.setProperty("user.home", userHome);
+    System.clearProperty("gqs.db.port");
+    System.clearProperty("gqs.db.name");
   }
 
   @Test
@@ -257,12 +264,12 @@ class WebPagesTest {
 
   @Test
   void hidesThePathOfAQueueItCannotRead() throws Exception {
-    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+    Files.writeString(passwordFile(), "faux");
 
     HttpResponse<String> reply = get("/analyses");
 
     assertRefusal(reply, 503, "File d&#39;attente impossible à lire");
-    assertThat(reply.body()).contains(REFRESH).doesNotContain("queue.db");
+    assertThat(reply.body()).contains(REFRESH).doesNotContain("jdbc");
   }
 
   @ParameterizedTest
@@ -416,7 +423,7 @@ class WebPagesTest {
   /** Recharger relirait l'adresse sans refaire l'action. */
   @Test
   void doesNotReloadAnActionThatFailed() throws Exception {
-    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+    Files.writeString(passwordFile(), "faux");
 
     assertActionRefused(post("/analyses/1/delete", ""), 503, "File d&#39;attente impossible à lire");
     assertActionRefused(post("/analyses", "url=https://github.com/owner/repo"), 503, "File d&#39;attente impossible");
@@ -469,18 +476,18 @@ class WebPagesTest {
   }
 
   private void damageTheRequests() throws SQLException {
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.execute("UPDATE queued_project SET added_at = 'hier'");
     }
   }
 
-  private SqliteProjectQueue queue() {
-    return application.getBean(SqliteProjectQueue.class);
+  private PostgresProjectQueue queue() {
+    return application.getBean(PostgresProjectQueue.class);
   }
 
-  private Path database() {
-    return home.resolve(".gqs").resolve("queue.db");
+  private Path passwordFile() {
+    return home.resolve(".gqs").resolve("database.password");
   }
 
   private URI address(String path) {

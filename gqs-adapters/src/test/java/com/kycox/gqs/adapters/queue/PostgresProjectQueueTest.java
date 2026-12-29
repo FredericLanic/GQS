@@ -38,7 +38,6 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -54,13 +53,13 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class SqliteProjectQueueTest {
+class PostgresProjectQueueTest {
 
   private static final Instant NOW = Instant.parse("2026-12-25T10:15:30Z");
   private static final RepositoryUrl REPOSITORY = new RepositoryUrl("Owner", "Repo");
@@ -70,20 +69,25 @@ class SqliteProjectQueueTest {
   @TempDir
   private Path folder;
 
-  private Path database() {
-    return folder.resolve("gqs").resolve("queue.db");
+  private TestDatabase database;
+  private DatabaseSettings settings;
+
+  @BeforeEach
+  void createsADatabase() {
+    database = TestDatabase.create();
+    settings = database.settings(folder);
   }
 
-  private SqliteProjectQueue queue() {
-    return new SqliteProjectQueue(database(), Clock.fixed(NOW, ZoneOffset.UTC));
+  private PostgresProjectQueue queue() {
+    return new PostgresProjectQueue(settings, Clock.fixed(NOW, ZoneOffset.UTC));
   }
 
   @Test
-  void keepsTheRequestInAFileCreatedOnFirstUse() throws SQLException {
+  void keepsTheRequestInASchemaCreatedOnFirstUse() throws SQLException {
     QueueAddition addition = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
 
     assertThat(addition).isEqualTo(new QueueAddition(1, false));
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement query = connection.createStatement();
         ResultSet row = query.executeQuery("SELECT owner, name, ref, status, added_at FROM queued_project")) {
       assertThat(row.next()).isTrue();
@@ -210,17 +214,6 @@ class SqliteProjectQueueTest {
   }
 
   @Test
-  void keepsTheRequestsOfTheFirstVersionOfTheDatabase() throws SQLException, IOException {
-    Files.createDirectories(database().getParent());
-    Flyway.configure().dataSource("jdbc:sqlite:" + database(), null, null)
-        .locations("classpath:com/kycox/gqs/adapters/queue/migration").target("1").load().migrate();
-    execute("INSERT INTO queued_project (owner, name, ref, status, added_at) "
-        + "VALUES ('Owner', 'Repo', 'HEAD', 'WAITING', '2026-12-25T10:15:30Z')");
-
-    assertThat(queue().takeNext()).contains(new QueuedProject(1, REPOSITORY, GitRef.DEFAULT_BRANCH));
-  }
-
-  @Test
   void saysARequestIsRunningWhileTheProgramThatTookItLives() {
     queue().add(REPOSITORY, new GitRef("main"));
     queue().takeNext();
@@ -234,7 +227,7 @@ class SqliteProjectQueueTest {
   void saysARequestWaitsAgainOnceTheProgramThatTookItIsDead() throws Exception {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
     Path log = folder.resolve("taker.log");
-    Process taker = startJava(log, QueueTaker.class, database().toString());
+    Process taker = startJava(log, QueueTaker.class, database.url(), settings.passwordFile().toString());
     try {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
       while (!isRunning(1) && taker.isAlive() && System.nanoTime() < deadline) {
@@ -326,16 +319,16 @@ class SqliteProjectQueueTest {
   @Test
   void listsWhileAnotherProgramIsWriting() throws SQLException {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    SqliteProjectQueue reader = queue();
+    PostgresProjectQueue reader = queue();
     reader.findPage(1, 10);
 
-    try (Connection writer = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection writer = database.connect();
         Statement statement = writer.createStatement()) {
-      statement.execute("BEGIN IMMEDIATE");
+      takeTheWriteLock(writer, statement);
 
       assertThat(reader.findPage(1, 10).requests()).hasSize(1);
 
-      statement.execute("ROLLBACK");
+      writer.rollback();
     }
   }
 
@@ -388,7 +381,7 @@ class SqliteProjectQueueTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = {"runner_started_at = '2000-01-01T00:00:00Z'", "runner_pid = -1", "runner_pid = 'abc'",
+  @ValueSource(strings = {"runner_started_at = '2000-01-01T00:00:00Z'", "runner_pid = -1",
       "runner_started_at = 'hier'", "started_at = 'hier'", "started_at = NULL", "runner_started_at = NULL"})
   void saysARequestWaitsWhenItsMarksDoNotPointToALivingProgram(String change) throws SQLException {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
@@ -408,7 +401,7 @@ class SqliteProjectQueueTest {
 
   private static Process startJava(Path log, Class<?> main, String... arguments) throws IOException {
     List<String> command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-        "--enable-native-access=ALL-UNNAMED", "-cp", System.getProperty("java.class.path"), main.getName()));
+        "-cp", System.getProperty("java.class.path"), main.getName()));
     command.addAll(List.of(arguments));
     return new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();
   }
@@ -453,13 +446,13 @@ class SqliteProjectQueueTest {
 
   @Test
   void readsWhileAnotherProgramIsWriting() throws SQLException {
-    SqliteProjectQueue reader = queue();
+    PostgresProjectQueue reader = queue();
     reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
     reader.find(1);
 
-    try (Connection writer = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection writer = database.connect();
         Statement statement = writer.createStatement()) {
-      statement.execute("BEGIN IMMEDIATE");
+      takeTheWriteLock(writer, statement);
       long start = System.nanoTime();
 
       assertThat(reader.find(1)).isPresent();
@@ -467,31 +460,98 @@ class SqliteProjectQueueTest {
 
       // Bien avant les 10 s d'attente : la lecture n'a pas demandé le droit d'écrire.
       assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(5_000);
-      statement.execute("ROLLBACK");
+      writer.rollback();
     }
   }
 
   @Test
-  void findsNothingInTheNewQueueThatReplacesAFileMovedAway() throws IOException {
-    SqliteProjectQueue reader = queue();
+  void createsItsTablesAgainOnceADatabaseWasRecreated() throws SQLException {
+    PostgresProjectQueue reader = queue();
     reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    reader.find(1);
-    Files.delete(database());
+    execute("DROP SCHEMA public CASCADE");
+    execute("CREATE SCHEMA public");
 
+    assertThatThrownBy(() -> reader.find(1)).isInstanceOf(QueueException.class);
     assertThat(reader.find(1)).isEmpty();
   }
 
   @Test
-  void reportsADatabaseThatCannotBeReadWhenFinding() throws IOException {
-    Files.createDirectories(database().getParent());
-    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+  void reportsAWrongPasswordWithoutShowingIt() throws IOException {
+    Files.writeString(settings.passwordFile(), "secret-faux");
 
-    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class);
+    assertThatThrownBy(() -> queue().find(1))
+        .isInstanceOf(QueueException.class)
+        .hasMessageContaining("start-database")
+        .hasMessageNotContaining("SQL State")
+        .satisfies(failure -> assertThat(failure.getMessage()).doesNotContain("secret-faux"));
+  }
+
+  @Test
+  void saysWhichScriptWritesAMissingPassword() throws IOException {
+    Files.delete(settings.passwordFile());
+
+    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class).hasMessageContaining("start-database");
+  }
+
+  @Test
+  void reportsAPasswordFileThatCannotBeRead() throws IOException {
+    Files.delete(settings.passwordFile());
+    Files.createDirectory(settings.passwordFile());
+
+    assertThatThrownBy(() -> queue().find(1))
+        .isInstanceOf(QueueException.class)
+        .hasMessageContaining(settings.passwordFile().toString());
+  }
+
+  @Test
+  void givesUpWritingWhenAnotherProgramKeepsTheLock() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+
+    try (Connection writer = database.connect();
+        Statement statement = writer.createStatement()) {
+      takeTheWriteLock(writer, statement);
+
+      // 55P03 : le verrou n'a pas été obtenu à temps, avant le délai de réponse de la connexion.
+      assertThatThrownBy(() -> queue().remove(1))
+          .isInstanceOf(QueueException.class)
+          .cause().isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
+      writer.rollback();
+    }
+  }
+
+  @Test
+  void recordsAFailureWhoseReasonHoldsANulCharacter() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+
+    queue().recordFailure(1, "avant\0après");
+
+    assertThat(columns("status", "failure")).containsExactly("FAILED", "avantaprès");
+  }
+
+  @Test
+  void neverRemovesARequestThatIsBeingTaken() throws Exception {
+    for (int i = 0; i < 10; i++) {
+      long id = queue().add(REPOSITORY, new GitRef("course" + i)).id();
+      List<Callable<Boolean>> both = List.of(
+          () -> queue().takeNext().isPresent(),
+          () -> queue().remove(id) == RequestRemoval.Outcome.REMOVED);
+
+      try (ExecutorService executor = Executors.newFixedThreadPool(both.size())) {
+        List<Future<Boolean>> results = executor.invokeAll(both);
+        assertThat(results.get(0).get()).isNotEqualTo(results.get(1).get());
+      }
+      execute("DELETE FROM queued_project");
+    }
+  }
+
+  private static void takeTheWriteLock(Connection writer, Statement statement) throws SQLException {
+    writer.setAutoCommit(false);
+    statement.execute("SELECT pg_advisory_xact_lock(" + PostgresProjectQueue.WRITE_LOCK + ")");
   }
 
   @Test
   void refusesARequestWhenTheQueueIsFull() {
-    SqliteProjectQueue bounded = new SqliteProjectQueue(database(), 1);
+    PostgresProjectQueue bounded = new PostgresProjectQueue(settings, 1);
     bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
 
     assertThatThrownBy(() -> bounded.add(REPOSITORY, new GitRef("main")))
@@ -504,7 +564,7 @@ class SqliteProjectQueueTest {
 
   @Test
   void neverExceedsTheMaximumWhenRequestsArriveTogether() throws Exception {
-    SqliteProjectQueue bounded = new SqliteProjectQueue(database(), 3);
+    PostgresProjectQueue bounded = new PostgresProjectQueue(settings, 3);
     List<Callable<Boolean>> requests = new ArrayList<>();
     for (int i = 0; i < 12; i++) {
       GitRef ref = new GitRef("branche" + i);
@@ -521,7 +581,7 @@ class SqliteProjectQueueTest {
     assertThat(accepted).isEqualTo(3);
   }
 
-  private static boolean isAccepted(SqliteProjectQueue queue, GitRef ref) {
+  private static boolean isAccepted(PostgresProjectQueue queue, GitRef ref) {
     try {
       queue.add(REPOSITORY, ref);
       return true;
@@ -531,12 +591,12 @@ class SqliteProjectQueueTest {
   }
 
   @Test
-  void sharesTheFileWithAnotherProgramThatWrites() throws Exception {
+  void sharesTheQueueWithAnotherProgramThatWrites() throws Exception {
     queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
     Path log = folder.resolve("writer.log");
-    Process writer = startJava(log, QueueWriter.class, database().toString(), "20");
+    Process writer = startJava(log, QueueWriter.class, database.url(), settings.passwordFile().toString(), "20");
 
-    SqliteProjectQueue reader = queue();
+    PostgresProjectQueue reader = queue();
     int added = 0;
     try {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
@@ -557,7 +617,7 @@ class SqliteProjectQueueTest {
 
   /** Les colonnes de la première demande. */
   private List<String> columns(String... names) throws SQLException {
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement query = connection.createStatement();
         ResultSet row = query.executeQuery("SELECT * FROM queued_project ORDER BY id")) {
       row.next();
@@ -570,19 +630,9 @@ class SqliteProjectQueueTest {
   }
 
   private void execute(String sql) throws SQLException {
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.executeUpdate(sql);
     }
-  }
-
-  @Test
-  void reportsADatabaseThatCannotBeRead() throws IOException {
-    Files.createDirectories(database().getParent());
-    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
-
-    assertThatThrownBy(() -> queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH))
-        .isInstanceOf(QueueException.class)
-        .hasMessageContaining(database().toString());
   }
 }

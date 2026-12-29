@@ -25,7 +25,7 @@ final class QueueTaker {
   }
 
   public static void main(String[] args) throws InterruptedException {
-    new SqliteProjectQueue(Path.of(args[0])).takeNext();
+    new PostgresProjectQueue(new DatabaseSettings(args[0], "gqs", Path.of(args[1]))).takeNext();
     Thread.sleep(120_000);
   }
 }

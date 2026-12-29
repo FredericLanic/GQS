@@ -50,6 +50,17 @@
       <scope>runtime</scope>
     </dependency>
     <dependency>
+      <groupId>com.kycox.gqs</groupId>
+      <artifactId>gqs-adapters</artifactId>
+      <type>test-jar</type>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.testcontainers</groupId>
+      <artifactId>testcontainers-postgresql</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
       <scope>test</scope>
@@ -94,10 +105,6 @@
               <transformers>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
                   <mainClass>com.kycox.gqs.cli.Launcher</mainClass>
-                  <manifestEntries>
-                    <!-- SQLite charge du code natif : sans cette ligne, Java 25 affiche un avertissement. -->
-                    <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
-                  </manifestEntries>
                 </transformer>
                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
               </transformers>

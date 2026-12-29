@@ -26,7 +26,6 @@ import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.Verdict;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -40,13 +39,22 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Les étapes de l'analyse en cours, dans la file SQLite. */
-class SqliteStepJournalTest {
+/** Les étapes de l'analyse en cours, dans la file PostgreSQL. */
+class PostgresStepJournalTest {
 
   private static final Instant START = Instant.parse("2026-12-29T10:00:00Z");
 
   @TempDir
   private Path folder;
+
+  private TestDatabase database;
+  private DatabaseSettings settings;
+
+  @BeforeEach
+  void createsADatabase() {
+    database = TestDatabase.create();
+    settings = database.settings(folder);
+  }
 
   @BeforeEach
   void takesARequest() {
@@ -164,8 +172,8 @@ class SqliteStepJournalTest {
     assertThat(at(3).findSteps(1)).containsExactly(new StepProgress(AnalysisStep.BUILD, second(2), Optional.empty()));
   }
 
-  private SqliteProjectQueue at(int seconds) {
-    return new SqliteProjectQueue(folder.resolve("queue.db"), Clock.fixed(second(seconds), ZoneOffset.UTC));
+  private PostgresProjectQueue at(int seconds) {
+    return new PostgresProjectQueue(settings, Clock.fixed(second(seconds), ZoneOffset.UTC));
   }
 
   private static Instant second(int seconds) {
@@ -191,6 +199,6 @@ class SqliteStepJournalTest {
   }
 
   private Connection connect() throws SQLException {
-    return DriverManager.getConnection("jdbc:sqlite:" + folder.resolve("queue.db"));
+    return database.connect();
   }
 }

@@ -24,7 +24,8 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import com.kycox.gqs.adapters.home.ApiToken;
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
+import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
@@ -36,7 +37,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Base64;
@@ -64,6 +64,7 @@ class WebApiTest {
   private final JsonMapper mapper = JsonMapper.builder().build();
   private final ListAppender<ILoggingEvent> log = new ListAppender<>();
   private String userHome;
+  private TestDatabase database;
   private Path home;
   private ConfigurableApplicationContext application;
   private int port;
@@ -74,9 +75,13 @@ class WebApiTest {
   @BeforeEach
   void startsTheApi() throws IOException {
     userHome = System.getProperty("user.home");
-    // Sous target, et non un dossier temporaire : Windows garde le code natif de SQLite ouvert jusqu'à la fin des tests.
+    // Sous target, et non un dossier temporaire du système : « mvn clean » l'efface.
     home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
     System.setProperty("user.home", home.toString());
+    database = TestDatabase.create();
+    database.writePassword(passwordFile());
+    System.setProperty("gqs.db.port", Integer.toString(database.port()));
+    System.setProperty("gqs.db.name", database.name());
     application = GqsWebApplication.start("--server.port=0");
     port = ((WebServerApplicationContext) application).getWebServer().getPort();
     recordsTheLog();
@@ -89,6 +94,8 @@ class WebApiTest {
       application.close();
     }
     System.setProperty("user.home", userHome);
+    System.clearProperty("gqs.db.port");
+    System.clearProperty("gqs.db.name");
   }
 
   @Test
@@ -162,7 +169,7 @@ class WebApiTest {
   @Test
   void reportsARequestModifiedOutsideGqs() throws IOException, SQLException {
     add();
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.execute("UPDATE queued_project SET added_at = 'hier'");
     }
@@ -247,7 +254,7 @@ class WebApiTest {
   @Test
   void listsAnUnreadableRequestByItsNumberSoThatItCanBeRemoved() throws IOException, SQLException {
     add();
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.execute("UPDATE queued_project SET added_at = 'hier'");
     }
@@ -273,7 +280,7 @@ class WebApiTest {
   @Test
   void removesAWaitingRequestThatCanNoLongerBeRead() throws IOException, SQLException {
     add();
-    try (Connection connection = DriverManager.getConnection("jdbc:sqlite:" + database());
+    try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.execute("UPDATE queued_project SET added_at = 'hier'");
     }
@@ -426,12 +433,12 @@ class WebApiTest {
 
   @Test
   void hidesThePathOfAQueueItCannotRead() throws IOException {
-    Files.writeString(database(), "ce fichier n'est pas une base SQLite, et il est assez long pour le montrer");
+    Files.writeString(passwordFile(), "faux");
 
     Reply reply = get("/api/analyses/1");
 
     assertError(reply, 503, "QUEUE_UNAVAILABLE");
-    assertThat(reply.body()).doesNotContain("queue.db", "home");
+    assertThat(reply.body()).doesNotContain("jdbc", "home");
   }
 
   @Test
@@ -648,12 +655,12 @@ class WebApiTest {
             && ThrowableProxyUtil.asString(event.getThrowableProxy()).contains(secret));
   }
 
-  private SqliteProjectQueue queue() {
-    return application.getBean(SqliteProjectQueue.class);
+  private PostgresProjectQueue queue() {
+    return application.getBean(PostgresProjectQueue.class);
   }
 
-  private Path database() {
-    return home.resolve(".gqs").resolve("queue.db");
+  private Path passwordFile() {
+    return home.resolve(".gqs").resolve("database.password");
   }
 
   private String host() {

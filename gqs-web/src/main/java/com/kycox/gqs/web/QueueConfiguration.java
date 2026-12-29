@@ -16,8 +16,8 @@
  */
 package com.kycox.gqs.web;
 
-import com.kycox.gqs.adapters.home.GqsHome;
-import com.kycox.gqs.adapters.queue.SqliteProjectQueue;
+import com.kycox.gqs.adapters.queue.DatabaseSettings;
+import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,13 +30,13 @@ class QueueConfiguration {
   private static final int MAXIMUM_WAITING = 100;
 
   @Bean
-  SqliteProjectQueue queue() {
-    return new SqliteProjectQueue(GqsHome.queueFile(), MAXIMUM_WAITING);
+  PostgresProjectQueue queue() {
+    return new PostgresProjectQueue(DatabaseSettings.local(), MAXIMUM_WAITING);
   }
 
   /** Le schéma est mis à jour au démarrage, et une file illisible se voit tout de suite. */
   @Bean
-  ApplicationRunner queueCheck(SqliteProjectQueue queue) {
+  ApplicationRunner queueCheck(PostgresProjectQueue queue) {
     return arguments -> queue.find(0);
   }
 }
