@@ -22,7 +22,10 @@ import org.springframework.boot.web.server.autoconfigure.ServerProperties;
 import org.springframework.boot.web.server.servlet.ConfigurableServletWebServerFactory;
 import org.springframework.stereotype.Component;
 
-/** Sans comptes, l'API n'écoute que ce poste : toute autre adresse demandée empêche le démarrage. */
+/**
+ * Sans comptes, et avec un seul jeton local, l'API n'écoute que ce poste : toute autre adresse demandée empêche le
+ * démarrage.
+ */
 @Component
 class LoopbackOnly implements WebServerFactoryCustomizer<ConfigurableServletWebServerFactory> {
 

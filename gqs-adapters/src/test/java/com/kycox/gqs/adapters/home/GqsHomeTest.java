@@ -24,10 +24,11 @@ import org.junit.jupiter.api.Test;
 class GqsHomeTest {
 
   @Test
-  void keepsTheQueueInTheGqsDirectoryOfTheUser() {
+  void keepsTheQueueAndTheApiTokenInTheGqsDirectoryOfTheUser() {
     Path home = Path.of(System.getProperty("user.home"), ".gqs");
 
     assertThat(GqsHome.directory()).isEqualTo(home);
     assertThat(GqsHome.queueFile()).isEqualTo(home.resolve("queue.db"));
+    assertThat(GqsHome.apiTokenFile()).isEqualTo(home.resolve("api.token"));
   }
 }

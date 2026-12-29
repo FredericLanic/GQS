@@ -32,4 +32,9 @@ public final class GqsHome {
   public static Path queueFile() {
     return directory().resolve("queue.db");
   }
+
+  /** Le jeton local, demandé à chaque appel de l'API web. */
+  public static Path apiTokenFile() {
+    return directory().resolve("api.token");
+  }
 }

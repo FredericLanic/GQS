@@ -25,10 +25,8 @@ import java.util.List;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Refuse, avant de rien lire, ce qu'une page web ouverte sur ce poste pourrait envoyer : un nom d'hôte qui n'est pas
@@ -36,13 +34,16 @@ import tools.jackson.databind.json.JsonMapper;
  * (CORS) n'est accordé.
  */
 @Component
-@Order(Ordered.HIGHEST_PRECEDENCE)
+@Order(LocalRequestsOnly.ORDER)
 class LocalRequestsOnly extends OncePerRequestFilter {
 
-  private final JsonMapper mapper;
+  /** Avant tout autre contrôle, celui du jeton compris. */
+  static final int ORDER = Ordered.HIGHEST_PRECEDENCE;
 
-  LocalRequestsOnly(JsonMapper mapper) {
-    this.mapper = mapper;
+  private final RefusalWriter refusals;
+
+  LocalRequestsOnly(RefusalWriter refusals) {
+    this.refusals = refusals;
   }
 
   @Override
@@ -53,7 +54,7 @@ class LocalRequestsOnly extends OncePerRequestFilter {
     if (isLocal(request)) {
       chain.doFilter(request, response);
     } else {
-      refuse(response);
+      refusals.write(response, ErrorCode.FORBIDDEN_ORIGIN);
     }
   }
 
@@ -64,11 +65,5 @@ class LocalRequestsOnly extends OncePerRequestFilter {
     return host != null
         && List.of("127.0.0.1:" + port, "localhost:" + port).contains(host)
         && (origin == null || origin.equals("http://" + host));
-  }
-
-  private void refuse(HttpServletResponse response) throws IOException {
-    response.setStatus(ErrorCode.FORBIDDEN_ORIGIN.status().value());
-    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-    mapper.writeValue(response.getOutputStream(), ErrorCode.FORBIDDEN_ORIGIN.body());
   }
 }
