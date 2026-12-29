@@ -51,13 +51,9 @@ class PostgresStepJournalTest {
   private DatabaseSettings settings;
 
   @BeforeEach
-  void createsADatabase() {
+  void takesARequestInANewDatabase() {
     database = TestDatabase.create();
     settings = database.settings(folder);
-  }
-
-  @BeforeEach
-  void takesARequest() {
     at(0).add(new RepositoryUrl("owner", "repo"), GitRef.DEFAULT_BRANCH);
     at(0).takeNext();
   }
