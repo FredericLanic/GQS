@@ -19,6 +19,8 @@ package com.kycox.gqs.adapters.queue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
+import com.kycox.gqs.adapters.database.GqsDatabase;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ListedRequest;
@@ -546,7 +548,7 @@ class PostgresProjectQueueTest {
 
   private static void takeTheWriteLock(Connection writer, Statement statement) throws SQLException {
     writer.setAutoCommit(false);
-    statement.execute("SELECT pg_advisory_xact_lock(" + PostgresProjectQueue.WRITE_LOCK + ")");
+    statement.execute("SELECT pg_advisory_xact_lock(" + GqsDatabase.WRITE_LOCK + ")");
   }
 
   @Test

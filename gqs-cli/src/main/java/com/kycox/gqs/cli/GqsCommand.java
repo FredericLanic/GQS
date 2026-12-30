@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.docker.DockerLeftovers;
 import com.kycox.gqs.adapters.git.CloneLimits;
@@ -24,7 +25,6 @@ import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
-import com.kycox.gqs.adapters.queue.DatabaseSettings;
 import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;

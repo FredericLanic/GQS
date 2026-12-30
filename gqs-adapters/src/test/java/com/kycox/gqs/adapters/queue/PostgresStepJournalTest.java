@@ -18,6 +18,7 @@ package com.kycox.gqs.adapters.queue;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
