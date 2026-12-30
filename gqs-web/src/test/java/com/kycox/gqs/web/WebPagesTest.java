@@ -168,7 +168,7 @@ class WebPagesTest {
   }
 
   @Test
-  void showsTheStepsOfARunningRequestUntilItsResult() throws Exception {
+  void keepsTheStepsOfARunningRequestAfterItsResult() throws Exception {
     add("main");
     queue().takeNext();
     queue().startStep(1, AnalysisStep.CLONE);
@@ -178,7 +178,8 @@ class WebPagesTest {
         "<dt>Clone du dépôt</dt>", "<dd>a duré ", "<dt>Bac à sable : build et tests</dt>", "<dd>en cours depuis ");
 
     queue().recordFailure(1, "Dépôt introuvable");
-    assertThat(get("/analyses/1").body()).doesNotContain("Étapes", "Clone du dépôt");
+    assertThat(get("/analyses/1").body()).contains("<h2>Étapes</h2>", "<dd>a duré ", "<dd>durée inconnue")
+        .doesNotContain("en cours depuis");
   }
 
   @ParameterizedTest
@@ -192,6 +193,18 @@ class WebPagesTest {
         .contains("<span class=\"state " + cssClass + "\">" + text + "</span>", COMMIT.value(), "Terminée",
             "href=\"/api/analyses/1\"")
         .doesNotContain(REFRESH);
+  }
+
+  @Test
+  void showsTheStepsOfAJudgedRequestBelowItsChecks() throws Exception {
+    add("main");
+    queue().takeNext();
+    queue().startStep(1, AnalysisStep.SONAR);
+    queue().finishStep(1);
+    judge("", COMMIT);
+
+    assertThat(get("/analyses/1").body())
+        .containsSubsequence("Contrôles</h2>", "<h2>Étapes</h2>", "<dt>Analyse Sonar</dt>", "<dd>a duré ");
   }
 
   @Test

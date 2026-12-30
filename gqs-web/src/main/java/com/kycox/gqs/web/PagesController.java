@@ -19,6 +19,7 @@ package com.kycox.gqs.web;
 import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import java.time.Instant;
@@ -73,12 +74,15 @@ class PagesController {
     return "request";
   }
 
-  /** Rien si la demande lue n'était pas en cours : le worker a pu la prendre depuis, et la page se contredirait. */
+  /** Rien si la demande lue attendait : le worker a pu la prendre depuis, et la page se contredirait. */
   private List<StepView> steps(TrackedRequest request) {
-    if (!(request.state() instanceof RequestState.Running)) {
+    if (request.state() instanceof RequestState.Waiting) {
       return List.of();
     }
-    return StepView.describeAll(requests.findSteps(request.id()), Instant.now());
+    List<StepProgress> steps = requests.findSteps(request.id());
+    return request.state() instanceof RequestState.Running
+        ? StepView.describeRunning(steps, Instant.now())
+        : StepView.describeAfterTheResult(steps);
   }
 
   /** Demande confirmation, sans rien supprimer : c'est le bouton de cette page qui le fait. */

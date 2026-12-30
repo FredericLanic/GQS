@@ -331,7 +331,8 @@ class ProcessCommandTest {
     assertThat(during).extracting(StepProgress::step)
         .containsExactly(AnalysisStep.CLONE, AnalysisStep.SONAR, AnalysisStep.SECRETS);
     assertThat(during).extracting(step -> step.finishedAt().isPresent()).containsExactly(true, true, false);
-    assertThat(queue.findSteps(1)).isEmpty();
+    assertThat(queue.findSteps(1)).hasSizeGreaterThan(during.size())
+        .allMatch(step -> step.finishedAt().isPresent());
   }
 
   @Test

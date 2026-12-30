@@ -52,15 +52,6 @@
       <dd th:text="${request.finishedAt()}"></dd>
     </th:block>
   </dl>
-  <th:block th:unless="${steps.isEmpty()}">
-    <h2>Étapes</h2>
-    <dl class="steps">
-      <th:block th:each="step : ${steps}">
-        <dt th:text="${step.name()}"></dt>
-        <dd th:text="${step.progress()}"></dd>
-      </th:block>
-    </dl>
-  </th:block>
   <p th:if="${request.commit() != null and verdict == null}">Le détail de ce verdict n'est pas lisible.</p>
   <th:block th:if="${verdict}">
     <h2 id="checks">Contrôles</h2>
@@ -88,6 +79,15 @@
       <th:block th:each="measure : ${verdict.measures()}">
         <dt th:text="${measure.name()}"></dt>
         <dd th:text="${measure.value()}"></dd>
+      </th:block>
+    </dl>
+  </th:block>
+  <th:block th:unless="${steps.isEmpty()}">
+    <h2>Étapes</h2>
+    <dl class="steps">
+      <th:block th:each="step : ${steps}">
+        <dt th:text="${step.name()}"></dt>
+        <dd th:text="${step.progress()}"></dd>
       </th:block>
     </dl>
   </th:block>

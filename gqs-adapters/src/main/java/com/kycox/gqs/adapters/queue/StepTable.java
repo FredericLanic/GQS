@@ -28,7 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-/** La table des étapes de l'analyse en cours. Chaque appel travaille dans la connexion, et la transaction, de la file. */
+/** La table des étapes des analyses. Chaque appel travaille dans la connexion, et la transaction, de la file. */
 final class StepTable {
 
   /** Seul le programme qui a pris la demande, et ne l'a pas rendue, peut y noter une étape. */

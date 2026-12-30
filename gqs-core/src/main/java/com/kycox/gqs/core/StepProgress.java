@@ -20,9 +20,10 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Où en est une étape d'une analyse en cours.
+ * Où en est une étape d'une analyse.
  *
- * @param finishedAt vide tant que l'étape dure ; une étape finie n'est pas forcément réussie
+ * @param finishedAt vide tant que l'étape dure, ou si sa fin n'a pas pu être notée ; une étape finie n'est pas forcément
+ *     réussie
  */
 public record StepProgress(AnalysisStep step, Instant startedAt, Optional<Instant> finishedAt) {
 }

@@ -161,26 +161,46 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     return reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
   }
 
-  /** Des étapes d'avant la prise viennent d'une analyse arrêtée brutalement : elles ne sont pas montrées. */
+  /**
+   * Des étapes d'avant la prise viennent d'une analyse arrêtée brutalement : elles ne sont pas montrées, pas plus que
+   * celles d'une demande dont on ne sait pas quand elle a été prise.
+   */
   @Override
   public List<StepProgress> findSteps(long id) {
     return reading(connection -> {
-      if (!(findPending(connection, id) instanceof RequestState.Running running)) {
+      Optional<Instant> taken = takenAt(connection, id);
+      if (taken.isEmpty()) {
         return List.of();
       }
       return StepTable.find(connection, id).stream()
-          .filter(step -> !step.startedAt().isBefore(running.startedAt()))
+          .filter(step -> !step.startedAt().isBefore(taken.get()))
           .toList();
     });
   }
 
-  /** L'état d'une demande sans résultat ; en attente si elle est terminée ou inconnue. */
-  private static RequestState findPending(Connection connection, long id) throws SQLException {
+  /** Quand la demande dont les étapes se montrent a été prise : en cours ou terminée. */
+  private static Optional<Instant> takenAt(Connection connection, long id) throws SQLException {
     try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
       query.setLong(1, id);
       try (ResultSet found = query.executeQuery()) {
-        return found.next() && "WAITING".equals(found.getString("status")) ? pending(found) : new RequestState.Waiting();
+        if (!found.next()) {
+          return Optional.empty();
+        }
+        if (!"WAITING".equals(found.getString("status"))) {
+          return readableInstant(found.getString("started_at"));
+        }
+        return pending(found) instanceof RequestState.Running running
+            ? Optional.of(running.startedAt())
+            : Optional.empty();
       }
+    }
+  }
+
+  private static Optional<Instant> readableInstant(String value) {
+    try {
+      return Optional.ofNullable(value).map(Instant::parse);
+    } catch (DateTimeParseException damaged) {
+      return Optional.empty();
     }
   }
 
@@ -473,7 +493,6 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       throw new QueueException("La demande n° " + id + " n'est plus en attente : son résultat n'est pas enregistré.",
           null);
     }
-    StepTable.deleteAll(connection, id);
     return finished;
   }
 

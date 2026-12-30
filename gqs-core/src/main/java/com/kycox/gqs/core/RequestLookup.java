@@ -41,8 +41,8 @@ public interface RequestLookup {
   RequestPage findPage(int number, int size);
 
   /**
-   * Les étapes commencées de l'analyse en cours, dans l'ordre. Vide si la demande n'est pas en cours. Une étape abîmée est
-   * ignorée. Lève une {@link QueueException} si la file ne peut pas être lue.
+   * Les étapes commencées de l'analyse, en cours ou terminée, dans l'ordre. Vide si la demande attend, ou si l'heure de
+   * sa prise est inconnue. Une étape abîmée est ignorée. Lève une {@link QueueException} si la file ne peut pas être lue.
    */
   List<StepProgress> findSteps(long id);
 }
