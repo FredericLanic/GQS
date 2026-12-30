@@ -20,7 +20,7 @@ Ajouter un dépôt et supprimer une demande en attente depuis les pages, sans pa
 - Build complet (`mvnw -T 2 verify`, 29/12/2026, Windows) : réussi, 898 tests, 0 échec, 6 sautés ; seuils de couverture
   atteints. Ensuite, seule la couleur du message de refus a changé (`style.css`).
 - Relecture `gqs-reviewer` : rien de bloquant ; remarques reprises, sauf une : le navigateur refuse `GitHub.com` écrit avec
-  des majuscules, que l'API accepte.
+  des majuscules, que l'API accepte (corrigé le 30/12/2026).
 - Vrai jar, sur une file d'essai, dans un navigateur : adresse mal écrite, référence refusée, ajout, annulation,
   suppression, demande illisible, écran étroit, thème sombre. Le navigateur envoie bien `Origin`.
 - Pour cet essai, un relais local ajoutait le jeton, sans changer `Host` ni `Origin`.
