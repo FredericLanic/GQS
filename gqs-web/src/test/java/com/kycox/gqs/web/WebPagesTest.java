@@ -45,6 +45,8 @@ import java.sql.Statement;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -459,6 +461,17 @@ class WebPagesTest {
 
     assertThat(send(request).statusCode()).isEqualTo(401);
     assertThat(queue().find(1)).isPresent();
+  }
+
+  /** Le navigateur ne doit pas refuser une adresse que GQS accepte, comme une écrite avec des majuscules. */
+  @ParameterizedTest
+  @CsvSource({"https://github.com/owner/repo,true", "https://GitHub.com/owner/repo/,true",
+      "HTTPS://GITHUB.COM/owner/repo,true", "https://gitlab.com/owner/repo,false", "http://github.com/owner/repo,false"})
+  void letsTheBrowserSendTheAddressesThatGqsAccepts(String address, boolean sent) throws Exception {
+    Matcher field = Pattern.compile("pattern=\"([^\"]+)\"").matcher(get("/analyses").body());
+
+    assertThat(field.find()).isTrue();
+    assertThat(address.matches(field.group(1))).isEqualTo(sent);
   }
 
   private void add(String ref) {

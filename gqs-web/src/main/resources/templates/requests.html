@@ -28,7 +28,7 @@
     <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
     <label>Dépôt GitHub public
       <input type="url" name="url" required maxlength="200" placeholder="https://github.com/auteur/depot"
-          pattern="https://github\.com/[^\/]+/[^\/]+/?" title="https://github.com/auteur/depot"></label>
+          pattern="[Hh][Tt][Tt][Pp][Ss]://[Gg][Ii][Tt][Hh][Uu][Bb]\.[Cc][Oo][Mm]/[^\/]+/[^\/]+/?" title="https://github.com/auteur/depot"></label>
     <label>Branche, étiquette ou commit (facultatif)
       <input type="text" name="ref" maxlength="255" placeholder="branche par défaut" autocapitalize="none"
           spellcheck="false"></label>
