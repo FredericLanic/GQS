@@ -73,6 +73,7 @@ public final class MavenBuildRecipe implements BuildRecipe {
     }
     BuildStep verify = verify(project);
     StepResult verified = session.run(verify);
+    // La page web nomme les étapes d'après cet ordre (D71) : un téléchargement ne suit qu'un build en échec.
     for (int fetches = 0; fetches < MAXIMUM_FETCHES && !verified.succeeded(); fetches++) {
       Optional<BuildStep> fetch = fetchOfTheMissingArtifact(verified);
       if (fetch.isEmpty()) {

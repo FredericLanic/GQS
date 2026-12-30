@@ -78,8 +78,7 @@ class PagesController {
     if (!(request.state() instanceof RequestState.Running)) {
       return List.of();
     }
-    Instant now = Instant.now();
-    return requests.findSteps(request.id()).stream().map(step -> StepView.of(step, now)).toList();
+    return StepView.describeAll(requests.findSteps(request.id()), Instant.now());
   }
 
   /** Demande confirmation, sans rien supprimer : c'est le bouton de cette page qui le fait. */
