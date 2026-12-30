@@ -982,7 +982,7 @@ class GqsCommandTest {
     CommandLine command = GqsCommand.commandLine(new Adapters(source, detector, sandbox, recipe, analyser, new SecurityScanners(secretScanner, libraryScanner, codeScanner), directories, notice -> {
           interruption = Interruption.watch(notice);
           return interruption;
-        }, new PostgresProjectQueue(TestDatabase.emptied().settings(parent)), new ForbiddenJournal(), new AnalysisLock(parent.resolve("analyse.lock")), () -> requestedBeforeCleanup.add(requestedRefs.size()), WatchPauses.DEFAULTS))
+        }, new PostgresProjectQueue(TestDatabase.emptied().settings(parent)), new ForbiddenJournal(), new AnalysisLock(parent.resolve("analyse.lock")), () -> requestedBeforeCleanup.add(requestedRefs.size()), WatchPauses.DEFAULTS, null))
         .setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
     return command.execute(arguments);

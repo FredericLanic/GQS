@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.AccountException;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.ProjectDetectionException;
 import com.kycox.gqs.core.QueueException;
@@ -25,7 +26,7 @@ import java.io.PrintWriter;
 
 /**
  * Les échecs prévus : un dépôt impossible à récupérer, un projet non pris en charge, un bac à sable ou Sonar en panne, une
- * file d'attente illisible. Ils s'annoncent simplement ; toute autre erreur est un défaut de GQS et garde sa pile d'appels.
+ * file d'attente illisible, des comptes impossibles à écrire. Ils s'annoncent simplement ; toute autre erreur est un défaut de GQS et garde sa pile d'appels.
  */
 final class ExpectedFailures {
 
@@ -34,7 +35,8 @@ final class ExpectedFailures {
 
   static boolean include(Exception error) {
     return error instanceof RepositoryFetchException || error instanceof ProjectDetectionException
-        || error instanceof SandboxException || error instanceof AnalysisException || error instanceof QueueException;
+        || error instanceof SandboxException || error instanceof AnalysisException
+        || error instanceof QueueException || error instanceof AccountException;
   }
 
   static void print(Exception error, PrintWriter err) {
