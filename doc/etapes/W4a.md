@@ -26,4 +26,5 @@ Pouvoir enregistrer un compte, avec son rôle et l'empreinte de son mot de passe
   couverture atteints.
 - Relecture `gqs-reviewer` : remarques reprises avant ce build.
 - Jar final : `create-admin` sans terminal est refusé (code 2), et l'empreinte Argon2 se calcule.
-- **Pas encore essayé** : saisir un mot de passe dans un vrai terminal et créer un compte avec le vrai jar.
+- Essai réel (31/12/2026, PowerShell, vrai jar, base jetable) : mot de passe trop court et saisies différentes
+  refusés, compte administrateur créé, nom déjà pris refusé.
