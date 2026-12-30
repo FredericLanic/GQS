@@ -143,6 +143,7 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
   pannes, regarder d'abord si l'arrêt est demandé, avant de trier entre panne et défaut (W2e).
 - Le bac à sable de GQS n'a pas Docker : un test qui lance un conteneur y échoue. PG2 a ainsi empêché GQS de s'analyser lui-même (D69).
 - Un contrôle requis par la protection d'une branche doit être publié sur toute PR : un workflow filtré par chemins la laisse en attente, et un job sauté compte comme réussi. On saute donc des étapes, pas le job, et seulement quand la PR vise `develop` : une PR redirigée garde les contrôles de son ancienne base (D67).
+- Règle CodeQL de `develop` (D72) : tant que l'analyse `java-kotlin` n'a pas rendu son résultat, GitHub bloque la fusion (« still expecting 1 result »). Il suffit d'attendre.
 
 ## Pile technique
 
