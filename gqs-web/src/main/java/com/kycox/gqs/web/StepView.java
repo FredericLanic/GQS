@@ -22,18 +22,32 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
-/** Une étape d'une analyse en cours, prête à afficher. */
+/** Une étape d'une analyse, prête à afficher. */
 record StepView(String name, String progress) {
 
   /**
-   * Les étapes, dans l'ordre où elles ont commencé. La recette Maven ne retélécharge qu'après un build auquel il manquait
-   * une dépendance : la place d'une étape dans la liste le dit. Une étape que la file n'a pas pu noter fausse ce
-   * libellé, sans effet sur le verdict.
+   * Les étapes d'une analyse en cours, dans l'ordre où elles ont commencé.
    *
    * @param now l'heure de la lecture, pour l'étape qui dure encore
    */
-  static List<StepView> describeAll(List<StepProgress> steps, Instant now) {
+  static List<StepView> describeRunning(List<StepProgress> steps, Instant now) {
+    return describe(steps, step -> "en cours depuis " + format(step.startedAt(), now));
+  }
+
+  /** Les étapes d'une analyse qui a son résultat : la fin d'une étape a pu ne pas être notée, et elle ne dure plus. */
+  static List<StepView> describeAfterTheResult(List<StepProgress> steps) {
+    return describe(steps, step -> "durée inconnue");
+  }
+
+  /**
+   * La recette Maven ne retélécharge qu'après un build auquel il manquait une dépendance : la place d'une étape dans la
+   * liste le dit. Une étape que la file n'a pas pu noter fausse ce libellé, sans effet sur le verdict.
+   *
+   * @param unfinished ce qu'on dit d'une étape restée sans fin
+   */
+  private static List<StepView> describe(List<StepProgress> steps, Function<StepProgress, String> unfinished) {
     List<StepView> views = new ArrayList<>();
     int attempts = 0;
     for (int index = 0; index < steps.size(); index++) {
@@ -42,7 +56,7 @@ record StepView(String name, String progress) {
         attempts++;
       }
       BuildPlace place = new BuildPlace(attempts, isFetch(steps, index + 1));
-      views.add(new StepView(name(step.step(), place), progress(step, now)));
+      views.add(new StepView(name(step.step(), place), progress(step, unfinished)));
     }
     return List.copyOf(views);
   }
@@ -60,10 +74,10 @@ record StepView(String name, String progress) {
   private record BuildPlace(int attempts, boolean fetchFollows) {
   }
 
-  private static String progress(StepProgress step, Instant now) {
+  private static String progress(StepProgress step, Function<StepProgress, String> unfinished) {
     return step.finishedAt()
         .map(end -> "a duré " + format(step.startedAt(), end))
-        .orElseGet(() -> "en cours depuis " + format(step.startedAt(), now));
+        .orElseGet(() -> unfinished.apply(step));
   }
 
   private static String name(AnalysisStep step, BuildPlace place) {

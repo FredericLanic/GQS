@@ -37,7 +37,7 @@ class StepViewTest {
   void saysHowLongAStepLasted(int seconds, String duration) {
     StepProgress step = new StepProgress(AnalysisStep.BUILD, START, Optional.of(START.plusSeconds(seconds)));
 
-    assertThat(StepView.describeAll(List.of(step), START.plusSeconds(9999)))
+    assertThat(StepView.describeRunning(List.of(step), START.plusSeconds(9999)))
         .containsExactly(new StepView("Bac à sable : build et tests", "a duré " + duration));
   }
 
@@ -45,8 +45,24 @@ class StepViewTest {
   void saysSinceWhenAStepLasts() {
     StepProgress step = new StepProgress(AnalysisStep.SONAR, START, Optional.empty());
 
-    assertThat(StepView.describeAll(List.of(step), START.plusSeconds(42)))
+    assertThat(StepView.describeRunning(List.of(step), START.plusSeconds(42)))
         .containsExactly(new StepView("Analyse Sonar", "en cours depuis 42 s"));
+  }
+
+  @Test
+  void givesNoDurationToAStepLeftOpenByAFinishedAnalysis() {
+    StepProgress step = new StepProgress(AnalysisStep.SONAR, START, Optional.empty());
+
+    assertThat(StepView.describeAfterTheResult(List.of(step)))
+        .containsExactly(new StepView("Analyse Sonar", "durée inconnue"));
+  }
+
+  @Test
+  void keepsHowLongAStepLastedAfterTheResult() {
+    StepProgress step = new StepProgress(AnalysisStep.BUILD, START, Optional.of(START.plusSeconds(42)));
+
+    assertThat(StepView.describeAfterTheResult(List.of(step)))
+        .containsExactly(new StepView("Bac à sable : build et tests", "a duré 42 s"));
   }
 
   @Test
@@ -75,6 +91,6 @@ class StepViewTest {
     List<StepProgress> started = Arrays.stream(steps)
         .map(step -> new StepProgress(step, START, Optional.empty()))
         .toList();
-    return StepView.describeAll(started, START).stream().map(StepView::name).toList();
+    return StepView.describeRunning(started, START).stream().map(StepView::name).toList();
   }
 }

@@ -39,7 +39,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-/** Les étapes de l'analyse en cours, dans la file PostgreSQL. */
+/** Les étapes des analyses, dans la file PostgreSQL. */
 class PostgresStepJournalTest {
 
   private static final Instant START = Instant.parse("2026-12-29T10:00:00Z");
@@ -92,23 +92,34 @@ class PostgresStepJournalTest {
   }
 
   @Test
-  void forgetsTheStepsOfAJudgedRequest() throws SQLException {
+  void keepsTheStepsOfAJudgedRequest() {
     at(1).startStep(1, AnalysisStep.CLONE);
+    at(2).finishStep(1);
 
-    at(2).recordVerdict(1, new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2"), Verdict.REJECTED, "{}");
+    at(3).recordVerdict(1, new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2"), Verdict.REJECTED, "{}");
 
-    assertThat(at(3).findSteps(1)).isEmpty();
-    assertThat(storedSteps()).isZero();
+    assertThat(at(4).findSteps(1)).containsExactly(finished(AnalysisStep.CLONE, 1, 2));
   }
 
   @Test
-  void forgetsTheStepsOfAFailedRequest() throws SQLException {
+  void keepsTheStepsOfAFailedRequest() {
     at(1).startStep(1, AnalysisStep.CLONE);
 
     at(2).recordFailure(1, "Dépôt introuvable");
 
+    assertThat(at(3).findSteps(1))
+        .containsExactly(new StepProgress(AnalysisStep.CLONE, second(1), Optional.empty()));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"started_at = NULL", "started_at = 'hier'"})
+  void hidesTheStepsOfAFinishedRequestThatWasTakenAtAnUnknownTime(String change) throws SQLException {
+    at(1).startStep(1, AnalysisStep.CLONE);
+    at(2).recordFailure(1, "Dépôt introuvable");
+
+    execute("UPDATE queued_project SET " + change);
+
     assertThat(at(3).findSteps(1)).isEmpty();
-    assertThat(storedSteps()).isZero();
   }
 
   @Test
