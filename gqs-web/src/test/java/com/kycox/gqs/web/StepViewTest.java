@@ -22,6 +22,7 @@ import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.StepProgress;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -36,22 +37,44 @@ class StepViewTest {
   void saysHowLongAStepLasted(int seconds, String duration) {
     StepProgress step = new StepProgress(AnalysisStep.BUILD, START, Optional.of(START.plusSeconds(seconds)));
 
-    assertThat(StepView.of(step, START.plusSeconds(9999)))
-        .isEqualTo(new StepView("Bac à sable : build et tests", "a duré " + duration));
+    assertThat(StepView.describeAll(List.of(step), START.plusSeconds(9999)))
+        .containsExactly(new StepView("Bac à sable : build et tests", "a duré " + duration));
   }
 
   @Test
   void saysSinceWhenAStepLasts() {
     StepProgress step = new StepProgress(AnalysisStep.SONAR, START, Optional.empty());
 
-    assertThat(StepView.of(step, START.plusSeconds(42)))
-        .isEqualTo(new StepView("Analyse Sonar", "en cours depuis 42 s"));
+    assertThat(StepView.describeAll(List.of(step), START.plusSeconds(42)))
+        .containsExactly(new StepView("Analyse Sonar", "en cours depuis 42 s"));
   }
 
   @Test
   void givesEachStepItsOwnName() {
     assertThat(Arrays.stream(AnalysisStep.values())
-        .map(step -> StepView.of(new StepProgress(step, START, Optional.empty()), START).name()))
+        .map(step -> names(step).getFirst()))
         .doesNotHaveDuplicates().hasSize(AnalysisStep.values().length);
+  }
+
+  @Test
+  void tellsAFirstBuildFromTheOnesAfterAMissingDependency() {
+    assertThat(names(AnalysisStep.CLONE, AnalysisStep.DEPENDENCIES, AnalysisStep.BUILD, AnalysisStep.DEPENDENCIES,
+        AnalysisStep.BUILD, AnalysisStep.DEPENDENCIES, AnalysisStep.BUILD, AnalysisStep.SONAR))
+        .containsExactly(
+            "Clone du dépôt",
+            "Bac à sable : dépendances et compilation",
+            "Bac à sable : build et tests : dépendance manquante",
+            "Bac à sable : téléchargement d'une dépendance manquante",
+            "Bac à sable : build et tests (2e essai) : dépendance manquante",
+            "Bac à sable : téléchargement d'une dépendance manquante",
+            "Bac à sable : build et tests (3e essai)",
+            "Analyse Sonar");
+  }
+
+  private static List<String> names(AnalysisStep... steps) {
+    List<StepProgress> started = Arrays.stream(steps)
+        .map(step -> new StepProgress(step, START, Optional.empty()))
+        .toList();
+    return StepView.describeAll(started, START).stream().map(StepView::name).toList();
   }
 }
