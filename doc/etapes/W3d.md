@@ -12,6 +12,8 @@ Savoir où en est une analyse en cours sans regarder le terminal du worker.
   nom d'une liste fermée est écrit, jamais le log du dépôt analysé.
 - Les étapes sont effacées quand la demande est prise, rendue, terminée ou supprimée.
 - Une demande en attente donne la commande complète du worker, pour le système de ce poste (`WorkerCommand`) ; le README aussi.
+- Après l'essai réel (D71) : un build auquel il manquait une dépendance, son téléchargement et les essais suivants sont
+  nommés comme tels.
 
 ## Vérifications
 - Build complet (`mvnw -T 2 verify`, 29/12/2026, Windows) : réussi, 972 tests, 0 échec, 6 sautés ; seuils de couverture
@@ -20,11 +22,15 @@ Savoir où en est une analyse en cours sans regarder le terminal du worker.
 - Vrais jars `gqs-web.jar` et `gqs.jar`, dans un navigateur, sur une file d'essai : un petit programme joue le worker (sans
   Docker ni Sonar) et note trois étapes. Page en cours, demande en attente avec la commande, écran étroit en thème sombre
   (colonne des durées corrigée après ce premier regard), puis demande rendue : « En attente », sans étapes.
-- Pas essayé : un vrai `gqs process` avec Docker et Sonar, ni un `Ctrl+C` en plein build ; les tests couvrent les deux avec
-  de faux outils.
+- Build complet après D71 (`mvnw -T 2 verify` sur une copie du code, 30/12/2026, Windows) : réussi, 978 tests, 0 échec,
+  6 sautés.
+- Essai réel du 30/12/2026 (`gqs process --watch`, Docker, Sonar) sur GQS : étapes suivies dans la page, verdict obtenu.
+- Cet essai montrait encore les anciens libellés : les nouveaux (D71) n'ont été vus que par les tests.
+- Pas essayé : un `Ctrl+C` en plein build ; les tests le couvrent avec de faux outils.
 
 ## Limites
-- La page ne dit pas si une étape finie a réussi : le résultat le dira.
+- Si la file n'a pas pu noter une étape, le libellé « dépendance manquante » ou le numéro de l'essai peuvent être faux.
+- La page ne dit pas si une étape finie a réussi (le résultat le dira), sauf pour un build suivi d'un nouveau téléchargement.
 - Entre deux étapes (création du bac à sable, copie des classes), aucune n'est « en cours ».
 - Les durées ne sont pas gardées après le résultat, et l'API ne les donne pas.
 - Si un autre programme garde la file verrouillée, chaque note attend une dizaine de secondes, puis l'analyse continue.
