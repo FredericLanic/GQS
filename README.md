@@ -273,8 +273,8 @@ se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s
 demande en attente se supprime depuis sa page (depuis la liste si elle est illisible), après une page de confirmation.
 La page d'une demande en cours montre les étapes commencées (clone, bac à sable, Sonar, contrôles) et leur durée ; une étape
 finie n'est pas forcément réussie. Quand un build échoue parce qu'il manque une dépendance, la page le dit, montre son
-téléchargement et numérote l'essai suivant. Les étapes disparaissent avec le résultat. Un `gqs.jar` construit avant cet
-affichage n'en note aucune.
+téléchargement et numérote l'essai suivant. Les étapes restent après le résultat (sous les contrôles d'une demande jugée).
+Reconstruire `gqs.jar` : un ancien n'en note aucune, ou les efface au résultat.
 La page d'une demande jugée explique son verdict : les contrôles, ce qui bloque d'abord, puis les mesures de Sonar ; le
 rapport JSON reste en lien. Si ce rapport est abîmé ou contredit la file, la page garde le verdict et dit que son détail n'est
 pas lisible. Les formulaires sont faits pour un navigateur : ils exigent l'en-tête `Origin` ; un programme utilise l'API.
