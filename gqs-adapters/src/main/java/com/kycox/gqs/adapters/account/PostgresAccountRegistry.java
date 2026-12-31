@@ -42,8 +42,7 @@ public final class PostgresAccountRegistry implements AccountRegistry {
   private final Clock clock = Clock.systemUTC();
 
   public PostgresAccountRegistry(DatabaseSettings settings) {
-    this.database = new GqsDatabase(settings,
-        (detail, cause) -> new AccountException("Comptes impossibles à lire ou à écrire : " + detail, cause));
+    this.database = AccountDatabase.of(settings);
   }
 
   @Override

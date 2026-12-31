@@ -18,19 +18,13 @@ package com.kycox.gqs.adapters.home;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.WritableByteChannel;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.nio.file.attribute.FileAttribute;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.security.SecureRandom;
 import java.util.Base64;
-import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -69,18 +63,8 @@ public final class ApiToken {
     byte[] random = new byte[RANDOM_BYTES];
     RANDOM.nextBytes(random);
     String value = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
-    try (WritableByteChannel channel = Files.newByteChannel(file,
-        Set.of(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), readableByItsOwnerOnly(file))) {
-      channel.write(ByteBuffer.wrap(value.getBytes(StandardCharsets.US_ASCII)));
-    }
+    OwnerOnlyFile.create(file, value);
     return new ApiToken(value);
-  }
-
-  /** Sous Windows, le fichier hérite des droits du dossier personnel, déjà fermé aux autres comptes. */
-  private static FileAttribute<?>[] readableByItsOwnerOnly(Path file) {
-    return file.getFileSystem().supportedFileAttributeViews().contains("posix")
-        ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
-        : new FileAttribute<?>[0];
   }
 
   private static ApiToken read(Path file) {
