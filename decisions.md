@@ -144,6 +144,9 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
   pannes, regarder d'abord si l'arrêt est demandé, avant de trier entre panne et défaut (W2e).
 - Le bac à sable de GQS n'a pas Docker : un test qui lance un conteneur y échoue. PG2 a ainsi empêché GQS de s'analyser lui-même (D69).
 - Un contrôle requis par la protection d'une branche doit être publié sur toute PR : un workflow filtré par chemins la laisse en attente, et un job sauté compte comme réussi. On saute donc des étapes, pas le job, et seulement quand la PR vise `develop` : une PR redirigée garde les contrôles de son ancienne base (D67).
+- Essayer une commande qui écrit en base avant la fusion de sa PR : sur une base jetable (`"-Dgqs.db.name=…"` avant `-jar`,
+  entre guillemets sous PowerShell). Toute commande qui lit la base applique les nouvelles migrations ; si la migration
+  change ensuite pendant la relecture, Flyway refuse cette base.
 - Règle CodeQL de `develop` (D72) : tant que l'analyse `java-kotlin` n'a pas rendu son résultat, GitHub bloque la fusion (« still expecting 1 result »). Il suffit d'attendre.
 
 ## Pile technique
@@ -189,4 +192,4 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | W2 | Worker : `gqs process --watch`, en cinq PR (D58), terminé. W2a nombre d'objets Git limité (terminée, PR 58 ; D57) ; W2b jeton local de l'API (terminée, PR 59 ; D59) ; W2c ménage des restes Docker (terminée, PR 60 ; D60) ; W2d rendre une demande (terminée, PR 62 ; D61) ; W2e le worker (terminée, PR 63 ; D62) |
 | W3 | Pages web, en trois PR (D63). W3a lire : liste et suivi d'une demande (terminée, PR 65) ; W3b saisir et supprimer (terminée, PR 67 ; D64) ; W3c lire le verdict (terminée, PR 70 ; D65). Ajout choisi par Frédéric (29/12/2026) : W3d, montrer dans la page les étapes d'une analyse en cours, pas le log brut (terminée, PR 72 ; D66). Ensuite : libellés des rattrapages de dépendances (PR 82 ; D71), GitHub.com avec des majuscules accepté (PR 84), durées gardées après le verdict (PR 85 ; D66) |
 | PG1–PG2 | PostgreSQL (D68). PG1 la base en Docker (terminée, PR 76) ; PG2 remplace SQLite (terminée, PR 77) ; essais de la file sans Docker (terminée, PR 78 ; D69) |
-| W4–W5 | Web : comptes (W4a–W4f, D73), hébergement. W4a la base des comptes (en cours) |
+| W4–W5 | Web : comptes (W4a–W4f, D73), hébergement. W4a la base des comptes (terminée, PR 89) ; prochaine : W4b |
