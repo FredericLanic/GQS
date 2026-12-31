@@ -41,6 +41,11 @@ public final class MavenBuildRecipe implements BuildRecipe {
   private static final Duration STEP_TIMEOUT = Duration.ofMinutes(20);
   /** Certaines dépendances ne se révèlent qu'à l'exécution : au-delà, le build est en échec. */
   private static final int MAXIMUM_FETCHES = 3;
+  /**
+   * Des bibliothèques publiées sur Maven Central signent leurs jars pendant {@code verify} : le bac à sable n'a aucune
+   * clé, et la signature ne dit rien de la qualité du projet.
+   */
+  private static final String NO_SIGNING = "-Dgpg.skip=true";
 
   /** Les caractères admis empêchent une sortie trompeuse d'ajouter autre chose qu'un artefact. */
   private static final Pattern MISSING_ARTIFACT = Pattern.compile(
@@ -113,6 +118,7 @@ public final class MavenBuildRecipe implements BuildRecipe {
     if (!project.mavenProfiles().isEmpty()) {
       command.add("-P" + String.join(",", project.mavenProfiles()));
     }
+    command.add(NO_SIGNING);
     command.addAll(List.of(goals));
     return command;
   }

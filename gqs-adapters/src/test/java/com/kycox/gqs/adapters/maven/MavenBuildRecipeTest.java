@@ -62,6 +62,13 @@ class MavenBuildRecipeTest {
   }
 
   @Test
+  void signsNothingInAnyBuildStep() {
+    build(OK, OK);
+
+    assertThat(steps).allSatisfy(step -> assertThat(step.command()).contains("-Dgpg.skip=true"));
+  }
+
+  @Test
   void stopsWhenTheDependenciesCannotBeDownloaded() {
     assertThat(build(FAILED).status()).isEqualTo(BuildStatus.DEPENDENCIES_FAILED);
     assertThat(steps).hasSize(1);
