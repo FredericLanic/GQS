@@ -18,7 +18,8 @@ Savoir créer et vérifier un second facteur. Le site ne change pas encore.
 
 ## Limites
 - HMAC-SHA256, et non SHA-1 (aucune exception dans Sonar) : une application qui ignore l'algorithme annoncé donne des
-  codes refusés, et une saisie à la main du secret n'annonce aucun algorithme. À essayer avec l'application du téléphone avant W4c.
+  codes refusés, et une saisie à la main du secret n'annonce aucun algorithme. À essayer avec l'application du téléphone
+  avant W4c.
 - Aucun compte ne s'en sert encore : la connexion vient en W4c, qui devra **limiter les essais**.
 - Pas de QR code : il viendra avec l'écran qui montre le secret.
 - Perte du téléphone et des codes, changement de clé : rien avant W4f.
@@ -32,6 +33,7 @@ Savoir créer et vérifier un second facteur. Le site ne change pas encore.
 - Relecture `gqs-reviewer` : remarques reprises avant ce build.
 - Valeurs des RFC 4648 et 6238 (SHA-256).
 - PIT : 71 mutants, tous détectés (l'un par dépassement de temps : sa boucle ne finit plus).
+- PR 93 fusionnée le 31/12/2026 : contrôles verts, barrière SonarCloud comprise, sans exception (D76).
 
 ## Suite
 W4c : connexion au site et limite d'essais. Le compte administrateur activera son TOTP à sa première connexion.
