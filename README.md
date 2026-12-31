@@ -65,6 +65,7 @@ L'adresse a la forme `https://github.com/auteur/depot`.
 La commande clone le dépôt, annonce le commit jugé et le projet reconnu (par exemple
 `Projet  : Maven, Java 21 (lu dans pom.xml)`), puis le construit et le teste dans un bac à sable Docker :
 dépendances téléchargées à travers un proxy filtrant, build et tests sans réseau.
+La signature GPG des jars est sautée (`-Dgpg.skip=true`) : le bac à sable n'a aucune clé.
 Il fait ensuite analyser le code par SonarQube (voir « Analyse Sonar » plus bas) et affiche la barrière « GQS », la couverture et les autres mesures, puis le **verdict** : `publiable`, `publiable avec avertissements`, `refusé` ou `incertain`
 (voir « Le verdict » plus bas).
 Comptez quelques minutes (environ 5 pour Ladybug, plus l'analyse). Les autres contrôles de sécurité (bibliothèques, code Java) viendront ensuite.
