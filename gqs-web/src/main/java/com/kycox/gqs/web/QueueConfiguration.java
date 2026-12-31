@@ -16,7 +16,7 @@
  */
 package com.kycox.gqs.web;
 
-import com.kycox.gqs.adapters.queue.DatabaseSettings;
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;

@@ -31,9 +31,10 @@ import java.util.function.Function;
  * @param steps     où noter les étapes d'une demande de la file
  * @param leftovers supprime ce que les analyses précédentes ont laissé ; à lancer sous le verrou
  * @param pauses    les attentes de {@code gqs process --watch}
+ * @param accounts  la création des comptes du site
  */
 record Adapters(SourceRepository source, ProjectDetector detector, Sandbox sandbox, BuildRecipe recipe,
     CodeAnalyser analyser, SecurityScanners scanners, WorkingDirectories directories,
     Function<Runnable, Interruption> interruptions, ProjectQueue queue, StepJournal steps, AnalysisLock lock,
-    Runnable leftovers, WatchPauses pauses) {
+    Runnable leftovers, WatchPauses pauses, Accounts accounts) {
 }

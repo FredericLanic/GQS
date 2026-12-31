@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import java.nio.file.Path;
 
 /** Prend la prochaine demande, puis attend d'être tué : un traitement interrompu brutalement. */

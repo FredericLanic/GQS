@@ -1,0 +1,92 @@
+/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+package com.kycox.gqs.adapters.account;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.kycox.gqs.adapters.database.DatabaseSettings;
+import com.kycox.gqs.adapters.queue.TestDatabase;
+import com.kycox.gqs.core.AccountException;
+import com.kycox.gqs.core.AccountRole;
+import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.UsernameTakenException;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class PostgresAccountRegistryTest {
+
+  @TempDir
+  private Path folder;
+
+  private TestDatabase database;
+  private PostgresAccountRegistry accounts;
+
+  @BeforeEach
+  void emptyTheDatabase() {
+    database = TestDatabase.emptied();
+    accounts = new PostgresAccountRegistry(database.settings(folder));
+  }
+
+  @Test
+  void keepsTheNameTheHashAndTheRole() throws SQLException {
+    accounts.register(new Username("Admin"), "empreinte-1", AccountRole.ADMIN);
+    accounts.register(new Username("alice"), "empreinte-2", AccountRole.USER);
+
+    assertThat(rows()).containsExactly("admin empreinte-1 ADMIN", "alice empreinte-2 USER");
+  }
+
+  @Test
+  void refusesANameAlreadyTaken() throws SQLException {
+    accounts.register(new Username("alice"), "empreinte-1", AccountRole.USER);
+
+    assertThatThrownBy(() -> accounts.register(new Username("ALICE"), "empreinte-2", AccountRole.ADMIN))
+        .isInstanceOf(UsernameTakenException.class)
+        .hasMessage("Ce nom de compte est déjà pris : alice");
+    assertThat(rows()).containsExactly("alice empreinte-1 USER");
+  }
+
+  @Test
+  void reportsAMissingDatabasePassword() {
+    PostgresAccountRegistry unreachable = new PostgresAccountRegistry(
+        new DatabaseSettings(database.url(), "gqs", folder.resolve("absent")));
+
+    assertThatThrownBy(() -> unreachable.register(new Username("alice"), "empreinte", AccountRole.USER))
+        .isInstanceOf(AccountException.class)
+        .hasMessageStartingWith("Comptes impossibles à lire ou à écrire : mot de passe de la base absent");
+  }
+
+  private List<String> rows() throws SQLException {
+    try (Connection connection = database.connect();
+        Statement query = connection.createStatement();
+        ResultSet found = query.executeQuery("SELECT username, password_hash, role FROM account ORDER BY id")) {
+      List<String> rows = new ArrayList<>();
+      while (found.next()) {
+        rows.add(found.getString(1) + " " + found.getString(2) + " " + found.getString(3));
+      }
+      return rows;
+    }
+  }
+}

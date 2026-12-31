@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import java.nio.file.Path;

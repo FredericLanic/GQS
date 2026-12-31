@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import java.io.IOException;
 import java.io.UncheckedIOException;

@@ -41,9 +41,10 @@ class ArchitectureTest {
           .that().resideInAPackage("com.kycox.gqs.web..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.cli..")
           .orShould().dependOnClassesThat(
-              DescribedPredicate.describe("are adapters other than the queue and GQS home",
+              DescribedPredicate.describe("are adapters other than the queue, the database settings and GQS home",
                   type -> type.getPackageName().startsWith("com.kycox.gqs.adapters")
                       && !type.getPackageName().equals("com.kycox.gqs.adapters.queue")
+                      && !type.getName().equals("com.kycox.gqs.adapters.database.DatabaseSettings")
                       && !type.getPackageName().equals("com.kycox.gqs.adapters.home")));
 
   @ArchTest

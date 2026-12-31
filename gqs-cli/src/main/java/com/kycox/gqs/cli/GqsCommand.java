@@ -16,6 +16,8 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.adapters.account.PostgresAccountRegistry;
+import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.docker.DockerLeftovers;
 import com.kycox.gqs.adapters.git.CloneLimits;
@@ -24,7 +26,7 @@ import com.kycox.gqs.adapters.gitleaks.GitleaksSecretScanner;
 import com.kycox.gqs.adapters.gitleaks.GitleaksSettings;
 import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.maven.MavenBuildRecipe;
-import com.kycox.gqs.adapters.queue.DatabaseSettings;
+import com.kycox.gqs.adapters.password.Argon2PasswordHasher;
 import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import com.kycox.gqs.adapters.sandbox.DockerSandbox;
 import com.kycox.gqs.adapters.sandbox.ResourceLimits;
@@ -38,8 +40,10 @@ import com.kycox.gqs.adapters.trivy.TrivySettings;
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.CodeAnalyser;
+import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Username;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
@@ -106,7 +110,13 @@ public final class GqsCommand {
         queue,
         new AnalysisLock(GqsHome.directory().resolve("analyse.lock")),
         new LeftoversCleanup(dockerLeftovers::remove, () -> directories.deleteLeftovers(System.err::println)),
-        WatchPauses.DEFAULTS));
+        WatchPauses.DEFAULTS,
+        accounts()));
+  }
+
+  private static Accounts accounts() {
+    PostgresAccountRegistry registry = new PostgresAccountRegistry(DatabaseSettings.local());
+    return new Accounts(new CreateAccount(new Argon2PasswordHasher(), registry), PasswordPrompt.onTerminal());
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
@@ -135,8 +145,10 @@ public final class GqsCommand {
         .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock(), adapters.leftovers()))
         .addSubcommand(new AddCommand(adapters.queue()))
         .addSubcommand(new ProcessCommand(pass, watch, adapters.lock()))
+        .addSubcommand(new CreateAdminCommand(adapters.accounts()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
+        .registerConverter(Username.class, reportingRefusals(Username::new))
         .setExecutionExceptionHandler(reportingExpectedFailures()));
     return line.get();
   }

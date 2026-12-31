@@ -289,9 +289,23 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 `NOT_WAITING` (409), `REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 
+## Comptes
+
+En préparation (W4) : le site ne demande pas encore de compte, il demande toujours le jeton local. On peut déjà créer
+son compte administrateur, dans un terminal (la base doit tourner) :
+
+```powershell
+& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar create-admin <nom>
+```
+
+Le mot de passe (de 12 à 128 caractères) est demandé deux fois, sans être affiché. La commande refuse de le lire ailleurs
+que sur un terminal. Seule son empreinte Argon2id est gardée. Sous macOS ou Linux :
+`"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar create-admin <nom>`.
+
 ## Base PostgreSQL
 
-La file d'attente est dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process` et l'API en ont besoin,
+La file d'attente et les comptes sont dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process`,
+`gqs create-admin` et l'API en ont besoin,
 `gqs analyse` non.
 
 | | PC (PowerShell) | Mac, Linux |

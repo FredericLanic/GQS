@@ -16,6 +16,8 @@
  */
 package com.kycox.gqs.adapters.queue;
 
+import com.kycox.gqs.adapters.database.DatabaseSettings;
+import com.kycox.gqs.adapters.database.GqsDatabase;
 import com.kycox.gqs.adapters.program.Runner;
 import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CommitSha;
@@ -36,9 +38,6 @@ import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -51,9 +50,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
-import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.FlywayException;
-import org.postgresql.ds.PGSimpleDataSource;
 
 /**
  * La file d'attente dans la base PostgreSQL de GQS (D68), dont Flyway tient le schéma à jour. La base n'est jointe qu'au
@@ -62,15 +58,6 @@ import org.postgresql.ds.PGSimpleDataSource;
  * prend pas : suivre une demande ne gêne pas l'enregistrement d'un résultat.
  */
 public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, RequestRemoval, StepJournal {
-
-  /** Le temps laissé à une autre commande GQS pour finir d'écrire. */
-  private static final int LOCK_TIMEOUT_SECONDS = 10;
-  private static final int CONNECT_TIMEOUT_SECONDS = 5;
-  /** Au-delà du verrou : une base qui ne répond plus ne bloque pas GQS sans fin. */
-  private static final int ANSWER_TIMEOUT_SECONDS = 30;
-  /** Le numéro du verrou des écritures : « gqs » suivi de 1. */
-  static final long WRITE_LOCK = 0x67717301L;
-  private static final String MIGRATIONS = "classpath:com/kycox/gqs/adapters/queue/migration";
 
   private static final String FIND_WAITING = """
       SELECT id FROM queued_project
@@ -105,11 +92,9 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       UPDATE queued_project SET status = 'FAILED', finished_at = ?, failure = ?
       WHERE id = ? AND status = 'WAITING'""";
 
-  private final DatabaseSettings settings;
+  private final GqsDatabase database;
   private final Clock clock;
   private final int maximumWaiting;
-  /** Le schéma est mis à jour au premier usage, et de nouveau après une erreur : la base a pu être recréée. */
-  private volatile boolean migrated;
 
   /** Une file sans limite, pour qui lance GQS sur ce poste. */
   public PostgresProjectQueue(DatabaseSettings settings) {
@@ -127,14 +112,15 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   }
 
   private PostgresProjectQueue(DatabaseSettings settings, Clock clock, int maximumWaiting) {
-    this.settings = settings;
+    this.database = new GqsDatabase(settings,
+        (detail, cause) -> new QueueException("File d'attente impossible à lire ou à écrire : " + detail, cause));
     this.clock = clock;
     this.maximumWaiting = maximumWaiting;
   }
 
   @Override
   public QueueAddition add(RepositoryUrl url, GitRef ref) {
-    return inTransaction(connection -> {
+    return database.inTransaction(connection -> {
       OptionalLong waiting = findWaiting(connection, url, ref);
       if (waiting.isPresent()) {
         return new QueueAddition(waiting.getAsLong(), true);
@@ -146,7 +132,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public Optional<TrackedRequest> find(long id) {
-    return reading(connection -> {
+    return database.reading(connection -> {
       try (PreparedStatement query = connection.prepareStatement(FIND_REQUEST)) {
         query.setLong(1, id);
         try (ResultSet found = query.executeQuery()) {
@@ -158,7 +144,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public RequestPage findPage(int number, int size) {
-    return reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
+    return database.reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
   }
 
   /**
@@ -167,7 +153,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
    */
   @Override
   public List<StepProgress> findSteps(long id) {
-    return reading(connection -> {
+    return database.reading(connection -> {
       Optional<Instant> taken = takenAt(connection, id);
       if (taken.isEmpty()) {
         return List.of();
@@ -236,18 +222,9 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     }
   }
 
-  /** Une lecture seule : elle ne prend pas le verrou des écritures. */
-  private <T> T reading(Work<T> work) {
-    try (Connection connection = connect()) {
-      return work.on(connection);
-    } catch (SQLException | FlywayException e) {
-      throw unreachable(e);
-    }
-  }
-
   @Override
   public boolean hasWaiting() {
-    return reading(connection -> {
+    return database.reading(connection -> {
       try (Statement query = connection.createStatement();
           ResultSet found = query.executeQuery(HAS_WAITING)) {
         return found.next() && found.getBoolean(1);
@@ -257,7 +234,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public Optional<QueuedProject> takeNext() {
-    return inTransaction(connection -> {
+    return database.inTransaction(connection -> {
       for (Optional<Row> row = takeRow(connection); row.isPresent(); row = takeRow(connection)) {
         try {
           StepTable.deleteAll(connection, row.get().id());
@@ -273,7 +250,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public void release(long id) {
-    inTransaction(connection -> {
+    database.inTransaction(connection -> {
       try (PreparedStatement update = connection.prepareStatement(RELEASE)) {
         update.setLong(1, id);
         update.setLong(2, Runner.current().pid());
@@ -288,7 +265,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public void startStep(long requestId, AnalysisStep step) {
-    inTransaction(connection -> {
+    database.inTransaction(connection -> {
       StepTable.start(connection, requestId, Runner.current().pid(), step, clock.instant());
       return null;
     });
@@ -296,7 +273,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public void finishStep(long requestId) {
-    inTransaction(connection -> {
+    database.inTransaction(connection -> {
       StepTable.finish(connection, requestId, Runner.current().pid(), clock.instant());
       return null;
     });
@@ -304,7 +281,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public void recordVerdict(long id, CommitSha commit, Verdict verdict, String report) {
-    inTransaction(connection -> {
+    database.inTransaction(connection -> {
       try (PreparedStatement update = connection.prepareStatement(RECORD_VERDICT)) {
         update.setString(1, clock.instant().toString());
         update.setString(2, commit.value());
@@ -318,13 +295,13 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   @Override
   public void recordFailure(long id, String reason) {
-    inTransaction(connection -> fail(connection, id, reason));
+    database.inTransaction(connection -> fail(connection, id, reason));
   }
 
   /** Lecture et suppression d'un seul tenant : la demande ne peut pas être prise entre les deux. */
   @Override
   public RequestRemoval.Outcome remove(long id) {
-    return inTransaction(connection -> {
+    return database.inTransaction(connection -> {
       try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
         query.setLong(1, id);
         try (ResultSet found = query.executeQuery()) {
@@ -352,41 +329,6 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       deletion.executeUpdate();
     }
     StepTable.deleteAll(connection, id);
-  }
-
-  /** Un travail sur la base, d'un seul tenant. */
-  private interface Work<T> {
-    T on(Connection connection) throws SQLException;
-  }
-
-  /** La transaction commence par le verrou des écritures : deux commandes simultanées ne se croisent pas. */
-  private <T> T inTransaction(Work<T> work) {
-    try (Connection connection = connect()) {
-      connection.setAutoCommit(false);
-      lockWrites(connection);
-      T result = work.on(connection);
-      connection.commit();
-      return result;
-    } catch (SQLException | FlywayException e) {
-      throw unreachable(e);
-    }
-  }
-
-  /** Le verrou est rendu avec la transaction, même si le programme est tué. */
-  private static void lockWrites(Connection connection) throws SQLException {
-    try (Statement statement = connection.createStatement()) {
-      statement.execute("SET LOCAL lock_timeout = '" + LOCK_TIMEOUT_SECONDS + "s'");
-      statement.execute("SELECT pg_advisory_xact_lock(" + WRITE_LOCK + ")");
-    }
-  }
-
-  private QueueException unreachable(Exception cause) {
-    migrated = false;
-    // Flyway entoure l'erreur de la base d'un long rapport : seule l'erreur de la base est montrée.
-    Throwable reason = cause.getCause() instanceof SQLException database ? database : cause;
-    return new QueueException("File d'attente impossible à lire ou à écrire : " + settings.url() + " ("
-        + reason.getMessage() + "). Vérifiez que la base de GQS est démarrée "
-        + "(infra/database/start-database), puis réessayez.", cause);
   }
 
   private void ensureRoom(Connection connection) throws SQLException {
@@ -494,32 +436,6 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
           null);
     }
     return finished;
-  }
-
-  /** Le mot de passe est relu à chaque connexion : il n'est gardé nulle part. */
-  private Connection connect() throws SQLException {
-    PGSimpleDataSource source = new PGSimpleDataSource();
-    source.setURL(settings.url());
-    source.setUser(settings.user());
-    source.setPassword(password());
-    source.setConnectTimeout(CONNECT_TIMEOUT_SECONDS);
-    source.setSocketTimeout(ANSWER_TIMEOUT_SECONDS);
-    if (!migrated) {
-      Flyway.configure().dataSource(source).locations(MIGRATIONS).load().migrate();
-      migrated = true;
-    }
-    return source.getConnection();
-  }
-
-  private String password() {
-    try {
-      return Files.readString(settings.passwordFile()).strip();
-    } catch (NoSuchFileException missing) {
-      throw new QueueException("Mot de passe de la base absent : " + settings.passwordFile()
-          + ". Le script infra/database/start-database l'écrit.", missing);
-    } catch (IOException e) {
-      throw new QueueException("Impossible de lire le mot de passe de la base : " + settings.passwordFile(), e);
-    }
   }
 
   private static OptionalLong findWaiting(Connection connection, RepositoryUrl url, GitRef ref) throws SQLException {

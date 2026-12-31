@@ -543,7 +543,7 @@ class ProcessCommandTest {
         queue, queue, new AnalysisLock(folder.resolve("analyse.lock")), () -> {
           clonedBeforeCleanup.add(List.copyOf(cloned));
           directories.deleteLeftovers(message -> err.append(message).append('\n'));
-        }, new WatchPauses(Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1)));
+        }, new WatchPauses(Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1)), null);
     CommandLine command = GqsCommand.commandLine(adapters)
         .setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute(arguments);
