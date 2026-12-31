@@ -29,4 +29,45 @@
   <artifactId>gqs-core</artifactId>
   <name>gqs-core</name>
   <description>Règles de GQS : verdict et contrôles, en Java pur</description>
+
+  <!-- Le second facteur est aussi jugé par des mutants : chacun doit faire échouer un test. -->
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.pitest</groupId>
+        <artifactId>pitest-maven</artifactId>
+        <version>1.31.1</version>
+        <dependencies>
+          <dependency>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-junit5-plugin</artifactId>
+            <version>1.2.3</version>
+          </dependency>
+        </dependencies>
+        <configuration>
+          <targetClasses>
+            <param>com.kycox.gqs.core.totp.*</param>
+          </targetClasses>
+          <targetTests>
+            <param>com.kycox.gqs.core.totp.*</param>
+          </targetTests>
+          <mutationThreshold>100</mutationThreshold>
+          <timestampedReports>false</timestampedReports>
+          <outputFormats>
+            <param>HTML</param>
+            <param>XML</param>
+          </outputFormats>
+        </configuration>
+        <executions>
+          <execution>
+            <id>mutants-du-totp</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>mutationCoverage</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>

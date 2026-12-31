@@ -303,6 +303,14 @@ Le mot de passe (de 12 à 128 caractères) est demandé deux fois, sans être af
 que sur un terminal. Seule son empreinte Argon2id est gardée. Sous macOS ou Linux :
 `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar create-admin <nom>`.
 
+**Second facteur (W4b), pas encore branché au site.** GQS sait créer et vérifier un TOTP (RFC 6238) et dix codes de
+secours à usage unique. Le secret TOTP est chiffré dans la base avec la clé `~/.gqs/totp.key`, créée au premier TOTP.
+**Sauvegardez cette clé à part de la base** : sans elle, aucun code TOTP ne peut plus être vérifié (les codes de secours
+marchent encore), et GQS n'en crée pas une autre tant qu'un compte a un TOTP actif.
+
+Le build de `gqs-core` vérifie aussi les tests du second facteur avec [PIT](https://pitest.org) : chaque modification
+volontaire du code doit faire échouer un test (rapport dans `gqs-core/target/pit-reports`).
+
 ## Base PostgreSQL
 
 La file d'attente et les comptes sont dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process`,

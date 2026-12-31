@@ -38,6 +38,11 @@ public final class GqsHome {
     return directory().resolve("api.token");
   }
 
+  /** La clé qui chiffre les secrets TOTP de la base. La perdre les rend illisibles. */
+  public static Path totpKeyFile() {
+    return directory().resolve("totp.key");
+  }
+
   /** L'identifiant de ce dossier, écrit sur les objets Docker. Ce n'est pas un secret. */
   public static Path identifierFile() {
     return directory().resolve("home.id");
