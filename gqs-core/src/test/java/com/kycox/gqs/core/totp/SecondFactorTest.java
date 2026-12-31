@@ -28,7 +28,7 @@ import org.junit.jupiter.api.Test;
 
 class SecondFactorTest {
 
-  private static final TotpSecret SECRET = new TotpSecret(new byte[20]);
+  private static final TotpSecret SECRET = new TotpSecret(new byte[32]);
 
   private final MemoryTotpRegistry registry = new MemoryTotpRegistry();
   private final SecondFactor factor =

@@ -25,15 +25,15 @@ import org.junit.jupiter.api.Test;
 class TotpSecretTest {
 
   @Test
-  void demandsTwentyBytes() {
-    assertThatThrownBy(() -> new TotpSecret(new byte[19])).isInstanceOf(IllegalArgumentException.class)
-        .hasMessage("Secret TOTP refusé : 20 octets attendus.");
-    assertThatThrownBy(() -> new TotpSecret(new byte[21])).isInstanceOf(IllegalArgumentException.class);
+  void demandsThirtyTwoBytes() {
+    assertThatThrownBy(() -> new TotpSecret(new byte[31])).isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("Secret TOTP refusé : 32 octets attendus.");
+    assertThatThrownBy(() -> new TotpSecret(new byte[33])).isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void cannotBeChangedFromOutside() {
-    byte[] given = new byte[20];
+    byte[] given = new byte[32];
     TotpSecret secret = new TotpSecret(given);
 
     given[0] = 1;
@@ -47,17 +47,17 @@ class TotpSecretTest {
     SecureRandom random = new SecureRandom();
 
     assertThat(TotpSecret.random(random).bytes()).isNotEqualTo(TotpSecret.random(random).bytes())
-        .isNotEqualTo(new byte[20]);
+        .isNotEqualTo(new byte[32]);
   }
 
   @Test
   void isWrittenInBase32() {
-    assertThat(new TotpSecret(new byte[20]).base32()).isEqualTo("A".repeat(32));
+    assertThat(new TotpSecret(new byte[32]).base32()).isEqualTo("A".repeat(52));
   }
 
   @Test
   void isNeverShown() {
-    TotpSecret secret = new TotpSecret(new byte[20]);
+    TotpSecret secret = new TotpSecret(new byte[32]);
 
     assertThat(secret).hasToString("********");
     assertThat(new PendingTotp(secret, "otpauth://totp/secret")).hasToString("PendingTotp[********]");

@@ -94,7 +94,7 @@ class TotpEnrolmentTest {
   void givesNoCodeWhenTheSecretHasChangedMeanwhile() {
     enrolment.start(ACCOUNT, ALICE);
     String code = code(100);
-    registry.beforeActivation = () -> registry.savePending(ACCOUNT, new TotpSecret(new byte[20]));
+    registry.beforeActivation = () -> registry.savePending(ACCOUNT, new TotpSecret(new byte[32]));
 
     assertThat(enrolment.confirm(ACCOUNT, code)).isEmpty();
     assertThat(registry.stored.active()).isFalse();

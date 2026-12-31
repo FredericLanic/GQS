@@ -49,8 +49,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 class PostgresTotpRegistryTest {
 
-  private static final TotpSecret SECRET = new TotpSecret("12345678901234567890".getBytes());
-  private static final TotpSecret OTHER = new TotpSecret("abcdefghijklmnopqrst".getBytes());
+  private static final TotpSecret SECRET = new TotpSecret("12345678901234567890123456789012".getBytes());
+  private static final TotpSecret OTHER = new TotpSecret("abcdefghijklmnopqrstuvwxyzabcdef".getBytes());
 
   @TempDir
   private Path folder;
@@ -79,7 +79,7 @@ class PostgresTotpRegistryTest {
     assertThat(stored.secret().bytes()).isEqualTo(SECRET.bytes());
     assertThat(stored.active()).isFalse();
     assertThat(Files.readString(keyFile)).hasSize(44);
-    assertThat(column("SELECT secret FROM totp")).doesNotContain("12345678901234567890");
+    assertThat(column("SELECT secret FROM totp")).doesNotContain("12345678901234567890123456789012");
     assertThat(registry.find(bob)).isEmpty();
   }
 

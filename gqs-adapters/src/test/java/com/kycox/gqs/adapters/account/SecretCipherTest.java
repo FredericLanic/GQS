@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 
 class SecretCipherTest {
 
-  private static final TotpSecret SECRET = new TotpSecret("12345678901234567890".getBytes());
+  private static final TotpSecret SECRET = new TotpSecret("12345678901234567890123456789012".getBytes());
 
   private final SecretCipher cipher = new SecretCipher(new byte[32]);
 
@@ -37,7 +37,7 @@ class SecretCipherTest {
 
   @Test
   void neverWritesTheSameTwice() {
-    assertThat(cipher.encrypt(SECRET, 1)).hasSize(49).isNotEqualTo(cipher.encrypt(SECRET, 1));
+    assertThat(cipher.encrypt(SECRET, 1)).hasSize(61).isNotEqualTo(cipher.encrypt(SECRET, 1));
   }
 
   @Test
@@ -70,7 +70,7 @@ class SecretCipherTest {
 
     assertUnreadable(cipher, new byte[0], 1);
     assertUnreadable(cipher, Arrays.copyOf(encrypted, 13), 1);
-    assertUnreadable(cipher, Arrays.copyOf(encrypted, 48), 1);
+    assertUnreadable(cipher, Arrays.copyOf(encrypted, 60), 1);
   }
 
   @Test

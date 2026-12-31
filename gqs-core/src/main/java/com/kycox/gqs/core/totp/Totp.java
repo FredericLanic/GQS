@@ -29,12 +29,13 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * TOTP (RFC 6238) avec les réglages que toutes les applications comprennent : HMAC-SHA1, 6 chiffres, 30 secondes. Un
- * code vaut pendant son pas de temps, et un pas avant et après, pour les horloges un peu décalées.
+ * TOTP (RFC 6238) : HMAC-SHA256, 6 chiffres, 30 secondes. Un code vaut pendant son pas de temps, et un pas avant et
+ * après, pour les horloges un peu décalées. Une application qui ignore l'algorithme annoncé et calcule en SHA-1 donne
+ * des codes refusés.
  */
 final class Totp {
 
-  private static final String ALGORITHM = "HmacSHA1";
+  private static final String ALGORITHM = "HmacSHA256";
   private static final int DIGITS = 6;
   private static final int MODULO = 1_000_000;
   private static final Duration STEP = Duration.ofSeconds(30);
@@ -43,7 +44,7 @@ final class Totp {
   private Totp() {
   }
 
-  /** Le code d'un pas de temps (HOTP, RFC 4226). */
+  /** Le code d'un pas de temps (RFC 6238). */
   static String code(byte[] key, long step) {
     byte[] hash = hmac(key, ByteBuffer.allocate(Long.BYTES).putLong(step).array());
     int offset = hash[hash.length - 1] & 0x0f;
@@ -79,7 +80,7 @@ final class Totp {
 
   /** L'adresse {@code otpauth://} qui décrit le compte à une application (et que porte un QR code). */
   static String authenticatorUri(TotpSecret secret, Username username) {
-    return "otpauth://totp/GQS:" + username + "?secret=" + secret.base32() + "&issuer=GQS&algorithm=SHA1&digits="
+    return "otpauth://totp/GQS:" + username + "?secret=" + secret.base32() + "&issuer=GQS&algorithm=SHA256&digits="
         + DIGITS + "&period=" + STEP.toSeconds();
   }
 

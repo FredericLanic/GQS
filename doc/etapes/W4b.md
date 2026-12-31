@@ -17,6 +17,8 @@ Savoir créer et vérifier un second facteur. Le site ne change pas encore.
 - **PIT** 1.31.1 (`pitest-junit5-plugin` 1.2.3) sur `core.totp`, pendant `verify`, seuil 100 %.
 
 ## Limites
+- HMAC-SHA256, et non SHA-1 (aucune exception dans Sonar) : une application qui ignore l'algorithme annoncé donne des
+  codes refusés, et une saisie à la main du secret n'annonce aucun algorithme. À essayer avec l'application du téléphone avant W4c.
 - Aucun compte ne s'en sert encore : la connexion vient en W4c, qui devra **limiter les essais**.
 - Pas de QR code : il viendra avec l'écran qui montre le secret.
 - Perte du téléphone et des codes, changement de clé : rien avant W4f.
@@ -25,10 +27,10 @@ Savoir créer et vérifier un second facteur. Le site ne change pas encore.
 - Pas vérifié : GQS qui s'analyse lui-même (le greffon PIT doit être téléchargé avant l'étape hors ligne).
 
 ## Vérifications
-- Build complet (`mvnw clean verify`, 31/12/2026, Windows, 13 min) : réussi, 1080 tests, 0 échec, 6 sautés ; seuils de
+- Build complet (`mvnw clean verify`, 31/12/2026, Windows, 10 min) : réussi, 1080 tests, 0 échec, 6 sautés ; seuils de
   couverture atteints.
 - Relecture `gqs-reviewer` : remarques reprises avant ce build.
-- Valeurs des RFC 4226, 4648 et 6238.
+- Valeurs des RFC 4648 et 6238 (SHA-256).
 - PIT : 71 mutants, tous détectés (l'un par dépassement de temps : sa boucle ne finit plus).
 
 ## Suite

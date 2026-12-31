@@ -18,22 +18,25 @@ package com.kycox.gqs.core.totp;
 
 import java.security.SecureRandom;
 
-/** Le secret partagé avec l'application du téléphone : 160 bits (RFC 4226). Jamais affiché par {@code toString}. */
+/**
+ * Le secret partagé avec l'application du téléphone : 256 bits, la taille du HMAC (RFC 6238). Jamais affiché par
+ * {@code toString}.
+ */
 public final class TotpSecret {
 
-  static final int BYTES = 20;
+  static final int SECRET_LENGTH = 32;
 
   private final byte[] bytes;
 
   public TotpSecret(byte[] bytes) {
-    if (bytes.length != BYTES) {
-      throw new IllegalArgumentException("Secret TOTP refusé : " + BYTES + " octets attendus.");
+    if (bytes.length != SECRET_LENGTH) {
+      throw new IllegalArgumentException("Secret TOTP refusé : " + SECRET_LENGTH + " octets attendus.");
     }
     this.bytes = bytes.clone();
   }
 
   static TotpSecret random(SecureRandom random) {
-    byte[] bytes = new byte[BYTES];
+    byte[] bytes = new byte[SECRET_LENGTH];
     random.nextBytes(bytes);
     return new TotpSecret(bytes);
   }

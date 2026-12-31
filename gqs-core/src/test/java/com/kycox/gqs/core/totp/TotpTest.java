@@ -28,17 +28,11 @@ import org.junit.jupiter.api.Test;
 
 class TotpTest {
 
-  /** La clé des exemples des RFC 4226 et 6238 (SHA-1). */
-  private static final byte[] KEY = "12345678901234567890".getBytes(US_ASCII);
+  /** La clé des exemples SHA-256 de la RFC 6238. */
+  private static final byte[] KEY = "12345678901234567890123456789012".getBytes(US_ASCII);
   private static final TotpSecret SECRET = new TotpSecret(KEY);
   /** Début du pas 100. */
   private static final Instant NOW = Instant.ofEpochSecond(3000);
-
-  @Test
-  void givesTheCodesOfRfc4226() {
-    assertThat(LongStream.range(0, 10).mapToObj(step -> Totp.code(KEY, step))).containsExactly("755224", "287082",
-        "359152", "969429", "338314", "254676", "287922", "162583", "399871", "520489");
-  }
 
   /** Les exemples de la RFC 6238 ont 8 chiffres : les 6 derniers sont ceux d'un code à 6 chiffres. */
   @Test
@@ -46,7 +40,7 @@ class TotpTest {
     List<Long> seconds = List.of(59L, 1111111109L, 1111111111L, 1234567890L, 2000000000L, 20000000000L);
 
     assertThat(seconds).map(second -> Totp.code(KEY, second / 30))
-        .containsExactly("287082", "081804", "050471", "005924", "279037", "353130");
+        .containsExactly("119246", "084774", "062674", "819424", "698825", "737706");
   }
 
   @Test
@@ -84,7 +78,8 @@ class TotpTest {
   @Test
   void describesTheAccountToAnAuthenticatorApplication() {
     assertThat(Totp.authenticatorUri(SECRET, new Username("alice"))).isEqualTo(
-        "otpauth://totp/GQS:alice?secret=GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ&issuer=GQS&algorithm=SHA1&digits=6&period=30");
+        "otpauth://totp/GQS:alice?secret=" + SECRET.base32()
+            + "&issuer=GQS&algorithm=SHA256&digits=6&period=30");
   }
 
   private static OptionalLong match(String code, Instant now) {
