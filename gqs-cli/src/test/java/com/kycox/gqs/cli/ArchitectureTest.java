@@ -35,7 +35,7 @@ class ArchitectureTest {
   static final ArchRule CORE_DEPENDS_ONLY_ON_THE_JDK =
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.core..")
-          .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..");
+          .should().dependOnClassesThat().resideOutsideOfPackages("com.kycox.gqs.core..", "java..", "javax.crypto..");
 
   @ArchTest
   static final ArchRule ADAPTERS_DO_NOT_DEPEND_ON_THE_COMMAND_LINE =

@@ -30,6 +30,7 @@ class GqsHomeTest {
     assertThat(GqsHome.directory()).isEqualTo(home);
     assertThat(GqsHome.databasePasswordFile()).isEqualTo(home.resolve("database.password"));
     assertThat(GqsHome.apiTokenFile()).isEqualTo(home.resolve("api.token"));
+    assertThat(GqsHome.totpKeyFile()).isEqualTo(home.resolve("totp.key"));
     assertThat(GqsHome.identifierFile()).isEqualTo(home.resolve("home.id"));
   }
 }
