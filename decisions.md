@@ -104,6 +104,8 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 - **Projets de Sonar** : supprimés seulement par le script `clean-gqs-projects`, lancé à la main (D48).
 - **Liens symboliques et `sonar-project.properties` des sous-dossiers** : non retirés de la copie (l'image du scanner n'a pas `find`) ; le clone de GQS n'a pas de lien symbolique, et ces fichiers ne sont jamais lus.
 - **TypeScript** : `lcov.info` falsifiable, `node_modules` non monté, chemins de couverture cherchés seulement dans `coverage/` et `target/coverage/`, dossier de module au nom peu sûr laissé de côté, TypeScript hors module Maven non jugé (voir `doc/etapes/G7-typescript.md`).
+- **Projet sans rapport JaCoCo** : couverture affichée à 0 %, donc verdict « refusé », même si le projet a des tests (vu sur java-otp le 31/12/2026). Le `README.md` dit « absente » : à éclaircir (I38).
+
 ## Leçons
 - JGit : un 401 sans en-tête `WWW-Authenticate` donne « authentication not supported » et non « Authentication is required ». Un faux serveur de test doit envoyer cet en-tête, comme GitHub.
 - JGit : `resolve("x^{commit}")` sur une étiquette qui désigne un arbre lève une exception, au lieu de renvoyer `null`.
@@ -191,6 +193,6 @@ Décisions prises par Frédéric le 20/12/2026, à partir de l'audit de Ladybug 
 | W1a | Lire une demande de la file : port de lecture, lecture sans verrou d'écriture, plafond (terminée, PR 47 ; D51) |
 | W1b | API web `gqs-web` : ajouter un dépôt et suivre sa demande, sur ce poste seulement (terminée, PR 48 ; D52). Ajouts : Swagger UI (PR 49 ; D53), demande en cours (PR 50 ; D54), suppression d'une demande en attente (PR 51 ; D55), liste des demandes (PR 57 ; D56) |
 | W2 | Worker : `gqs process --watch`, en cinq PR (D58), terminé. W2a nombre d'objets Git limité (terminée, PR 58 ; D57) ; W2b jeton local de l'API (terminée, PR 59 ; D59) ; W2c ménage des restes Docker (terminée, PR 60 ; D60) ; W2d rendre une demande (terminée, PR 62 ; D61) ; W2e le worker (terminée, PR 63 ; D62) |
-| W3 | Pages web, en trois PR (D63). W3a lire : liste et suivi d'une demande (terminée, PR 65) ; W3b saisir et supprimer (terminée, PR 67 ; D64) ; W3c lire le verdict (terminée, PR 70 ; D65). Ajout choisi par Frédéric (29/12/2026) : W3d, montrer dans la page les étapes d'une analyse en cours, pas le log brut (terminée, PR 72 ; D66). Ensuite : libellés des rattrapages de dépendances (PR 82 ; D71), GitHub.com avec des majuscules accepté (PR 84), durées gardées après le verdict (PR 85 ; D66) |
+| W3 | Pages web, en trois PR (D63). W3a lire : liste et suivi d'une demande (terminée, PR 65) ; W3b saisir et supprimer (terminée, PR 67 ; D64) ; W3c lire le verdict (terminée, PR 70 ; D65). Ajout choisi par Frédéric (29/12/2026) : W3d, montrer dans la page les étapes d'une analyse en cours, pas le log brut (terminée, PR 72 ; D66). Ensuite : libellés des rattrapages de dépendances (PR 82 ; D71), GitHub.com avec des majuscules accepté (PR 84), durées gardées après le verdict (PR 85 ; D66), signature GPG sautée au build (PR 91 ; D74) |
 | PG1–PG2 | PostgreSQL (D68). PG1 la base en Docker (terminée, PR 76) ; PG2 remplace SQLite (terminée, PR 77) ; essais de la file sans Docker (terminée, PR 78 ; D69) |
 | W4–W5 | Web : comptes (W4a–W4f, D73), hébergement. W4a la base des comptes (terminée, PR 89) ; prochaine : W4b |
