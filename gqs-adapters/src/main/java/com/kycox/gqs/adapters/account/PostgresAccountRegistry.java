@@ -23,20 +23,25 @@ import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.UsernameTakenException;
+import com.kycox.gqs.core.login.AccountLookup;
+import com.kycox.gqs.core.login.StoredAccount;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
+import java.util.Optional;
 
 /** Les comptes, dans la base de GQS. */
-public final class PostgresAccountRegistry implements AccountRegistry {
+public final class PostgresAccountRegistry implements AccountRegistry, AccountLookup {
 
   /** Sans ligne créée, le nom est pris : la base le décide, sans lecture préalable. */
   private static final String INSERT_ACCOUNT = """
       INSERT INTO account (username, password_hash, role, created_at) VALUES (?, ?, ?, ?)
       ON CONFLICT (username) DO NOTHING
       RETURNING id""";
+
+  private static final String FIND_ACCOUNT = "SELECT id, password_hash, role FROM account WHERE username = ?";
 
   private final GqsDatabase database;
   private final Clock clock = Clock.systemUTC();
@@ -48,6 +53,21 @@ public final class PostgresAccountRegistry implements AccountRegistry {
   @Override
   public long register(Username username, String passwordHash, AccountRole role) {
     return database.inTransaction(connection -> insert(connection, username, passwordHash, role));
+  }
+
+  @Override
+  public Optional<StoredAccount> find(Username username) {
+    return database.reading(connection -> {
+      try (PreparedStatement query = connection.prepareStatement(FIND_ACCOUNT)) {
+        query.setString(1, username.value());
+        try (ResultSet found = query.executeQuery()) {
+          return found.next()
+              ? Optional.of(new StoredAccount(found.getLong(1), username, found.getString(2),
+                  AccountRole.valueOf(found.getString(3))))
+              : Optional.empty();
+        }
+      }
+    });
   }
 
   private long insert(Connection connection, Username username, String passwordHash, AccountRole role)

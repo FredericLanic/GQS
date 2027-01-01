@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.adapters.account.PostgresAccountRegistry;
+import com.kycox.gqs.adapters.account.PostgresAttemptStore;
 import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.detection.MavenProjectDetector;
 import com.kycox.gqs.adapters.docker.DockerLeftovers;
@@ -44,9 +45,11 @@ import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.login.LoginThrottle;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.nio.charset.Charset;
+import java.time.Clock;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import picocli.CommandLine;
@@ -116,7 +119,8 @@ public final class GqsCommand {
 
   private static Accounts accounts() {
     PostgresAccountRegistry registry = new PostgresAccountRegistry(DatabaseSettings.local());
-    return new Accounts(new CreateAccount(new Argon2PasswordHasher(), registry), PasswordPrompt.onTerminal());
+    LoginThrottle throttle = new LoginThrottle(new PostgresAttemptStore(DatabaseSettings.local()), Clock.systemUTC());
+    return new Accounts(new CreateAccount(new Argon2PasswordHasher(), registry), PasswordPrompt.onTerminal(), throttle);
   }
 
   /** Le jeton Sonar vient de l'environnement de GQS ; il n'est donné qu'à l'adaptateur Sonar. */
@@ -146,6 +150,7 @@ public final class GqsCommand {
         .addSubcommand(new AddCommand(adapters.queue()))
         .addSubcommand(new ProcessCommand(pass, watch, adapters.lock()))
         .addSubcommand(new CreateAdminCommand(adapters.accounts()))
+        .addSubcommand(new ResetLoginAttemptsCommand(adapters.accounts()))
         .registerConverter(RepositoryUrl.class, reportingRefusals(RepositoryUrl::parse))
         .registerConverter(GitRef.class, reportingRefusals(GitRef::new))
         .registerConverter(Username.class, reportingRefusals(Username::new))

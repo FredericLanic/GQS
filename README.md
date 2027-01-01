@@ -308,13 +308,26 @@ secours à usage unique. Le secret TOTP est chiffré dans la base avec la clé `
 **Sauvegardez cette clé à part de la base** : sans elle, aucun code TOTP ne peut plus être vérifié (les codes de secours
 marchent encore), et GQS n'en crée pas une autre tant qu'un compte a un TOTP actif.
 
+Votre application d'authentification doit accepter le TOTP en SHA-256 : certaines l'ignorent et calculent en SHA-1, leurs
+codes sont alors refusés. Secure SignIn convient (essai du 31/12/2026).
+
+**Limite d'essais (W4c), pas encore branchée au site.** Après 5 essais de mot de passe sur un nom, l'attente
+double à chaque essai, jusqu'à 15 minutes ; après 30 essais tous noms confondus, jusqu'à 1 minute. Les codes du second
+facteur ont leur propre compteur, par compte. Le compte repart de zéro après une connexion complète (mot de passe et
+code), ou après un jour sans essai. Un programme qui insiste sur votre nom peut vous retarder au mot de passe tant qu'il
+tourne. Pour remettre tous les compteurs à zéro (la base doit tourner) :
+
+```powershell
+& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar reset-login-attempts
+```
+
 Le build de `gqs-core` vérifie aussi les tests du second facteur avec [PIT](https://pitest.org) : chaque modification
 volontaire du code doit faire échouer un test (rapport dans `gqs-core/target/pit-reports`).
 
 ## Base PostgreSQL
 
 La file d'attente et les comptes sont dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process`,
-`gqs create-admin` et l'API en ont besoin,
+`gqs create-admin`, `gqs reset-login-attempts` et l'API en ont besoin,
 `gqs analyse` non.
 
 | | PC (PowerShell) | Mac, Linux |
