@@ -18,6 +18,7 @@ package com.kycox.gqs.web;
 
 import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
+import com.kycox.gqs.core.Requester;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +38,6 @@ class QueueConfiguration {
   /** Le schéma est mis à jour au démarrage, et une file illisible se voit tout de suite. */
   @Bean
   ApplicationRunner queueCheck(PostgresProjectQueue queue) {
-    return arguments -> queue.find(0);
+    return arguments -> queue.find(0, new Requester.ThisComputer());
   }
 }

@@ -23,6 +23,7 @@ import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.Verdict;
 import java.nio.file.Path;
@@ -43,6 +44,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Les étapes des analyses, dans la file PostgreSQL. */
 class PostgresStepJournalTest {
 
+  private static final Requester HERE = new Requester.ThisComputer();
+
   private static final Instant START = Instant.parse("2026-12-29T10:00:00Z");
 
   @TempDir
@@ -55,7 +58,7 @@ class PostgresStepJournalTest {
   void takesARequestInANewDatabase() {
     database = TestDatabase.emptied();
     settings = database.settings(folder);
-    at(0).add(new RepositoryUrl("owner", "repo"), GitRef.DEFAULT_BRANCH);
+    at(0).add(new RepositoryUrl("owner", "repo"), GitRef.DEFAULT_BRANCH, HERE);
     at(0).takeNext();
   }
 
@@ -67,7 +70,7 @@ class PostgresStepJournalTest {
     at(8).finishStep(1);
     at(9).startStep(1, AnalysisStep.DEPENDENCIES);
 
-    assertThat(at(10).findSteps(1)).containsExactly(
+    assertThat(at(10).findSteps(1, HERE)).containsExactly(
         finished(AnalysisStep.DEPENDENCIES, 1, 5), finished(AnalysisStep.BUILD, 6, 8),
         new StepProgress(AnalysisStep.DEPENDENCIES, second(9), Optional.empty()));
   }
@@ -77,7 +80,7 @@ class PostgresStepJournalTest {
     at(1).startStep(1, AnalysisStep.CLONE);
     at(4).startStep(1, AnalysisStep.BUILD);
 
-    assertThat(at(5).findSteps(1)).containsExactly(
+    assertThat(at(5).findSteps(1, HERE)).containsExactly(
         finished(AnalysisStep.CLONE, 1, 4), new StepProgress(AnalysisStep.BUILD, second(4), Optional.empty()));
   }
 
@@ -88,7 +91,7 @@ class PostgresStepJournalTest {
     at(2).release(1);
     at(3).startStep(1, AnalysisStep.BUILD);
 
-    assertThat(at(4).findSteps(1)).isEmpty();
+    assertThat(at(4).findSteps(1, HERE)).isEmpty();
     assertThat(storedSteps()).isZero();
   }
 
@@ -99,7 +102,7 @@ class PostgresStepJournalTest {
 
     at(3).recordVerdict(1, new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2"), Verdict.REJECTED, "{}");
 
-    assertThat(at(4).findSteps(1)).containsExactly(finished(AnalysisStep.CLONE, 1, 2));
+    assertThat(at(4).findSteps(1, HERE)).containsExactly(finished(AnalysisStep.CLONE, 1, 2));
   }
 
   @Test
@@ -108,7 +111,7 @@ class PostgresStepJournalTest {
 
     at(2).recordFailure(1, "Dépôt introuvable");
 
-    assertThat(at(3).findSteps(1))
+    assertThat(at(3).findSteps(1, HERE))
         .containsExactly(new StepProgress(AnalysisStep.CLONE, second(1), Optional.empty()));
   }
 
@@ -120,7 +123,7 @@ class PostgresStepJournalTest {
 
     execute("UPDATE queued_project SET " + change);
 
-    assertThat(at(3).findSteps(1)).isEmpty();
+    assertThat(at(3).findSteps(1, HERE)).isEmpty();
   }
 
   @Test
@@ -128,10 +131,10 @@ class PostgresStepJournalTest {
     at(1).startStep(1, AnalysisStep.CLONE);
     execute("UPDATE queued_project SET runner_pid = -1");
 
-    assertThat(at(2).findSteps(1)).isEmpty();
+    assertThat(at(2).findSteps(1, HERE)).isEmpty();
     at(3).takeNext();
 
-    assertThat(at(4).findSteps(1)).isEmpty();
+    assertThat(at(4).findSteps(1, HERE)).isEmpty();
     assertThat(storedSteps()).isZero();
   }
 
@@ -140,7 +143,7 @@ class PostgresStepJournalTest {
     at(1).startStep(1, AnalysisStep.CLONE);
     execute("UPDATE queued_project SET runner_pid = -1");
 
-    at(2).remove(1);
+    at(2).remove(1, HERE);
 
     assertThat(storedSteps()).isZero();
   }
@@ -151,7 +154,7 @@ class PostgresStepJournalTest {
     at(1).startStep(1, AnalysisStep.CLONE);
     execute("UPDATE queued_project SET started_at = '" + second(5) + "'");
 
-    assertThat(at(6).findSteps(1)).isEmpty();
+    assertThat(at(6).findSteps(1, HERE)).isEmpty();
   }
 
   @Test
@@ -167,7 +170,7 @@ class PostgresStepJournalTest {
   void hasNoStepForAnUnknownRequest() {
     at(1).startStep(42, AnalysisStep.CLONE);
 
-    assertThat(at(2).findSteps(42)).isEmpty();
+    assertThat(at(2).findSteps(42, HERE)).isEmpty();
   }
 
   @ParameterizedTest
@@ -177,7 +180,7 @@ class PostgresStepJournalTest {
     at(2).startStep(1, AnalysisStep.BUILD);
     execute("UPDATE analysis_step SET " + change + " WHERE id = 1");
 
-    assertThat(at(3).findSteps(1)).containsExactly(new StepProgress(AnalysisStep.BUILD, second(2), Optional.empty()));
+    assertThat(at(3).findSteps(1, HERE)).containsExactly(new StepProgress(AnalysisStep.BUILD, second(2), Optional.empty()));
   }
 
   private PostgresProjectQueue at(int seconds) {

@@ -50,6 +50,7 @@ import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.SandboxException;
 import com.kycox.gqs.core.SandboxSession;
 import com.kycox.gqs.core.SecretFindings;
@@ -80,6 +81,8 @@ import org.junit.jupiter.api.io.TempDir;
 import picocli.CommandLine;
 
 class ProcessCommandTest {
+
+  private static final Requester HERE = new Requester.ThisComputer();
 
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
   private static final RepositoryUrl FIRST = new RepositoryUrl("owner", "first");
@@ -113,8 +116,8 @@ class ProcessCommandTest {
   void fillTheQueue() {
     database = TestDatabase.emptied();
     queue = new PostgresProjectQueue(database.settings(folder));
-    queue.add(FIRST, GitRef.DEFAULT_BRANCH);
-    queue.add(SECOND, new GitRef("main"));
+    queue.add(FIRST, GitRef.DEFAULT_BRANCH, HERE);
+    queue.add(SECOND, new GitRef("main"), HERE);
   }
 
   @Test
@@ -322,7 +325,7 @@ class ProcessCommandTest {
     List<StepProgress> during = new ArrayList<>();
     atSecretScan = () -> {
       if (cloned.size() == 1) {
-        during.addAll(queue.findSteps(1));
+        during.addAll(queue.findSteps(1, HERE));
       }
     };
 
@@ -331,7 +334,7 @@ class ProcessCommandTest {
     assertThat(during).extracting(StepProgress::step)
         .containsExactly(AnalysisStep.CLONE, AnalysisStep.SONAR, AnalysisStep.SECRETS);
     assertThat(during).extracting(step -> step.finishedAt().isPresent()).containsExactly(true, true, false);
-    assertThat(queue.findSteps(1)).hasSizeGreaterThan(during.size())
+    assertThat(queue.findSteps(1, HERE)).hasSizeGreaterThan(during.size())
         .allMatch(step -> step.finishedAt().isPresent());
   }
 
@@ -343,7 +346,7 @@ class ProcessCommandTest {
     List<StepProgress> during = new ArrayList<>();
     atLibraryScan = () -> {
       if (cloned.size() == 1) {
-        during.addAll(queue.findSteps(1));
+        during.addAll(queue.findSteps(1, HERE));
       }
     };
 
@@ -480,7 +483,7 @@ class ProcessCommandTest {
   }
 
   private RequestState firstRequest() {
-    return queue.find(1).orElseThrow().state();
+    return queue.find(1, HERE).orElseThrow().state();
   }
 
   /** La base ne peut plus être jointe. */

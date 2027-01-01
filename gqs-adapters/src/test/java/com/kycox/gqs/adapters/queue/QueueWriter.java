@@ -19,10 +19,13 @@ package com.kycox.gqs.adapters.queue;
 import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import java.nio.file.Path;
 
 /** Un autre programme qui ajoute des demandes à la même file : {@code <adresse> <fichier du mot de passe> <nombre>}. */
 final class QueueWriter {
+
+  private static final Requester HERE = new Requester.ThisComputer();
 
   private QueueWriter() {
   }
@@ -30,7 +33,7 @@ final class QueueWriter {
   public static void main(String[] args) {
     PostgresProjectQueue queue = new PostgresProjectQueue(new DatabaseSettings(args[0], "gqs", Path.of(args[1])));
     for (int i = 0; i < Integer.parseInt(args[2]); i++) {
-      queue.add(new RepositoryUrl("Autre", "Depot"), new GitRef("la" + i));
+      queue.add(new RepositoryUrl("Autre", "Depot"), new GitRef("la" + i), HERE);
     }
   }
 }

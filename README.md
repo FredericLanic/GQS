@@ -156,7 +156,7 @@ la couverture de chaque langage mesuré (ligne « Par langage »).
 | `& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar add <url>` | `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar add <url>` |
 
 L'option `--ref=<ref>` choisit une branche, une étiquette ou un commit ; son existence n'est pas vérifiée à l'ajout.
-Un même dépôt (majuscules ignorées) et une même référence déjà en attente ne sont pas ajoutés deux fois : GQS répond
+Un même dépôt (majuscules ignorées) et une même référence déjà en attente (ajoutés sans compte) ne sont pas ajoutés deux fois : GQS répond
 « Déjà en attente » avec le numéro de la demande, et le code de sortie reste 0. La file est dans la [base PostgreSQL](#base-postgresql), à
 démarrer avant. Code de sortie 1 si la file ne peut pas être lue ou écrite, 2 si l'adresse est refusée.
 
@@ -237,7 +237,7 @@ l'API, supprimer le fichier, la relancer.
 
 | Appel | Effet | Réponses |
 |---|---|---|
-| `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente ou en cours |
+| `POST /api/analyses` avec `{"url": "https://github.com/auteur/depot", "ref": "main"}` | ajoute le dépôt (`ref` est facultative) | 201 ajoutée, 200 déjà en attente ou en cours parmi les demandes sans compte |
 | `GET /api/analyses?page=1&size=20` | liste les demandes, page par page | 200, ou 400 |
 | `GET /api/analyses/<numéro>` | suit la demande | 200, ou 404 |
 | `DELETE /api/analyses/<numéro>` | supprime une demande en attente | 204, 409 si elle est en cours ou terminée, ou 404 |
@@ -263,6 +263,9 @@ Sans résultat, la demande redevient `WAITING` : `gqs process` la rend après un
 
 Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt.
 
+Le jeton local est celui du propriétaire du poste : l'API voit et supprime **toutes** les demandes. Celles qu'elle ajoute,
+comme celles de `gqs add`, n'ont pas de compte.
+
 La liste donne `page`, `size`, `total` (toute la file) et `analyses`, la plus récente d'abord. Sans paramètre : page 1,
 20 demandes ; `size` va de 1 à 100. Elle donne pour chaque demande `id`, `repository`, `ref`, `status`, `verdict`, `addedAt`, `startedAt`, `finishedAt` et `failure`,
 sans le rapport. Une demande modifiée hors de GQS y figure avec son numéro et l'état `UNREADABLE`, sauf si
@@ -271,7 +274,7 @@ seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
 **Les pages.** Ouvrir http://127.0.0.1:8087/ dans un navigateur, et se connecter avec son compte (voir
 [Comptes](#comptes)) : nom et mot de passe, puis le code de l'application d'authentification. Le jeton local n'ouvre
 aucune page. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
-se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s'il attend déjà, il mène à sa demande. Une
+se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s'il attend déjà pour votre compte, il mène à sa demande. Une
 demande en attente se supprime depuis sa page (depuis la liste si elle est illisible), après une page de confirmation.
 La page d'une demande en cours montre les étapes commencées (clone, bac à sable, Sonar, contrôles) et leur durée ; une étape
 finie n'est pas forcément réussie. Quand un build échoue parce qu'il manque une dépendance, la page le dit, montre son
@@ -292,6 +295,11 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 
 ## Comptes
+
+**Qui voit quoi.** Sur le site, un utilisateur ne voit et ne supprime que ses demandes ; celle d'un autre répond comme un
+numéro inconnu. Un administrateur voit tout, avec le nom de qui a ajouté chaque demande (« ce poste » sans compte : ligne de
+commande, API, ou demande d'avant les comptes). Deux comptes qui ajoutent le même dépôt ont chacun leur demande, analysée
+chacune. La limite de 100 demandes en attente est commune à tous.
 
 Pour ouvrir les pages du site, il faut un compte. Seule la ligne de commande en crée pour l'instant. Créez
 votre compte administrateur, dans un terminal (la base doit tourner) :

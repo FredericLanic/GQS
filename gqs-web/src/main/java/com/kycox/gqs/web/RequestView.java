@@ -20,6 +20,7 @@ import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ListedRequest;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.TrackedRequest;
+import com.kycox.gqs.core.Username;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -35,7 +36,10 @@ import java.util.Locale;
  * @param failure    la première ligne de la raison d'un échec
  */
 record RequestView(long id, String repository, String ref, StateLabel state, String addedAt, String startedAt,
-    String finishedAt, String commit, String failure) {
+    String finishedAt, String commit, String failure, String addedBy) {
+
+  /** Une demande sans compte : ligne de commande, jeton de l'API, ou d'avant les comptes. */
+  private static final String NO_ACCOUNT = "ce poste";
 
   static RequestView of(ListedRequest listed) {
     try {
@@ -51,7 +55,8 @@ record RequestView(long id, String repository, String ref, StateLabel state, Str
     String commit = request.state() instanceof RequestState.Judged judged ? judged.commit().value() : null;
     return new RequestView(request.id(), request.url().toString(), shown(request.ref()),
         StateLabel.of(request.state()), shown(request.addedAt()), shown(details.startedAt()),
-        shown(details.finishedAt()), commit, details.failure());
+        shown(details.finishedAt()), commit, details.failure(),
+        request.addedBy().map(Username::value).orElse(NO_ACCOUNT));
   }
 
   public boolean isWaiting() {
@@ -68,7 +73,7 @@ record RequestView(long id, String repository, String ref, StateLabel state, Str
   }
 
   private static RequestView unreadable(long id) {
-    return new RequestView(id, null, null, StateLabel.UNREADABLE, null, null, null, null, null);
+    return new RequestView(id, null, null, StateLabel.UNREADABLE, null, null, null, null, null, null);
   }
 
   private static String shown(GitRef ref) {

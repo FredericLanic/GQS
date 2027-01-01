@@ -22,6 +22,7 @@ import com.kycox.gqs.adapters.home.ApiToken;
 import com.kycox.gqs.adapters.queue.PostgresProjectQueue;
 import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.adapters.verdict.VerdictJson;
+import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.AnalysisStep;
 import com.kycox.gqs.core.CheckResult;
 import com.kycox.gqs.core.CheckStatus;
@@ -31,6 +32,7 @@ import com.kycox.gqs.core.Judgement;
 import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.Verdict;
 import com.kycox.gqs.core.totp.TotpRegistry;
 import java.io.IOException;
@@ -62,6 +64,8 @@ import org.springframework.context.ConfigurableApplicationContext;
 
 /** Les vraies pages, servies sur un port libre avec leur propre file. */
 class WebPagesTest {
+
+  private static final Requester HERE = new Requester.ThisComputer();
 
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
   private static final String REFRESH = "http-equiv=\"refresh\"";
@@ -352,10 +356,18 @@ class WebPagesTest {
 
   @Test
   void showsTheRequestThatWaitsAlready() throws Exception {
-    add("HEAD");
+    assertSeeOther(post("/analyses", "url=https://github.com/owner/repo&ref="), "/analyses/1");
 
     assertSeeOther(post("/analyses", "url=https://github.com/owner/repo&ref="), "/analyses/1");
     assertThat(get("/analyses").body()).contains("1 demande<");
+  }
+
+  /** L'administrateur ajoute sous son compte : une demande sans compte n'est pas la sienne (D79). */
+  @Test
+  void addsTheAdministratorsOwnRequestBesideOneOfThisComputer() throws Exception {
+    add("HEAD");
+
+    assertSeeOther(post("/analyses", "url=https://github.com/owner/repo&ref="), "/analyses/2");
   }
 
   @ParameterizedTest
@@ -424,7 +436,7 @@ class WebPagesTest {
     assertThat(reply.statusCode()).isEqualTo(200);
     assertThat(reply.body()).contains("Supprimer cette demande ?", "owner/repo", "<dd>main</dd>",
         "method=\"post\" action=\"/analyses/1/delete\"", "Annuler").doesNotContain(REFRESH);
-    assertThat(queue().find(1)).isPresent();
+    assertThat(queue().find(1, HERE)).isPresent();
   }
 
   @Test
@@ -433,7 +445,7 @@ class WebPagesTest {
 
     assertSeeOther(post("/analyses/1/delete", ""), "/analyses");
 
-    assertThat(queue().find(1)).isEmpty();
+    assertThat(queue().find(1, HERE)).isEmpty();
     assertActionRefused(post("/analyses/1/delete", ""), 404, "Rien à cette adresse");
   }
 
@@ -455,7 +467,7 @@ class WebPagesTest {
 
     assertRefusal(get("/analyses/1/delete"), 409, "Seule une demande en attente");
     assertActionRefused(post("/analyses/1/delete", ""), 409, "Seule une demande en attente");
-    assertThat(queue().find(1)).isPresent();
+    assertThat(queue().find(1, HERE)).isPresent();
   }
 
   @Test
@@ -514,7 +526,7 @@ class WebPagesTest {
       stranger.get("/login");
       assertThat(stranger.post("/analyses/1/delete", "").statusCode()).isEqualTo(302);
     }
-    assertThat(queue().find(1)).isPresent();
+    assertThat(queue().find(1, HERE)).isPresent();
   }
 
   @Test
@@ -527,7 +539,7 @@ class WebPagesTest {
         .POST(HttpRequest.BodyPublishers.noBody()));
 
     assertThat(reply.statusCode()).isEqualTo(303);
-    assertThat(queue().find(1)).isPresent();
+    assertThat(queue().find(1, HERE)).isPresent();
   }
 
   /** Le navigateur ne doit pas refuser une adresse que GQS accepte, comme une écrite avec des majuscules. */
@@ -541,8 +553,69 @@ class WebPagesTest {
     assertThat(address.matches(field.group(1))).isEqualTo(sent);
   }
 
+  @Test
+  void showsAMemberOnlyItsOwnRequests() throws Exception {
+    add("celle-de-ce-poste");
+    try (SiteVisitor member = member()) {
+      assertSeeOther(member.post("/analyses", SiteVisitor.form("url", "https://github.com/owner/repo", "ref", "mienne")),
+          "/analyses/2");
+
+      assertThat(member.get("/analyses").body()).contains("1 demande<", ">mienne<")
+          .doesNotContain("celle-de-ce-poste", ">Par<");
+      assertThat(member.get("/analyses/2").body()).contains("mienne").doesNotContain("Ajoutée par");
+    }
+  }
+
+  @Test
+  void answersAMemberAboutAnotherRequestAsAboutAnUnknownNumber() throws Exception {
+    add("main");
+    try (SiteVisitor member = member()) {
+      for (String page : new String[] {"", "/delete"}) {
+        HttpResponse<String> another = member.get("/analyses/1" + page);
+        assertThat(another.statusCode()).isEqualTo(404);
+        assertThat(another.body()).isEqualTo(member.get("/analyses/42" + page).body());
+      }
+      member.get("/analyses");
+      assertThat(member.post("/analyses/1/delete", "").statusCode()).isEqualTo(404);
+    }
+    assertThat(queue().find(1, HERE)).isPresent();
+  }
+
+  @Test
+  void keepsTheOtherRequestsHiddenWhenTheFormIsShownAgain() throws Exception {
+    add("celle-de-ce-poste");
+    try (SiteVisitor member = member()) {
+      member.get("/analyses");
+      HttpResponse<String> reply = member.post("/analyses", SiteVisitor.form("url", "pas une adresse"));
+
+      assertFormAgain(reply, 400, "Adresse refusée");
+      assertThat(reply.body()).doesNotContain("celle-de-ce-poste", "<table");
+    }
+  }
+
+  @Test
+  void showsTheAdministratorWhoAddedEachRequest() throws Exception {
+    add("celle-de-ce-poste");
+    try (SiteVisitor member = member()) {
+      member.post("/analyses", SiteVisitor.form("url", "https://github.com/owner/repo", "ref", "du-membre"));
+    }
+
+    assertThat(get("/analyses").body()).containsSubsequence(">Par<", ">du-membre<", ">membre<", ">celle-de-ce-poste<",
+        ">ce poste<");
+    assertThat(get("/analyses/2").body()).containsSubsequence("Ajoutée par", ">membre<");
+  }
+
+  /** Un utilisateur connecté : aucune commande n'en crée avant l'inscription (W4e). */
+  private SiteVisitor member() throws Exception {
+    long account = SiteVisitor.createAccount("membre", AccountRole.USER);
+    SiteVisitor.activateTotp(application.getBean(TotpRegistry.class), account);
+    SiteVisitor member = new SiteVisitor(port());
+    member.signInAs("membre");
+    return member;
+  }
+
   private void add(String ref) {
-    queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref));
+    queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref), HERE);
   }
 
   /** Un rapport écrit comme par {@code gqs process}. */

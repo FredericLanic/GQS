@@ -33,16 +33,19 @@ import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestPage;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.StepJournal;
 import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
+import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.Verdict;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.sql.Types;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
@@ -61,21 +64,26 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   private static final String FIND_WAITING = """
       SELECT id FROM queued_project
-      WHERE status = 'WAITING' AND lower(owner) = lower(?) AND lower(name) = lower(?) AND ref = ?""";
+      WHERE status = 'WAITING' AND lower(owner) = lower(?) AND lower(name) = lower(?) AND ref = ?
+        AND account_id IS NOT DISTINCT FROM ?""";
   private static final String INSERT_WAITING = """
-      INSERT INTO queued_project (owner, name, ref, status, added_at) VALUES (?, ?, ?, 'WAITING', ?)
+      INSERT INTO queued_project (owner, name, ref, account_id, status, added_at) VALUES (?, ?, ?, ?, 'WAITING', ?)
       RETURNING id""";
   private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
   private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
   private static final String SELECT_REQUESTS = """
       SELECT id, owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
-             started_at, runner_pid, runner_started_at
+             started_at, runner_pid, runner_started_at,
+             (SELECT username FROM account WHERE account.id = queued_project.account_id) AS added_by
       FROM queued_project""";
-  private static final String FIND_REQUEST = SELECT_REQUESTS + " WHERE id = ?";
-  private static final String FIND_PAGE = SELECT_REQUESTS + " ORDER BY id DESC LIMIT ? OFFSET ?";
-  private static final String COUNT_REQUESTS = "SELECT COUNT(*) FROM queued_project";
+  /** Ce qu'un demandeur peut voir (D79) : tout, ou les demandes de son compte. Deux paramètres. */
+  private static final String VISIBLE = "(? OR account_id = ?)";
+  private static final String FIND_REQUEST = SELECT_REQUESTS + " WHERE id = ? AND " + VISIBLE;
+  private static final String FIND_PAGE =
+      SELECT_REQUESTS + " WHERE " + VISIBLE + " ORDER BY id DESC LIMIT ? OFFSET ?";
+  private static final String COUNT_REQUESTS = "SELECT COUNT(*) FROM queued_project WHERE " + VISIBLE;
   private static final String FIND_STATE =
-      "SELECT status, started_at, runner_pid, runner_started_at FROM queued_project WHERE id = ?";
+      "SELECT status, started_at, runner_pid, runner_started_at FROM queued_project WHERE id = ? AND " + VISIBLE;
   private static final String DELETE_REQUEST = "DELETE FROM queued_project WHERE id = ?";
   private static final String TAKE_NEXT = """
       UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
@@ -119,22 +127,23 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   }
 
   @Override
-  public QueueAddition add(RepositoryUrl url, GitRef ref) {
+  public QueueAddition add(RepositoryUrl url, GitRef ref, Requester requester) {
     return database.inTransaction(connection -> {
-      OptionalLong waiting = findWaiting(connection, url, ref);
+      OptionalLong waiting = findWaiting(connection, url, ref, requester);
       if (waiting.isPresent()) {
         return new QueueAddition(waiting.getAsLong(), true);
       }
       ensureRoom(connection);
-      return new QueueAddition(insert(connection, url, ref), false);
+      return new QueueAddition(insert(connection, url, ref, requester), false);
     });
   }
 
   @Override
-  public Optional<TrackedRequest> find(long id) {
+  public Optional<TrackedRequest> find(long id, Requester requester) {
     return database.reading(connection -> {
       try (PreparedStatement query = connection.prepareStatement(FIND_REQUEST)) {
         query.setLong(1, id);
+        bindVisible(query, 2, requester);
         try (ResultSet found = query.executeQuery()) {
           return found.next() ? Optional.of(tracked(id, found)) : Optional.empty();
         }
@@ -143,8 +152,9 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   }
 
   @Override
-  public RequestPage findPage(int number, int size) {
-    return database.reading(connection -> new RequestPage(listedPage(connection, number, size), count(connection)));
+  public RequestPage findPage(int number, int size, Requester requester) {
+    return database.reading(connection ->
+        new RequestPage(listedPage(connection, number, size, requester), count(connection, requester)));
   }
 
   /**
@@ -152,9 +162,9 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
    * celles d'une demande dont on ne sait pas quand elle a été prise.
    */
   @Override
-  public List<StepProgress> findSteps(long id) {
+  public List<StepProgress> findSteps(long id, Requester requester) {
     return database.reading(connection -> {
-      Optional<Instant> taken = takenAt(connection, id);
+      Optional<Instant> taken = takenAt(connection, id, requester);
       if (taken.isEmpty()) {
         return List.of();
       }
@@ -165,9 +175,11 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   }
 
   /** Quand la demande dont les étapes se montrent a été prise : en cours ou terminée. */
-  private static Optional<Instant> takenAt(Connection connection, long id) throws SQLException {
+  private static Optional<Instant> takenAt(Connection connection, long id, Requester requester)
+      throws SQLException {
     try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
       query.setLong(1, id);
+      bindVisible(query, 2, requester);
       try (ResultSet found = query.executeQuery()) {
         if (!found.next()) {
           return Optional.empty();
@@ -190,10 +202,12 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     }
   }
 
-  private static List<ListedRequest> listedPage(Connection connection, int number, int size) throws SQLException {
+  private static List<ListedRequest> listedPage(Connection connection, int number, int size, Requester requester)
+      throws SQLException {
     try (PreparedStatement query = connection.prepareStatement(FIND_PAGE)) {
-      query.setInt(1, size);
-      query.setLong(2, (number - 1L) * size);
+      bindVisible(query, 1, requester);
+      query.setInt(3, size);
+      query.setLong(4, (number - 1L) * size);
       try (ResultSet found = query.executeQuery()) {
         List<ListedRequest> requests = new ArrayList<>();
         while (found.next()) {
@@ -204,11 +218,13 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     }
   }
 
-  private static long count(Connection connection) throws SQLException {
-    try (PreparedStatement query = connection.prepareStatement(COUNT_REQUESTS);
-        ResultSet found = query.executeQuery()) {
-      found.next();
-      return found.getLong(1);
+  private static long count(Connection connection, Requester requester) throws SQLException {
+    try (PreparedStatement query = connection.prepareStatement(COUNT_REQUESTS)) {
+      bindVisible(query, 1, requester);
+      try (ResultSet found = query.executeQuery()) {
+        found.next();
+        return found.getLong(1);
+      }
     }
   }
 
@@ -300,10 +316,11 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   /** Lecture et suppression d'un seul tenant : la demande ne peut pas être prise entre les deux. */
   @Override
-  public RequestRemoval.Outcome remove(long id) {
+  public RequestRemoval.Outcome remove(long id, Requester requester) {
     return database.inTransaction(connection -> {
       try (PreparedStatement query = connection.prepareStatement(FIND_STATE)) {
         query.setLong(1, id);
+        bindVisible(query, 2, requester);
         try (ResultSet found = query.executeQuery()) {
           if (!found.next()) {
             return RequestRemoval.Outcome.UNKNOWN;
@@ -346,7 +363,8 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     try {
       QueuedProject project = new Row(id, row.getString("owner"), row.getString("name"), row.getString("ref"))
           .toProject();
-      return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"), state(row));
+      return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"),
+          Optional.ofNullable(row.getString("added_by")).map(Username::new), state(row));
     } catch (IllegalArgumentException | DateTimeParseException refusal) {
       throw new UnreadableRequestException("La demande n° " + id + " a été modifiée hors de GQS et ne peut plus être lue : "
           + "si elle attend, supprimez-la (DELETE /api/analyses/" + id + "), puis ajoutez de nouveau le dépôt.", refusal);
@@ -438,19 +456,22 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     return finished;
   }
 
-  private static OptionalLong findWaiting(Connection connection, RepositoryUrl url, GitRef ref) throws SQLException {
+  private static OptionalLong findWaiting(Connection connection, RepositoryUrl url, GitRef ref, Requester requester)
+      throws SQLException {
     try (PreparedStatement query = connection.prepareStatement(FIND_WAITING)) {
       bindTarget(query, url, ref);
+      bindAccount(query, 4, requester);
       try (ResultSet found = query.executeQuery()) {
         return found.next() ? OptionalLong.of(found.getLong(1)) : OptionalLong.empty();
       }
     }
   }
 
-  private long insert(Connection connection, RepositoryUrl url, GitRef ref) throws SQLException {
+  private long insert(Connection connection, RepositoryUrl url, GitRef ref, Requester requester) throws SQLException {
     try (PreparedStatement insertion = connection.prepareStatement(INSERT_WAITING)) {
       bindTarget(insertion, url, ref);
-      insertion.setString(4, clock.instant().toString());
+      bindAccount(insertion, 4, requester);
+      insertion.setString(5, clock.instant().toString());
       try (ResultSet created = insertion.executeQuery()) {
         created.next();
         return created.getLong(1);
@@ -462,5 +483,20 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     statement.setString(1, url.owner());
     statement.setString(2, url.name());
     statement.setString(3, ref.name());
+  }
+
+  /** Les deux paramètres de {@link #VISIBLE}. */
+  private static void bindVisible(PreparedStatement statement, int first, Requester requester) throws SQLException {
+    statement.setBoolean(first, requester.seesEveryRequest());
+    bindAccount(statement, first + 1, requester);
+  }
+
+  private static void bindAccount(PreparedStatement statement, int index, Requester requester) throws SQLException {
+    OptionalLong account = requester.account();
+    if (account.isPresent()) {
+      statement.setLong(index, account.getAsLong());
+    } else {
+      statement.setNull(index, Types.BIGINT);
+    }
   }
 }

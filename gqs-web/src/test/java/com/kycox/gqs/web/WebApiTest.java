@@ -29,6 +29,7 @@ import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.Verdict;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -57,6 +58,8 @@ import tools.jackson.databind.json.JsonMapper;
  * et {@code Origin} doivent pouvoir être faux.
  */
 class WebApiTest {
+
+  private static final Requester HERE = new Requester.ThisComputer();
 
   private static final String SUBMISSION = "{\"url\":\"https://github.com/owner/repo\",\"ref\":\"main\"}";
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
@@ -189,7 +192,7 @@ class WebApiTest {
   @Test
   void listsEveryStateLatestFirstWithoutTheReports() throws IOException {
     for (String ref : new String[] {"done", "failed", "running", "waiting"}) {
-      queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref));
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef(ref), HERE);
     }
     // Un rapport abîmé ne gêne pas la liste : elle ne l'analyse pas.
     queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "pas du JSON");
@@ -246,7 +249,7 @@ class WebApiTest {
 
   private void addFailed(int count) {
     for (int i = 1; i <= count; i++) {
-      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i));
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i), HERE);
       queue().recordFailure(i, "Dépôt introuvable");
     }
   }
@@ -412,7 +415,7 @@ class WebApiTest {
   @Test
   void refusesARepositoryWhenTheQueueIsFull() throws IOException {
     for (int i = 0; i < 100; i++) {
-      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i));
+      queue().add(new RepositoryUrl("owner", "repo"), new GitRef("branche" + i), HERE);
     }
 
     assertError(post(SUBMISSION), 429, "QUEUE_FULL");

@@ -86,7 +86,8 @@ class LoginSession {
     session.removeAttribute(AWAITING);
     session.setAttribute(SIGNED_IN_AT, clock.instant());
     SecurityContext context = SecurityContextHolder.createEmptyContext();
-    context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(account.username().value(), null,
+    context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+        new AccountPrincipal(account.id(), account.username().value(), account.role()), null,
         List.of(new SimpleGrantedAuthority("ROLE_" + account.role()))));
     SecurityContextHolder.setContext(context);
     contexts.saveContext(context, request, response);

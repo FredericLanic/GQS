@@ -28,8 +28,9 @@ public interface RequestRemoval {
   }
 
   /**
-   * Supprime la demande de ce numéro si elle attend, même abîmée. Lève une {@link QueueException} si la file ne peut pas
+   * Supprime la demande de ce numéro si elle attend, même abîmée. La demande qu'un demandeur n'a pas le droit de voir
+   * est {@link Outcome#UNKNOWN}. Lève une {@link QueueException} si la file ne peut pas
    * être lue ou écrite.
    */
-  Outcome remove(long id);
+  Outcome remove(long id, Requester requester);
 }

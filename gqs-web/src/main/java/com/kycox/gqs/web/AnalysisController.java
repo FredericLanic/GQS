@@ -20,6 +20,7 @@ import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestRemoval;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.TrackedRequest;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
@@ -48,6 +49,8 @@ import tools.jackson.databind.json.JsonMapper;
 class AnalysisController {
 
   static final String PATH = "/api/analyses";
+  /** Le jeton local est celui du propriétaire du poste : il voit tout, et ses ajouts n'ont pas de compte (D79). */
+  private static final Requester REQUESTER = new Requester.ThisComputer();
   private static final String EXAMPLE = "{\"url\": \"https://github.com/auteur/depot\", \"ref\": \"main\"}";
 
   private final ProjectQueue queue;
@@ -71,7 +74,7 @@ class AnalysisController {
   @ApiResponse(responseCode = "200", description = "Demande déjà en attente ou en cours")
   ResponseEntity<AnalysisView> add(HttpServletRequest request) throws IOException {
     Submission submission = Submission.read(request.getInputStream(), mapper);
-    QueueAddition addition = queue.add(submission.url(), submission.ref());
+    QueueAddition addition = queue.add(submission.url(), submission.ref(), REQUESTER);
     AnalysisView view = view(addition.id());
     return addition.alreadyWaiting()
         ? ResponseEntity.ok(view)
@@ -84,7 +87,7 @@ class AnalysisController {
   AnalysisPage list(@RequestParam(defaultValue = PageQuery.DEFAULT_PAGE) String page,
       @RequestParam(defaultValue = PageQuery.DEFAULT_SIZE) String size) {
     PageQuery query = PageQuery.read(page, size);
-    return AnalysisPage.of(query, requests.findPage(query.page(), query.size()));
+    return AnalysisPage.of(query, requests.findPage(query.page(), query.size(), REQUESTER));
   }
 
   @GetMapping("/{id}")
@@ -98,11 +101,11 @@ class AnalysisController {
   @ApiResponse(responseCode = "404", description = "Aucune demande de ce numéro")
   @ApiResponse(responseCode = "409", description = "Demande en cours ou terminée")
   void remove(@PathVariable String id) {
-    RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id)));
+    RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id), REQUESTER));
   }
 
   private AnalysisView view(long id) {
-    TrackedRequest found = requests.find(id).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
+    TrackedRequest found = requests.find(id, REQUESTER).orElseThrow(() -> new ApiException(ErrorCode.NOT_FOUND));
     return AnalysisView.of(found, mapper);
   }
 }
