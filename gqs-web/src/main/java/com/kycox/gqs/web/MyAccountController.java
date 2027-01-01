@@ -120,7 +120,7 @@ class MyAccountController {
 
   @GetMapping(path = PHONE_CONFIRMATION, produces = MediaType.TEXT_HTML_VALUE)
   ModelAndView newPhone(@AuthenticationPrincipal AccountPrincipal account, HttpServletRequest request) {
-    return pendingPhone(session.signedIn(account, request), request)
+    return pendingPhone(session.signedIn(account, request), session.phoneChange(request))
         .map(MyAccountController::showing)
         .orElseGet(MyAccountController::phoneChangeOver);
   }
@@ -129,12 +129,13 @@ class MyAccountController {
   ModelAndView confirmPhone(@RequestParam(defaultValue = "") String code,
       @AuthenticationPrincipal AccountPrincipal account, HttpServletRequest request) {
     AccountIdentity signedIn = session.signedIn(account, request);
-    Optional<PendingTotp> pending = pendingPhone(signedIn, request);
+    // Lue une seule fois : le délai peut passer, ou un double envoi finir le changement, entre deux lectures.
+    OptionalLong replacement = session.phoneChange(request);
+    Optional<PendingTotp> pending = pendingPhone(signedIn, replacement);
     if (pending.isEmpty()) {
       return phoneChangeOver();
     }
-    LoginAnswer<Long> answer =
-        secondFactor.changePhone(signedIn, session.phoneChange(request).orElseThrow(), code);
+    LoginAnswer<Long> answer = secondFactor.changePhone(signedIn, replacement.getAsLong(), code);
     if (answer instanceof LoginAnswer.Accepted<Long> accepted) {
       session.endPhoneChange(request);
       session.keep(signedIn.id(), accepted.value(), request);
@@ -181,8 +182,7 @@ class MyAccountController {
     return LoginPages.seeOther(PAGE + "?done=password");
   }
 
-  private Optional<PendingTotp> pendingPhone(AccountIdentity account, HttpServletRequest request) {
-    OptionalLong replacement = session.phoneChange(request);
+  private Optional<PendingTotp> pendingPhone(AccountIdentity account, OptionalLong replacement) {
     return replacement.isPresent()
         ? renewal.pending(account.id(), account.username(), replacement.getAsLong())
         : Optional.empty();

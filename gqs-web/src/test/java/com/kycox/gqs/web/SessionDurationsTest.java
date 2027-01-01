@@ -85,6 +85,19 @@ class SessionDurationsTest {
     assertThat(loginSession(START).awaiting(request)).isEmpty();
   }
 
+  @Test
+  void keepsNothingOfASessionClosedMeanwhile() {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    MockHttpSession session = new MockHttpSession();
+    request.setSession(session);
+    session.invalidate();
+
+    loginSession(START).endPhoneChange(request);
+    loginSession(START).keep(ADMIN.id(), 2, request);
+
+    assertThat(request.getSession(false)).isNull();
+  }
+
   private static LoginSession loginSession(Instant now) {
     return new LoginSession(new HttpSessionSecurityContextRepository(), new CookieCsrfTokenRepository(), at(now),
         id -> OptionalLong.of(1));

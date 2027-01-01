@@ -118,6 +118,11 @@ class LoginSession {
 
   /** Après un changement du compte, qui a fermé toutes ses sessions : celle qui l'a fait reste ouverte. */
   void keep(long accountId, long sessionVersion, HttpServletRequest request) {
+    // Une autre requête de la session, arrivée après le changement, a pu la fermer : la réponse est rendue quand même,
+    // avec les codes de secours qu'elle seule montre.
+    if (request.getSession(false) == null) {
+      return;
+    }
     request.changeSessionId();
     request.getSession().setAttribute(SIGNED_IN_AS, new OpenAccount(accountId, sessionVersion));
   }
@@ -143,7 +148,10 @@ class LoginSession {
   }
 
   void endPhoneChange(HttpServletRequest request) {
-    request.getSession().removeAttribute(CHANGING_PHONE);
+    HttpSession session = request.getSession(false);
+    if (session != null) {
+      session.removeAttribute(CHANGING_PHONE);
+    }
   }
 
   private record PhoneChange(long replacementVersion, Instant since) implements Serializable {
