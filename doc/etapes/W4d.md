@@ -1,6 +1,7 @@
 # W4d : chacun ses demandes
 
 Date : 01/01/2027. Quatrième des six étapes des comptes du site (décisions D73 et D79).
+**Terminée** : PR 98 fusionnée le 01/01/2027.
 
 ## Objectif
 Un utilisateur ne voit que ses demandes, avant que l'inscription n'en crée (W4e).
