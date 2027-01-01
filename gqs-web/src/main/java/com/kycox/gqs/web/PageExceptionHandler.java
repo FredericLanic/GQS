@@ -27,7 +27,8 @@ import org.springframework.web.servlet.ModelAndView;
  * Les erreurs des pages s'affichent dans une page ; celles de l'API restent en JSON ({@link ApiExceptionHandler}), comme
  * un refus décidé avant le choix de la page (405, 406) ou une panne pendant son affichage ({@link ErrorEndpoint}).
  */
-@ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class})
+@ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class, LoginController.class,
+    SecondFactorController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PageExceptionHandler {
 

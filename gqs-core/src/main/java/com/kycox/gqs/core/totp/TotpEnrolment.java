@@ -38,6 +38,10 @@ public final class TotpEnrolment {
     this.clock = clock;
   }
 
+  public boolean isActive(long accountId) {
+    return registry.isActive(accountId);
+  }
+
   /** Un nouveau secret en attente ; vide si le compte a déjà un TOTP actif. */
   public Optional<PendingTotp> start(long accountId, Username username) {
     TotpSecret secret = TotpSecret.random(random);
@@ -45,6 +49,13 @@ public final class TotpEnrolment {
       return Optional.empty();
     }
     return Optional.of(new PendingTotp(secret, Totp.authenticatorUri(secret, username)));
+  }
+
+  /** Le secret encore en attente, pour le montrer de nouveau sans le remplacer. */
+  public Optional<PendingTotp> pending(long accountId, Username username) {
+    return registry.find(accountId)
+        .filter(totp -> !totp.active())
+        .map(totp -> new PendingTotp(totp.secret(), Totp.authenticatorUri(totp.secret(), username)));
   }
 
   /**

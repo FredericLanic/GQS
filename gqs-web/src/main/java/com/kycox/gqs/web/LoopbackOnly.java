@@ -23,7 +23,7 @@ import org.springframework.boot.web.server.servlet.ConfigurableServletWebServerF
 import org.springframework.stereotype.Component;
 
 /**
- * Sans comptes, et avec un seul jeton local, l'API n'écoute que ce poste : toute autre adresse demandée empêche le
+ * Sans HTTPS, le site et l'API n'écoutent que ce poste : toute autre adresse demandée empêche le
  * démarrage.
  */
 @Component

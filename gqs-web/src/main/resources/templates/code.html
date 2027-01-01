@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Second facteur', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Second facteur</h1>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <form class="sign-in" method="post" th:action="@{/login/code}">
+    <label>Code à 6 chiffres de votre application, ou code de secours
+      <input type="text" name="code" required maxlength="32" autocomplete="one-time-code" autocapitalize="characters"
+          spellcheck="false"></label>
+    <button type="submit">Se connecter</button>
+  </form>
+  <p><a href="/login">Revenir au mot de passe</a></p>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

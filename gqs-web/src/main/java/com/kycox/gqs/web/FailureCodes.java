@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.AccountException;
 import com.kycox.gqs.core.InvalidGitRefException;
 import com.kycox.gqs.core.InvalidRepositoryUrlException;
 import com.kycox.gqs.core.QueueException;
@@ -51,6 +52,10 @@ final class FailureCodes {
       case QueueException _ -> {
         LOG.error(failure.getMessage());
         yield ErrorCode.QUEUE_UNAVAILABLE;
+      }
+      case AccountException _ -> {
+        LOG.error(failure.getMessage());
+        yield ErrorCode.ACCOUNTS_UNAVAILABLE;
       }
       default -> {
         LOG.error("Erreur interne", failure);

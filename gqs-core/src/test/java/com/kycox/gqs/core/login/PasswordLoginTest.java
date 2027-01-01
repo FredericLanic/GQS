@@ -45,7 +45,7 @@ class PasswordLoginTest {
 
   @Test
   void acceptsTheRightPasswordOfAKnownNameWhateverItsCase() {
-    assertThat(attempt("Alice", RIGHT)).isEqualTo(new LoginAnswer.Accepted<>(ALICE));
+    assertThat(attempt("Alice", RIGHT)).isEqualTo(new LoginAnswer.Accepted<>(ALICE.identity()));
   }
 
   @Test
@@ -98,7 +98,7 @@ class PasswordLoginTest {
     return hash.equals(hasher.hash(password));
   }
 
-  private LoginAnswer<StoredAccount> attempt(String name, String password) {
+  private LoginAnswer<AccountIdentity> attempt(String name, String password) {
     return login.attempt(name, password.toCharArray());
   }
 }

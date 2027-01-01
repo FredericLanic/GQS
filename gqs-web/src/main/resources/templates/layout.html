@@ -27,6 +27,10 @@
 <body>
 <header th:fragment="header">
   <a class="brand" href="/analyses">GQS</a>
+  <form class="logout" th:if="${signedIn}" method="post" th:action="@{/logout}">
+    <span th:text="${signedIn}"></span>
+    <button type="submit">Se déconnecter</button>
+  </form>
 </header>
 <footer th:fragment="footer">
   GQS, logiciel libre sous licence AGPL v3 : <a href="https://github.com/FredericLanic/GQS">code source</a>

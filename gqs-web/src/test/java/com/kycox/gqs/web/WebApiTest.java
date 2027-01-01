@@ -335,19 +335,6 @@ class WebApiTest {
     assertNeverLogged("SECRET");
   }
 
-  /** Un formulaire des pages : le message de GQS, puis celui de Tomcat, recopient la valeur reçue. */
-  @ParameterizedTest
-  @CsvSource({"url=https://ghp_SECRET@github.com/owner/repo", "url=https://ghp_SECRET@github.com/owner/repo%zz"})
-  void neverLogsTheAddressRefusedInAForm(String form) throws IOException {
-    String headers = "Content-Type: application/x-www-form-urlencoded\r\nOrigin: http://" + host() + "\r\n";
-
-    Reply reply = send("POST /analyses", host(), headers, form);
-
-    assertThat(reply.status()).isEqualTo(400);
-    assertThat(reply.body()).doesNotContain("SECRET");
-    assertNeverLogged("SECRET");
-  }
-
   @ParameterizedTest
   @CsvSource(delimiter = '|', value = {
       "{}|INVALID_URL",

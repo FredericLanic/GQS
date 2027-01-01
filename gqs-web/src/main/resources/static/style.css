@@ -176,6 +176,38 @@ button {
   font: inherit;
 }
 
+header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.logout {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.sign-in {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 24rem;
+}
+
+.failure[role="alert"] {
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.4rem;
+  background: var(--bad);
+}
+
+.qr {
+  width: 100%;
+  max-width: 16rem;
+  height: auto;
+}
+
 nav {
   display: flex;
   gap: 1rem;

@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Les TOTP et codes de secours des comptes. Chaque méthode qui rend un booléen décide et écrit d'un seul tenant : deux
+ * Les TOTP et codes de secours des comptes. Chaque méthode qui écrit et rend un booléen le fait d'un seul tenant : deux
  * demandes simultanées ne peuvent pas réussir toutes les deux. Toutes lèvent une
  * {@link com.kycox.gqs.core.AccountException} si les comptes sont inaccessibles.
  */
@@ -30,6 +30,9 @@ public interface TotpRegistry {
   boolean savePending(long accountId, TotpSecret secret);
 
   Optional<StoredTotp> find(long accountId);
+
+  /** Vrai si le compte a un TOTP actif. Le secret n'est pas lu : la réponse ne dépend pas de la clé de chiffrement. */
+  boolean isActive(long accountId);
 
   /**
    * Active le secret en attente de cette version, note le pas qui l'a confirmé et enregistre les empreintes des codes de

@@ -44,21 +44,26 @@ class PagesConfiguration implements WebMvcConfigurer {
 
   @Override
   public void addInterceptors(InterceptorRegistry registry) {
-    registry.addInterceptor(new ProtectiveHeaders())
-        .addPathPatterns(PagesController.LIST, PagesController.LIST + "/**", STYLE);
-    registry.addInterceptor(new FormsOfThisSiteOnly())
-        .addPathPatterns(PagesController.LIST, PagesController.LIST + "/**");
+    String[] pages = {PagesController.LIST, PagesController.LIST + "/**",
+        SecurityConfiguration.LOGIN, SecurityConfiguration.LOGIN + "/**"};
+    registry.addInterceptor(new ProtectiveHeaders()).addPathPatterns(pages).addPathPatterns(STYLE);
+    registry.addInterceptor(new FormsOfThisSiteOnly()).addPathPatterns(pages);
+  }
+
+  /** Les en-têtes de toute page. */
+  static void protect(HttpServletResponse response) {
+    response.setHeader("Content-Security-Policy", CONTENT_POLICY);
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.setHeader("Referrer-Policy", "same-origin");
+    // La liste des dépôts jugés, un secret TOTP ou des codes de secours ne restent pas sur le disque du navigateur.
+    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
   }
 
   private static final class ProtectiveHeaders implements HandlerInterceptor {
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-      response.setHeader("Content-Security-Policy", CONTENT_POLICY);
-      response.setHeader("X-Content-Type-Options", "nosniff");
-      response.setHeader("Referrer-Policy", "same-origin");
-      // La liste des dépôts jugés ne reste pas sur le disque du navigateur.
-      response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+      protect(response);
       return true;
     }
   }

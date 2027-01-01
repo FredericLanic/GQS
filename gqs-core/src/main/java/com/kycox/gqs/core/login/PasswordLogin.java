@@ -47,7 +47,7 @@ public final class PasswordLogin {
   }
 
   /** Ne garde pas {@code typedPassword} : l'appelant l'efface. */
-  public LoginAnswer<StoredAccount> attempt(String typedName, char[] typedPassword) {
+  public LoginAnswer<AccountIdentity> attempt(String typedName, char[] typedPassword) {
     Optional<Instant> overall = throttle.countOverall();
     if (overall.isPresent()) {
       return new LoginAnswer.Delayed<>(overall.get());
@@ -60,7 +60,7 @@ public final class PasswordLogin {
     Optional<StoredAccount> account = username.flatMap(accounts::find);
     boolean matches = matches(typedPassword, account.map(StoredAccount::passwordHash).orElse(standInHash));
     return account.filter(found -> matches)
-        .<LoginAnswer<StoredAccount>>map(LoginAnswer.Accepted::new)
+        .<LoginAnswer<AccountIdentity>>map(found -> new LoginAnswer.Accepted<>(found.identity()))
         .orElseGet(LoginAnswer.Refused::new);
   }
 

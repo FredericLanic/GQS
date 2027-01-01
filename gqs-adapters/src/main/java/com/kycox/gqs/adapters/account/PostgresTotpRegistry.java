@@ -92,6 +92,18 @@ public final class PostgresTotpRegistry implements TotpRegistry {
   }
 
   @Override
+  public boolean isActive(long accountId) {
+    return database.reading(connection -> {
+      try (PreparedStatement query = connection.prepareStatement("SELECT 1 FROM totp WHERE account_id = ? AND active")) {
+        query.setLong(1, accountId);
+        try (ResultSet found = query.executeQuery()) {
+          return found.next();
+        }
+      }
+    });
+  }
+
+  @Override
   public boolean activate(long accountId, long version, long step, List<String> recoveryCodeHashes) {
     return database.inTransaction(connection -> {
       try (PreparedStatement activation = connection.prepareStatement(ACTIVATE)) {

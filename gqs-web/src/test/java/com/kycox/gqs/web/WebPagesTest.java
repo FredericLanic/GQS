@@ -32,9 +32,8 @@ import com.kycox.gqs.core.QualityMeasures;
 import com.kycox.gqs.core.Rating;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Verdict;
+import com.kycox.gqs.core.totp.TotpRegistry;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -47,12 +46,17 @@ import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -62,14 +66,14 @@ class WebPagesTest {
   private static final CommitSha COMMIT = new CommitSha("b9f40e4b637c21843db7714c10d32a7980e495c2");
   private static final String REFRESH = "http-equiv=\"refresh\"";
 
-  private final HttpClient browser = HttpClient.newHttpClient();
+  private SiteVisitor visitor;
   private String userHome;
   private TestDatabase database;
   private Path home;
   private ConfigurableApplicationContext application;
 
   @BeforeEach
-  void startsTheWeb() throws IOException {
+  void startsTheWeb() throws Exception {
     userHome = System.getProperty("user.home");
     // Sous target, et non un dossier temporaire du système : « mvn clean » l'efface.
     home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
@@ -79,11 +83,16 @@ class WebPagesTest {
     System.setProperty("gqs.db.port", Integer.toString(database.port()));
     System.setProperty("gqs.db.name", database.name());
     application = GqsWebApplication.start("--server.port=0");
+    SiteVisitor.activateTotp(application.getBean(TotpRegistry.class), SiteVisitor.createAccount());
+    visitor = new SiteVisitor(((WebServerApplicationContext) application).getWebServer().getPort());
+    visitor.signIn();
   }
 
   @AfterEach
   void stopsTheWeb() {
-    browser.close();
+    if (visitor != null) {
+      visitor.close();
+    }
     if (application != null) {
       application.close();
     }
@@ -191,8 +200,8 @@ class WebPagesTest {
 
     assertThat(get("/analyses/1").body())
         .contains("<span class=\"state " + cssClass + "\">" + text + "</span>", COMMIT.value(), "Terminée",
-            "href=\"/api/analyses/1\"")
-        .doesNotContain(REFRESH);
+            "Se déconnecter")
+        .doesNotContain(REFRESH, "/api/");
   }
 
   @Test
@@ -217,7 +226,7 @@ class WebPagesTest {
             "<span class=\"state caution\">Avertissement</span>",
             "&lt;script&gt;alert(1)&lt;/script&gt; [[${request.id()}]]",
             "Couverture", "Dépôt entier", "<span class=\"state good\">Réussi</span>", "96,8 % (minimum 80,0 %)",
-            "<h2>Mesures de Sonar</h2>", "Duplication", "0,4 %", "href=\"/api/analyses/1\"")
+            "<h2>Mesures de Sonar</h2>", "Duplication", "0,4 %")
         .doesNotContain("<script", "pas lisible");
   }
 
@@ -257,11 +266,8 @@ class WebPagesTest {
   /** Aucune page n'est encore choisie : la réponse est celle de l'API. */
   @Test
   void refusesAnotherFormatOrMethodInJson() throws Exception {
-    HttpRequest.Builder json = authorized("/analyses").header("Accept", "application/json");
-    HttpRequest.Builder post = authorized("/analyses/1").header("Origin", origin()).POST(HttpRequest.BodyPublishers.noBody());
-
-    HttpResponse<String> format = browser.send(json.build(), HttpResponse.BodyHandlers.ofString());
-    HttpResponse<String> method = browser.send(post.build(), HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> format = visitor.send(visitor.request("/analyses").header("Accept", "application/json"));
+    HttpResponse<String> method = visitor.post("/analyses/1", "");
 
     assertThat(format.statusCode()).isEqualTo(406);
     assertThat(format.body()).contains("NOT_ACCEPTABLE");
@@ -313,15 +319,27 @@ class WebPagesTest {
 
     assertThat(style.statusCode()).isEqualTo(200);
     assertThat(style.headers().firstValue("Content-Type").orElseThrow()).startsWith("text/css");
-    assertThat(get("/application.properties").statusCode()).isEqualTo(404);
-    assertThat(get("/templates/request.html").statusCode()).isEqualTo(404);
+    // Hors des pages, la session n'ouvre rien : ces adresses demandent le jeton.
+    assertThat(get("/application.properties").statusCode()).isEqualTo(401);
+    assertThat(get("/templates/request.html").statusCode()).isEqualTo(401);
   }
 
+  /** Le jeton local, qui ouvre l'API, n'ouvre aucune page : il contournerait le second facteur. */
   @ParameterizedTest
-  @ValueSource(strings = {"/", "/analyses", "/analyses/1", "/analyses/1/delete", "/style.css"})
-  void asksForTheToken(String path) throws Exception {
-    assertThat(browser.send(HttpRequest.newBuilder(address(path)).build(), HttpResponse.BodyHandlers.ofString())
-        .statusCode()).isEqualTo(401);
+  @ValueSource(strings = {"/", "/analyses", "/analyses/1", "/analyses/1/delete", "/autre/../analyses"})
+  void asksToSignInEvenWithTheToken(String path) throws Exception {
+    try (SiteVisitor stranger = new SiteVisitor(port())) {
+      HttpResponse<String> reply = stranger.send(stranger.request(path)
+          .header("Authorization", "Bearer " + application.getBean(ApiToken.class).value()));
+
+      assertThat(reply.statusCode()).isIn(302, 400);
+      assertThat(reply.body()).doesNotContain("Demandes");
+    }
+  }
+
+  @Test
+  void opensNoApiCallWithASessionAlone() throws Exception {
+    assertThat(visitor.get("/api/analyses").statusCode()).isEqualTo(401);
   }
 
   @Test
@@ -375,6 +393,26 @@ class WebPagesTest {
   @Test
   void refusesAFormThatIsBadlyEncoded() throws Exception {
     assertActionRefused(post("/analyses", "url=%zz"), 400, "Requête refusée");
+  }
+
+  /** Un formulaire des pages : le message de GQS, puis celui de Tomcat, recopient la valeur reçue. */
+  @ParameterizedTest
+  @CsvSource({"url=https://ghp_SECRET@github.com/owner/repo,Adresse refusée",
+      "url=https://ghp_SECRET@github.com/owner/repo%zz,Requête refusée"})
+  void neverLogsTheAddressRefusedInAForm(String form, String message) throws Exception {
+    ListAppender<ILoggingEvent> log = new ListAppender<>();
+    log.start();
+    Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    root.addAppender(log);
+
+    HttpResponse<String> reply = post("/analyses", form);
+
+    assertThat(reply.statusCode()).isEqualTo(400);
+    assertThat(reply.body()).contains(message).doesNotContain("SECRET");
+    root.detachAppender(log);
+    assertThat(log.list).noneMatch(event -> event.getFormattedMessage().contains("SECRET")
+        || event.getThrowableProxy() != null
+            && ThrowableProxyUtil.asString(event.getThrowableProxy()).contains("SECRET"));
   }
 
   @Test
@@ -449,8 +487,8 @@ class WebPagesTest {
   void changesNothingForAFormWithoutItsOrigin() throws Exception {
     add("main");
 
-    assertActionRefused(send(form("/analyses/1/delete", "")), 403, "hors d&#39;un autre site");
-    assertActionRefused(send(form("/analyses", "url=https://github.com/owner/autre")), 403, "hors d&#39;un autre site");
+    assertActionRefused(visitor.send(visitor.formRequest("/analyses/1/delete", "")), 403, "hors d&#39;un autre site");
+    assertActionRefused(visitor.send(visitor.formRequest("/analyses", "url=https://github.com/owner/autre")), 403, "hors d&#39;un autre site");
 
     assertThat(get("/analyses").body()).contains("1 demande<", "owner/repo");
   }
@@ -460,19 +498,35 @@ class WebPagesTest {
   void changesNothingForAnotherSite(String origin) throws Exception {
     add("main");
 
-    assertThat(send(form("/analyses/1/delete", "").header("Origin", origin)).statusCode()).isEqualTo(403);
-    assertThat(send(form("/analyses", "url=https://github.com/owner/autre").header("Origin", origin)).statusCode())
+    assertThat(visitor.send(visitor.formRequest("/analyses/1/delete", "").header("Origin", origin)).statusCode())
+        .isEqualTo(403);
+    assertThat(visitor
+        .send(visitor.formRequest("/analyses", "url=https://github.com/owner/autre").header("Origin", origin)).statusCode())
         .isEqualTo(403);
     assertThat(get("/analyses").body()).contains("1 demande<", "owner/repo");
   }
 
   @Test
-  void changesNothingWithoutTheToken() throws Exception {
+  void changesNothingWithoutASession() throws Exception {
     add("main");
-    HttpRequest.Builder request = HttpRequest.newBuilder(address("/analyses/1/delete")).header("Origin", origin())
-        .POST(HttpRequest.BodyPublishers.noBody());
 
-    assertThat(send(request).statusCode()).isEqualTo(401);
+    try (SiteVisitor stranger = new SiteVisitor(port())) {
+      stranger.get("/login");
+      assertThat(stranger.post("/analyses/1/delete", "").statusCode()).isEqualTo(302);
+    }
+    assertThat(queue().find(1)).isPresent();
+  }
+
+  @Test
+  void changesNothingForAFormWithoutItsCsrfToken() throws Exception {
+    add("main");
+
+    HttpResponse<String> reply = visitor.send(visitor.request("/analyses/1/delete")
+        .header("Origin", "http://127.0.0.1:" + port())
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .POST(HttpRequest.BodyPublishers.noBody()));
+
+    assertThat(reply.statusCode()).isEqualTo(303);
     assertThat(queue().find(1)).isPresent();
   }
 
@@ -516,43 +570,16 @@ class WebPagesTest {
     return home.resolve(".gqs").resolve("database.password");
   }
 
-  private URI address(String path) {
-    int port = ((WebServerApplicationContext) application).getWebServer().getPort();
-    return URI.create("http://127.0.0.1:" + port + path);
+  private int port() {
+    return ((WebServerApplicationContext) application).getWebServer().getPort();
   }
 
-  private HttpRequest.Builder authorized(String path) {
-    return HttpRequest.newBuilder(address(path))
-        .header("Authorization", "Bearer " + application.getBean(ApiToken.class).value());
-  }
-
-  /** Comme un navigateur : il préfère le HTML, et accepte le reste. */
   private HttpResponse<String> get(String path) throws IOException, InterruptedException {
-    HttpRequest request = authorized(path)
-        .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-        .build();
-    return browser.send(request, HttpResponse.BodyHandlers.ofString());
+    return visitor.get(path);
   }
 
-  /** Comme un navigateur : il donne toujours l'origine d'un formulaire. */
   private HttpResponse<String> post(String path, String form) throws IOException, InterruptedException {
-    return send(form(path, form).header("Origin", origin()));
-  }
-
-  private HttpRequest.Builder form(String path, String form) {
-    return authorized(path)
-        .header("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .POST(HttpRequest.BodyPublishers.ofString(form));
-  }
-
-  private HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {
-    return browser.send(request.build(), HttpResponse.BodyHandlers.ofString());
-  }
-
-  private String origin() {
-    String root = address("/").toString();
-    return root.substring(0, root.length() - 1);
+    return visitor.post(path, form);
   }
 
   private static void assertSeeOther(HttpResponse<String> reply, String path) {

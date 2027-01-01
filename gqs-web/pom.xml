@@ -33,6 +33,7 @@
   <properties>
     <spring-boot.version>4.2.1</spring-boot.version>
     <springdoc.version>3.3.1</springdoc.version>
+    <zxing.version>3.5.4</zxing.version>
   </properties>
 
   <dependencyManagement>
@@ -73,6 +74,17 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-thymeleaf</artifactId>
     </dependency>
+    <!-- La connexion au site : session, jeton anti-CSRF (D73). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-security</artifactId>
+    </dependency>
+    <!-- Le QR code qui donne le secret TOTP à l'application du téléphone. -->
+    <dependency>
+      <groupId>com.google.zxing</groupId>
+      <artifactId>core</artifactId>
+      <version>${zxing.version}</version>
+    </dependency>
     <!-- Swagger UI, éteint sauf avec le profil « swagger » (D53). -->
     <dependency>
       <groupId>org.springdoc</groupId>
@@ -104,6 +116,11 @@
     <dependency>
       <groupId>com.tngtech.archunit</groupId>
       <artifactId>archunit-junit5</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-test</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>

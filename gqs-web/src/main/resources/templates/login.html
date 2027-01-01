@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Connexion', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Connexion</h1>
+  <p class="note" th:if="${expired}">La page avait expiré : recommencez.</p>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <form class="sign-in" method="post" th:action="@{/login}">
+    <label>Nom du compte
+      <input type="text" name="username" required maxlength="32" autocomplete="username" autocapitalize="none"
+          spellcheck="false"></label>
+    <label>Mot de passe
+      <input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+    <button type="submit">Continuer</button>
+  </form>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

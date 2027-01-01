@@ -38,6 +38,8 @@ enum ErrorCode {
   REQUEST_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR,
       "Cette demande a été modifiée hors de GQS et ne peut plus être lue : voyez le journal de l'API."),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur interne : voyez le journal de l'API."),
+  ACCOUNTS_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
+      "Comptes impossibles à lire ou à écrire : réessayez, puis voyez le journal de l'API."),
   QUEUE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE,
       "File d'attente impossible à lire ou à écrire : réessayez, puis voyez le journal de l'API.");
 
