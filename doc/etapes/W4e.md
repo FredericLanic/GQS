@@ -1,6 +1,7 @@
 # W4e : l'inscription et le quota
 
-Date : 01/01/2027. Cinquième des six étapes des comptes du site (décisions D73, D80, D81 et D82), en deux PR.
+Date : 01/01/2027. Cinquième des six étapes des comptes du site (décisions D73, D80, D81 et D82). Terminée : PR 100 (quota),
+101 (pannes provoquées par un dépôt) et 102 (inscription), fusionnées.
 
 ## Objectif
 Pouvoir s'inscrire sur le site, sans qu'un compte puisse occuper la file à lui seul.
@@ -71,3 +72,8 @@ Trouvé en vérifiant le quota : un build qui finit avec le code 125 passait pou
 - Essai à la main (01/01/2027, site et base jetables, codes calculés dans le navigateur et non par un téléphone) :
   confirmation différente refusée, compte créé, TOTP activé, codes de secours montrés, liste des demandes, nom déjà pris
   refusé. Règle du nom remise en forme ensuite, page revue.
+- CI de la PR 102 (Linux) : réussie, 1190 tests, 0 échec, 4 sautés. Même total que le build Windows d'avant l'essai ajouté :
+  cet écart d'un essai n'est pas expliqué.
+
+## Suite
+W4f : la gestion du compte et la désactivation, dont les comptes jamais activés qui gardent leur nom.
