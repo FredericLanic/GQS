@@ -25,6 +25,7 @@ import com.kycox.gqs.core.AccountException;
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.UsernameTakenException;
+import com.kycox.gqs.core.login.StoredAccount;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
@@ -66,6 +67,15 @@ class PostgresAccountRegistryTest {
         .isInstanceOf(UsernameTakenException.class)
         .hasMessage("Ce nom de compte est déjà pris : alice");
     assertThat(rows()).containsExactly("alice empreinte-1 USER");
+  }
+
+  @Test
+  void findsAnAccountByItsName() {
+    long id = accounts.register(new Username("alice"), "empreinte", AccountRole.ADMIN);
+
+    assertThat(accounts.find(new Username("ALICE")))
+        .contains(new StoredAccount(id, new Username("alice"), "empreinte", AccountRole.ADMIN));
+    assertThat(accounts.find(new Username("bob"))).isEmpty();
   }
 
   @Test

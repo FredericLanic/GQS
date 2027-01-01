@@ -17,7 +17,8 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.CreateAccount;
+import com.kycox.gqs.core.login.LoginThrottle;
 
-/** Ce qu'il faut à la commande pour créer un compte. */
-record Accounts(CreateAccount creation, PasswordPrompt prompt) {
+/** Ce qu'il faut aux commandes des comptes du site. */
+record Accounts(CreateAccount creation, PasswordPrompt prompt, LoginThrottle throttle) {
 }

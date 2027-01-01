@@ -51,7 +51,7 @@ class CreateAdminCommandTest {
     }
     CreateAccount creation = new CreateAccount(password -> "empreinte", accounts);
     CommandLine command = GqsCommand.commandLine(new Adapters(null, null, null, null, null, null, null, null, null, null,
-        null, null, null, new Accounts(creation, label -> Optional.ofNullable(typed.poll()))));
+        null, null, null, new Accounts(creation, label -> Optional.ofNullable(typed.poll()), null)));
     command.setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute("create-admin", name);
   }

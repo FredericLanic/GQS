@@ -17,10 +17,13 @@
 package com.kycox.gqs.adapters.password;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kycox.gqs.core.AccountException;
 import com.kycox.gqs.core.Password;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.List;
 import org.bouncycastle.crypto.generators.Argon2BytesGenerator;
 import org.bouncycastle.crypto.params.Argon2Parameters;
 import org.junit.jupiter.api.Test;
@@ -56,6 +59,58 @@ class Argon2PasswordHasherTest {
     generator.generateBytes(TYPED.getBytes(StandardCharsets.UTF_8), expected);
 
     assertThat(Base64.getDecoder().decode(parts[5])).isEqualTo(expected);
+  }
+
+  @Test
+  void matchesOnlyThePasswordOfTheHash() {
+    String hash = hash(TYPED);
+
+    assertThat(matches(TYPED, hash)).isTrue();
+    assertThat(matches("un autre mot de passe", hash)).isFalse();
+  }
+
+  @Test
+  void readsTheSettingsWrittenInTheHash() {
+    String weaker = hash(TYPED).replace("m=19456,t=2", "m=1024,t=1");
+
+    assertThat(matches(TYPED, weaker)).isFalse();
+  }
+
+  @Test
+  void matchesAHashMadeWithOtherSettings() {
+    byte[] salt = "sel de 16 octets".getBytes(StandardCharsets.UTF_8);
+    Argon2BytesGenerator generator = new Argon2BytesGenerator();
+    generator.init(new Argon2Parameters.Builder(Argon2Parameters.ARGON2_id)
+        .withVersion(Argon2Parameters.ARGON2_VERSION_13)
+        .withMemoryAsKB(1024)
+        .withIterations(1)
+        .withParallelism(1)
+        .withSalt(salt)
+        .build());
+    byte[] expected = new byte[32];
+    generator.generateBytes(TYPED.getBytes(StandardCharsets.UTF_8), expected);
+    Base64.Encoder base64 = Base64.getEncoder().withoutPadding();
+
+    assertThat(matches(TYPED,
+        "$argon2id$v=19$m=1024,t=1,p=1$" + base64.encodeToString(salt) + "$" + base64.encodeToString(expected)))
+        .isTrue();
+  }
+
+  @Test
+  void refusesAHashItCannotReadOrAfford() {
+    String good = hash(TYPED);
+
+    for (String bad : List.of("", "clair", good.replace("argon2id", "argon2i"), good.replace("m=19456", "m=999999"),
+        good.replace("t=2", "t=99"), good.replace("t=2", "t=0"), good.replace("p=1", "p=9"),
+        good.replace("p=1", "p=0"), good.replace("m=19456", "m=1"))) {
+      assertThatThrownBy(() -> matches(TYPED, bad)).isInstanceOf(AccountException.class);
+    }
+  }
+
+  private boolean matches(String typed, String hash) {
+    try (Password password = new Password(typed.toCharArray())) {
+      return hasher.matches(password, hash);
+    }
   }
 
   private String hash(String typed) {
