@@ -1,6 +1,7 @@
 # W4c : connexion au site et limite d'essais
 
-Date : 01/01/2027. Troisième des six étapes des comptes du site (décisions D73 et D77), en deux PR.
+Date : 01/01/2027. Troisième des six étapes des comptes du site (décisions D73, D77 et D78), en deux PR.
+**Terminée** : PR 95 et 96 fusionnées le 01/01/2027.
 
 ## Objectif
 Se connecter au site avec un mot de passe et un TOTP, avec un nombre d'essais limité.
