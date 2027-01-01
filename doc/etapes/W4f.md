@@ -38,4 +38,10 @@ Date : 01/01/2027. Dernière des six étapes des comptes du site (décisions D73
 - Un code de secours utilisé pour s'identifier est consommé, même si le changement est abandonné ensuite.
 
 ### Vérifications
-À compléter après la relecture et le build complet.
+- Build complet (`mvnw clean verify`, 02/01/2027, Windows, 22 min) : réussi, 1240 tests, 0 échec, 6 sautés ; seuils de
+  couverture atteints. Il porte sur le code de cette PR, corrections de la relecture comprises.
+- Relecture `gqs-reviewer` : aucune faille bloquante. Corrigés : un changement réussi qui finissait en erreur si la
+  session était fermée au même moment, la confirmation du téléphone à la fin du délai, et un essai qui n'ouvrait pas de
+  seconde session. Laissés : `reset-account` garde l'ancien secret TOTP, inactif ; quelques renvois vers la page expirée
+  sans essai ; les six paramètres de `changePassword` ; un paramètre mal nommé dans `PostgresTotpRegistry`.
+- L'essai de la limite de connexion dépendait de la vitesse du poste : il prolonge maintenant l'attente dans la base.
