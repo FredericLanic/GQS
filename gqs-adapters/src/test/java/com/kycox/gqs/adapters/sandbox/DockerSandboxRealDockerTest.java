@@ -116,6 +116,13 @@ class DockerSandboxRealDockerTest {
     assertThat(shell(NetworkAccess.NONE, "true").succeeded()).isTrue();
   }
 
+  /** Le code 125 sert à Docker pour ses propres échecs : donné par l'étape, il reste un résultat (D81). */
+  @Test
+  void givesBackTheCodeOfAStepThatImitatesADockerFailure() {
+    assertThat(shell(NetworkAccess.NONE, "exit 125").exitCode()).isEqualTo(125);
+    assertThat(shell(NetworkAccess.NONE, "true").succeeded()).isTrue();
+  }
+
   private static StepResult shell(NetworkAccess network, String script) {
     return session.run(new BuildStep(List.of("sh", "-c", script), network, Duration.ofMinutes(1)));
   }

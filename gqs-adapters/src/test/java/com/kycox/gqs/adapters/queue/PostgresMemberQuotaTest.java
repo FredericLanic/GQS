@@ -123,6 +123,21 @@ class PostgresMemberQuotaTest {
   }
 
   @Test
+  void stillCountsARequestRemovedAfterTheWorkerTookIt() {
+    PostgresProjectQueue queue = queueAt(START);
+    for (int i = 0; i < 10; i++) {
+      long id = add(queue, alice, "ref" + i).id();
+      queue.takeNext();
+      queue.release(id);
+      queue.remove(id, alice);
+    }
+
+    assertThatThrownBy(() -> add(queue, alice, "de-trop")).isInstanceOf(QuotaExceededException.class);
+    PostgresProjectQueue nextDay = queueAt(START.plus(Duration.ofHours(24).plusSeconds(1)));
+    assertThat(add(nextDay, alice, "le-lendemain").alreadyWaiting()).isFalse();
+  }
+
+  @Test
   void limitsEachAccountOnItsOwn() {
     addWaiting(alice, 3);
     Requester bob = new Requester.Member(register("bob", AccountRole.USER));

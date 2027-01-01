@@ -14,8 +14,7 @@ Aucun compte utilisateur ne peut encore être créé : le quota est en place ava
 - **Site** : le formulaire est redonné avec le message du quota (`QUOTA_REACHED`, 429).
 
 ### Limites
-- Une demande supprimée tant qu'elle attend ne compte plus dans les 10 ajouts, même après une analyse interrompue
-  (panne, Ctrl+C, worker arrêté) : un dépôt qui provoquerait une panne échapperait à cette limite.
+- Une demande supprimée avant d'avoir été prise par le worker ne compte plus dans les 10 ajouts.
 - Les dates sont comparées à la seconde près.
 - Plusieurs comptes peuvent encore remplir les 100 places communes de la file.
 
@@ -24,6 +23,29 @@ Aucun compte utilisateur ne peut encore être créé : le quota est en place ava
   couverture atteints.
 - Relecture `gqs-reviewer` : remarques reprises avant ce build.
 - Pas d'essai à la main sur le site.
+
+## Correction avant l'inscription : les pannes provoquées par un dépôt (D81)
+Trouvé en vérifiant le quota : un build qui finit avec le code 125 passait pour une panne de Docker.
+
+- **Bac à sable** : le conteneur d'une étape n'est plus lancé avec `--rm` ; devant un code 125, `docker container inspect`
+  dit si l'étape s'est bien terminée ainsi, puis le conteneur est supprimé.
+- **Quota** : une demande déjà prise compte encore après sa suppression (migration `V6__demandes_retirees.sql`).
+- **File** : une demande sans résultat après 5 prises passe en échec.
+- Redémarrer le site et le worker avec les nouveaux jars : la base passe en version 6.
+
+### Limites
+- Une longue panne de réseau ou 5 arrêts du worker abandonnent aussi une demande saine.
+- L'abandon ne s'écrit pas dans le terminal : il se voit dans la liste des demandes.
+- Les demandes déjà prises 5 fois avant cette version sont abandonnées à leur prise suivante.
+- D'autres pannes restent provocables (durée du clone dépassée) : au plus 5 prises pour chacun des 10 ajouts par jour.
+- Pas d'essai avec un vrai dépôt piégé : le code 125 est essayé avec un vrai conteneur.
+
+### Vérifications
+- Build complet (`mvnw clean verify`, 01/01/2027, Windows) : cœur, adaptateurs et ligne de commande réussis ; dans le
+  site, un essai de la limite de connexion a échoué (`makesTheVisitorWaitAfterTooManyAttempts`, sensible à la lenteur du
+  poste). Les essais du site relancés (`mvnw verify`, 9 min) passent. En tout 1181 tests, 6 sautés ; seuils de couverture
+  atteints.
+- Relecture `gqs-reviewer` : remarques reprises avant ce build.
 
 ## PR 2 : l'inscription
 À faire.

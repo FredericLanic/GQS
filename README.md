@@ -171,7 +171,8 @@ commit jugé et le même JSON que `--json`.
 | Panne : Docker, Sonar, réseau pendant le clone, durée du clone dépassée | S'arrête ; le dépôt reste en attente |
 | Ctrl+C ou arrêt brutal | S'arrête (code 130) ; le dépôt reste en attente, rien n'est enregistré pour lui |
 
-Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs process`, plusieurs fois si la panne revient. Une demande notée
+Un dépôt resté en attente repasse derrière ceux qui ont été moins essayés : relancer `gqs process`, plusieurs fois si la panne revient. Après 5 essais sans
+résultat, panne ou arrêt, sa demande est abandonnée : elle passe en échec à la prise suivante. Une demande notée
 en échec peut être remise dans la file avec `gqs add`. Code de sortie : 0 si toute la file a été traitée, même avec des
 dépôts refusés ; 1 si une panne l'a arrêtée.
 
@@ -215,7 +216,8 @@ lancement : s'il manque quelque chose, il le dit et s'arrête avec le code 1.
 | Erreur imprévue (défaut de GQS, disque plein) | S'arrête avec le détail |
 
 Pendant l'attente qui suit une panne, aucune demande n'est jugée, même nouvelle. Un dépôt qui provoque toujours une panne est
-réessayé sans fin, après les autres : pour l'abandonner, supprimer sa demande (`DELETE /api/analyses/<numéro>`). Un worker qui attend n'empêche
+réessayé après les autres, 5 fois au plus, puis abandonné ; une longue panne de réseau peut donc aussi faire
+abandonner une demande saine, à ajouter de nouveau. Un worker qui attend n'empêche
 pas `gqs analyse`.
 
 ## L'API et les pages web
@@ -260,6 +262,7 @@ La réponse donne `id`, `repository`, `ref` (`HEAD` pour la branche par défaut)
 
 `RUNNING` veut dire que le `gqs process` qui a pris la demande tourne toujours et ne l'a pas rendue ; `startedAt` donne l'heure de la prise (seulement pendant `RUNNING`).
 Sans résultat, la demande redevient `WAITING` : `gqs process` la rend après une panne ou un `Ctrl+C`, et un plantage a le même effet.
+Après 5 prises sans résultat, elle passe en `FAILED` à la prise suivante.
 
 Seule une demande `WAITING` se supprime, même abîmée : on peut ensuite ajouter de nouveau le dépôt.
 
@@ -303,7 +306,7 @@ commande, API, ou demande d'avant les comptes). Deux comptes qui ajoutent le mê
 chacune. La limite de 100 demandes en attente est commune à tous.
 
 **Quota.** Un utilisateur a au plus 3 demandes en attente (analyse en cours comprise) et en ajoute au plus 10 sur 24 heures
-glissantes. Une demande supprimée tant qu'elle attend ne compte plus. Redonner un dépôt déjà en attente mène à sa demande,
+glissantes. Une demande supprimée avant que le worker l'ait prise ne compte plus ; prise au moins une fois, elle compte encore. Redonner un dépôt déjà en attente mène à sa demande,
 même au quota. L'administrateur, la ligne de commande et l'API n'ont pas de quota.
 
 Pour ouvrir les pages du site, il faut un compte. Seule la ligne de commande en crée pour l'instant. Créez
