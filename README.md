@@ -353,6 +353,21 @@ tourne. Pour remettre tous les compteurs à zéro, inscriptions comprises (la ba
 & "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar reset-login-attempts
 ```
 
+**Mon compte.** Une fois connecté, le lien « Mon compte » (http://127.0.0.1:8087/account) permet de changer de mot de
+passe, de téléphone ou de codes de secours. Chaque changement redemande le mot de passe actuel et un code (de
+l'application ou de secours), avec les mêmes limites d'essais qu'à la connexion, et ferme les autres sessions du compte.
+Un code ne sert qu'une fois : juste après la connexion, attendez le suivant. Pour un nouveau téléphone, la page montre un
+QR code pendant 5 minutes ; l'ancien reste valable tant que le nouveau n'est pas confirmé par un code.
+
+**Téléphone et codes de secours perdus.** Sur le poste de GQS, dans un terminal (la base doit tourner) :
+
+```powershell
+& "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar reset-account <nom>
+```
+
+La commande demande un nouveau mot de passe, retire le second facteur et les codes de secours et ferme les sessions. À la
+connexion suivante, le compte active un nouveau TOTP. Un compte désactivé reste désactivé.
+
 **Session.** Elle se ferme après 30 minutes sans activité (la page d'une demande en cours, qui se recharge, compte comme
 une activité), après 8 heures dans tous les cas, au redémarrage du site, ou par « Se déconnecter ».
 
@@ -362,7 +377,7 @@ volontaire du code doit faire échouer un test (rapport dans `gqs-core/target/pi
 ## Base PostgreSQL
 
 La file d'attente et les comptes sont dans une base PostgreSQL (décision D68) : `gqs add`, `gqs process`,
-`gqs create-admin`, `gqs reset-login-attempts` et l'API en ont besoin,
+`gqs create-admin`, `gqs reset-login-attempts`, `gqs reset-account` et l'API en ont besoin,
 `gqs analyse` non.
 
 | | PC (PowerShell) | Mac, Linux |
