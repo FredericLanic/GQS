@@ -18,6 +18,7 @@ package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
+import com.kycox.gqs.core.Requester;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -43,7 +44,7 @@ final class AddCommand implements Callable<Integer> {
 
   @Override
   public Integer call() {
-    QueueAddition addition = queue.add(target.url, target.ref);
+    QueueAddition addition = queue.add(target.url, target.ref, new Requester.ThisComputer());
     String outcome = addition.alreadyWaiting() ? "Déjà en attente" : "Ajouté à la file";
     spec.commandLine().getOut()
         .println(outcome + " : " + target.url + " (" + RepositoryArguments.label(target.ref) + "), n° " + addition.id());

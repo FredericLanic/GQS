@@ -43,6 +43,10 @@
     </th:block>
     <dt>Ajoutée</dt>
     <dd th:text="${request.addedAt()}"></dd>
+    <th:block th:if="${showsWhoAdded}">
+      <dt>Ajoutée par</dt>
+      <dd th:text="${request.addedBy()}"></dd>
+    </th:block>
     <th:block th:if="${request.startedAt()}">
       <dt>Commencée</dt>
       <dd th:text="${request.startedAt()}"></dd>

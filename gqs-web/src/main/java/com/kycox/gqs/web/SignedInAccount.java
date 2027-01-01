@@ -16,16 +16,22 @@
  */
 package com.kycox.gqs.web;
 
-import java.security.Principal;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
-/** Le nom montré en haut des pages, à côté du bouton de déconnexion. */
+/** Ce que toutes les pages montrent du compte connecté. */
 @ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class})
 class SignedInAccount {
 
   @ModelAttribute("signedIn")
-  String name(Principal principal) {
-    return principal.getName();
+  String name(@AuthenticationPrincipal AccountPrincipal account) {
+    return account.getName();
+  }
+
+  /** Un administrateur voit qui a ajouté chaque demande. */
+  @ModelAttribute("showsWhoAdded")
+  boolean showsWhoAdded(@AuthenticationPrincipal AccountPrincipal account) {
+    return account.requester().seesEveryRequest();
   }
 }

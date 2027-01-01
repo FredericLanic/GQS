@@ -22,7 +22,7 @@ import java.util.List;
  * Une page de la liste des demandes.
  *
  * @param requests les demandes de la page, la plus récente d'abord
- * @param total    le nombre de demandes de toute la file
+ * @param total    le nombre de demandes que le demandeur peut voir
  */
 public record RequestPage(List<ListedRequest> requests, long total) {
 

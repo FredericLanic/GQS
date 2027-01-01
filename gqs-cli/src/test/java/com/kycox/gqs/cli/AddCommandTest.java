@@ -25,6 +25,7 @@ import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.Verdict;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -98,7 +99,8 @@ class AddCommandTest {
   private record AddingQueue(BiFunction<RepositoryUrl, GitRef, QueueAddition> addition) implements ProjectQueue {
 
     @Override
-    public QueueAddition add(RepositoryUrl url, GitRef ref) {
+    public QueueAddition add(RepositoryUrl url, GitRef ref, Requester requester) {
+      assertThat(requester).isEqualTo(new Requester.ThisComputer());
       return addition.apply(url, ref);
     }
 

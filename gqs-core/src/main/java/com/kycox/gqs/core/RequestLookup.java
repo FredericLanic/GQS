@@ -21,7 +21,8 @@ import java.util.Optional;
 
 /**
  * Retrouve les demandes, pour les suivre jusqu'à leur résultat. Séparé de {@link ProjectQueue} : qui suit
- * une demande ne doit rien pouvoir y prendre ni y écrire.
+ * une demande ne doit rien pouvoir y prendre ni y écrire. La demande
+ * qu'un demandeur n'a pas le droit de voir se comporte comme un numéro inconnu (D79).
  */
 public interface RequestLookup {
 
@@ -29,20 +30,20 @@ public interface RequestLookup {
    * La demande de ce numéro, vide s'il n'y en a pas. Lève une {@link QueueException} si la file ne peut pas être lue,
    * et une {@link UnreadableRequestException} si la demande, modifiée hors de GQS, est illisible.
    */
-  Optional<TrackedRequest> find(long id);
+  Optional<TrackedRequest> find(long id, Requester requester);
 
   /**
-   * Une page des demandes, la plus récente d'abord. Une demande illisible garde sa place. Lève une
-   * {@link QueueException} si la file ne peut pas être lue.
+   * Une page des demandes visibles, la plus récente d'abord, avec leur nombre. Une demande illisible garde sa place.
+   * Lève une {@link QueueException} si la file ne peut pas être lue.
    *
    * @param number le numéro de la page, à partir de 1
    * @param size   le nombre de demandes par page
    */
-  RequestPage findPage(int number, int size);
+  RequestPage findPage(int number, int size, Requester requester);
 
   /**
    * Les étapes commencées de l'analyse, en cours ou terminée, dans l'ordre. Vide si la demande attend, ou si l'heure de
    * sa prise est inconnue. Une étape abîmée est ignorée. Lève une {@link QueueException} si la file ne peut pas être lue.
    */
-  List<StepProgress> findSteps(long id);
+  List<StepProgress> findSteps(long id, Requester requester);
 }

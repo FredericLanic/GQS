@@ -32,6 +32,7 @@ import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestPage;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.TrackedRequest;
 import com.kycox.gqs.core.UnreadableRequestException;
 import com.kycox.gqs.core.Verdict;
@@ -63,6 +64,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class PostgresProjectQueueTest {
 
+  private static final Requester HERE = new Requester.ThisComputer();
+
   private static final Instant NOW = Instant.parse("2026-12-25T10:15:30Z");
   private static final RepositoryUrl REPOSITORY = new RepositoryUrl("Owner", "Repo");
 
@@ -86,7 +89,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void keepsTheRequestInASchemaCreatedOnFirstUse() throws SQLException {
-    QueueAddition addition = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    QueueAddition addition = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     assertThat(addition).isEqualTo(new QueueAddition(1, false));
     try (Connection connection = database.connect();
@@ -104,28 +107,28 @@ class PostgresProjectQueueTest {
 
   @Test
   void doesNotAddTwiceTheSameWaitingRepositoryWhateverItsCase() {
-    QueueAddition first = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    QueueAddition first = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
-    QueueAddition second = queue().add(new RepositoryUrl("owner", "REPO"), GitRef.DEFAULT_BRANCH);
+    QueueAddition second = queue().add(new RepositoryUrl("owner", "REPO"), GitRef.DEFAULT_BRANCH, HERE);
 
     assertThat(second).isEqualTo(new QueueAddition(first.id(), true));
   }
 
   @Test
   void addsAnotherRequestForAnotherReference() {
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
 
-    QueueAddition otherRef = queue().add(REPOSITORY, new GitRef("Main"));
+    QueueAddition otherRef = queue().add(REPOSITORY, new GitRef("Main"), HERE);
 
     assertThat(otherRef).isEqualTo(new QueueAddition(2, false));
   }
 
   @Test
   void addsAgainARequestThatIsNoLongerWaiting() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     execute("UPDATE queued_project SET status = 'DONE'");
 
-    QueueAddition again = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    QueueAddition again = queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     assertThat(again).isEqualTo(new QueueAddition(2, false));
   }
@@ -133,7 +136,7 @@ class PostgresProjectQueueTest {
   @Test
   void addsOnceWhenManyRequestsArriveTogetherOnANewDatabase() throws Exception {
     List<Callable<QueueAddition>> requests =
-        Collections.nCopies(8, () -> queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH));
+        Collections.nCopies(8, () -> queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE));
 
     List<QueueAddition> additions = new ArrayList<>();
     try (ExecutorService executor = Executors.newFixedThreadPool(requests.size())) {
@@ -154,18 +157,18 @@ class PostgresProjectQueueTest {
 
   @Test
   void givesTheOldestRequestWhichKeepsWaitingUntilItsResult() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
 
     assertThat(queue().takeNext()).contains(new QueuedProject(1, REPOSITORY, GitRef.DEFAULT_BRANCH));
 
-    assertThat(queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH)).isEqualTo(new QueueAddition(1, true));
+    assertThat(queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE)).isEqualTo(new QueueAddition(1, true));
   }
 
   @Test
   void putsARequestAlreadyTriedBehindTheOthers() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
 
     assertThat(List.of(queue().takeNext(), queue().takeNext(), queue().takeNext()))
         .extracting(taken -> taken.orElseThrow().id()).containsExactly(1L, 2L, 1L);
@@ -173,7 +176,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void keepsTheVerdictAndItsReport() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{}");
 
@@ -184,7 +187,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void keepsTheReasonOfAFailure() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     queue().recordFailure(1, "Dépôt introuvable");
 
@@ -195,7 +198,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void refusesASecondResultForTheSameRequest() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().recordFailure(1, "première raison");
 
     assertThatThrownBy(() -> queue().recordVerdict(1, COMMIT, Verdict.PUBLISHABLE, "{}"))
@@ -206,8 +209,8 @@ class PostgresProjectQueueTest {
 
   @Test
   void setsAsideARequestModifiedOutsideGqs() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
     execute("UPDATE queued_project SET owner = '../autre' WHERE id = 1");
 
     assertThat(queue().takeNext()).contains(new QueuedProject(2, REPOSITORY, new GitRef("main")));
@@ -217,17 +220,17 @@ class PostgresProjectQueueTest {
 
   @Test
   void saysARequestIsRunningWhileTheProgramThatTookItLives() {
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
     queue().takeNext();
 
-    assertThat(queue().find(1))
-        .contains(new TrackedRequest(1, REPOSITORY, new GitRef("main"), NOW, new RequestState.Running(NOW)));
-    assertThat(queue().add(REPOSITORY, new GitRef("main"))).isEqualTo(new QueueAddition(1, true));
+    assertThat(queue().find(1, HERE))
+        .contains(new TrackedRequest(1, REPOSITORY, new GitRef("main"), NOW, Optional.empty(), new RequestState.Running(NOW)));
+    assertThat(queue().add(REPOSITORY, new GitRef("main"), HERE)).isEqualTo(new QueueAddition(1, true));
   }
 
   @Test
   void saysARequestWaitsAgainOnceTheProgramThatTookItIsDead() throws Exception {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     Path log = folder.resolve("taker.log");
     Process taker = startJava(log, QueueTaker.class, database.url(), settings.passwordFile().toString());
     try {
@@ -246,19 +249,19 @@ class PostgresProjectQueueTest {
 
   @Test
   void saysAReleasedRequestWaitsEvenThoughTheProgramThatTookItLives() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
 
     queue().release(1);
 
     assertThat(state(1)).isEqualTo(new RequestState.Waiting());
-    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+    assertThat(queue().remove(1, HERE)).isEqualTo(RequestRemoval.Outcome.REMOVED);
   }
 
   @Test
   void keepsAReleasedRequestBehindTheOnesTriedLess() {
-    queue().add(REPOSITORY, new GitRef("un"));
-    queue().add(REPOSITORY, new GitRef("deux"));
+    queue().add(REPOSITORY, new GitRef("un"), HERE);
+    queue().add(REPOSITORY, new GitRef("deux"), HERE);
     queue().takeNext();
 
     queue().release(1);
@@ -269,7 +272,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void doesNotReleaseARequestTakenByAnotherProgram() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
     long otherProgram = ProcessHandle.current().pid() + 1;
     execute("UPDATE queued_project SET runner_pid = " + otherProgram);
@@ -281,7 +284,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void releasesNeitherAFinishedNorAnUnknownRequest() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
     queue().recordFailure(1, "Dépôt introuvable");
 
@@ -294,41 +297,41 @@ class PostgresProjectQueueTest {
 
   @Test
   void listsNothingInANewQueue() {
-    assertThat(queue().findPage(1, 10)).isEqualTo(new RequestPage(List.of(), 0));
+    assertThat(queue().findPage(1, 10, HERE)).isEqualTo(new RequestPage(List.of(), 0));
   }
 
   @Test
   void listsTheLatestRequestsFirstPageByPage() {
-    queue().add(REPOSITORY, new GitRef("un"));
-    queue().add(REPOSITORY, new GitRef("deux"));
-    queue().add(REPOSITORY, new GitRef("trois"));
+    queue().add(REPOSITORY, new GitRef("un"), HERE);
+    queue().add(REPOSITORY, new GitRef("deux"), HERE);
+    queue().add(REPOSITORY, new GitRef("trois"), HERE);
 
-    assertThat(queue().findPage(1, 2).requests()).extracting(ListedRequest::id).containsExactly(3L, 2L);
-    assertThat(queue().findPage(2, 2).requests()).extracting(ListedRequest::id).containsExactly(1L);
-    assertThat(queue().findPage(3, 2)).isEqualTo(new RequestPage(List.of(), 3));
+    assertThat(queue().findPage(1, 2, HERE).requests()).extracting(ListedRequest::id).containsExactly(3L, 2L);
+    assertThat(queue().findPage(2, 2, HERE).requests()).extracting(ListedRequest::id).containsExactly(1L);
+    assertThat(queue().findPage(3, 2, HERE)).isEqualTo(new RequestPage(List.of(), 3));
   }
 
   @Test
   void listsADamagedRequestWithoutHidingTheOthers() throws SQLException {
-    queue().add(REPOSITORY, new GitRef("un"));
-    queue().add(REPOSITORY, new GitRef("deux"));
+    queue().add(REPOSITORY, new GitRef("un"), HERE);
+    queue().add(REPOSITORY, new GitRef("deux"), HERE);
     execute("UPDATE queued_project SET added_at = 'hier' WHERE id = 1");
 
-    assertThat(queue().findPage(1, 10).requests()).containsExactly(
-        new ListedRequest(2, queue().find(2)), new ListedRequest(1, Optional.empty()));
+    assertThat(queue().findPage(1, 10, HERE).requests()).containsExactly(
+        new ListedRequest(2, queue().find(2, HERE)), new ListedRequest(1, Optional.empty()));
   }
 
   @Test
   void listsWhileAnotherProgramIsWriting() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     PostgresProjectQueue reader = queue();
-    reader.findPage(1, 10);
+    reader.findPage(1, 10, HERE);
 
     try (Connection writer = database.connect();
         Statement statement = writer.createStatement()) {
       takeTheWriteLock(writer, statement);
 
-      assertThat(reader.findPage(1, 10).requests()).hasSize(1);
+      assertThat(reader.findPage(1, 10, HERE).requests()).hasSize(1);
 
       writer.rollback();
     }
@@ -336,57 +339,57 @@ class PostgresProjectQueueTest {
 
   @Test
   void removesAWaitingRequestWhichCanThenBeAddedAgain() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
-    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+    assertThat(queue().remove(1, HERE)).isEqualTo(RequestRemoval.Outcome.REMOVED);
 
-    assertThat(queue().find(1)).isEmpty();
-    assertThat(queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH)).isEqualTo(new QueueAddition(2, false));
+    assertThat(queue().find(1, HERE)).isEmpty();
+    assertThat(queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE)).isEqualTo(new QueueAddition(2, false));
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"added_at = 'hier'", "owner = '../autre'", "runner_started_at = '2000-01-01T00:00:00Z'"})
   void removesAWaitingRequestThatIsDamagedOrWasAbandoned(String change) throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
     execute("UPDATE queued_project SET runner_pid = -1, " + change);
 
-    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.REMOVED);
+    assertThat(queue().remove(1, HERE)).isEqualTo(RequestRemoval.Outcome.REMOVED);
     assertThat(queue().hasWaiting()).isFalse();
   }
 
   @Test
   void keepsARequestThatIsRunning() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
 
-    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(queue().remove(1, HERE)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
     assertThat(isRunning(1)).isTrue();
   }
 
   @Test
   void keepsARequestThatIsFinished() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{}");
-    queue().add(REPOSITORY, new GitRef("main"));
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
     queue().recordFailure(2, "Dépôt introuvable");
 
-    assertThat(queue().remove(1)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
-    assertThat(queue().remove(2)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
-    assertThat(queue().find(1)).isPresent();
-    assertThat(queue().find(2)).isPresent();
+    assertThat(queue().remove(1, HERE)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(queue().remove(2, HERE)).isEqualTo(RequestRemoval.Outcome.NOT_WAITING);
+    assertThat(queue().find(1, HERE)).isPresent();
+    assertThat(queue().find(2, HERE)).isPresent();
   }
 
   @Test
   void removesNothingForAnUnknownNumber() {
-    assertThat(queue().remove(42)).isEqualTo(RequestRemoval.Outcome.UNKNOWN);
+    assertThat(queue().remove(42, HERE)).isEqualTo(RequestRemoval.Outcome.UNKNOWN);
   }
 
   @ParameterizedTest
   @ValueSource(strings = {"runner_started_at = '2000-01-01T00:00:00Z'", "runner_pid = -1",
       "runner_started_at = 'hier'", "started_at = 'hier'", "started_at = NULL", "runner_started_at = NULL"})
   void saysARequestWaitsWhenItsMarksDoNotPointToALivingProgram(String change) throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().takeNext();
     execute("UPDATE queued_project SET " + change);
 
@@ -398,7 +401,7 @@ class PostgresProjectQueueTest {
   }
 
   private RequestState state(long id) {
-    return queue().find(id).orElseThrow().state();
+    return queue().find(id, HERE).orElseThrow().state();
   }
 
   private static Process startJava(Path log, Class<?> main, String... arguments) throws IOException {
@@ -410,24 +413,24 @@ class PostgresProjectQueueTest {
 
   @Test
   void findsNothingForAnUnknownNumber() {
-    assertThat(queue().find(42)).isEmpty();
+    assertThat(queue().find(42, HERE)).isEmpty();
   }
 
   @Test
   void findsTheVerdictOfAJudgedRequest() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().recordVerdict(1, COMMIT, Verdict.REJECTED, "{}");
 
-    assertThat(queue().find(1).map(TrackedRequest::state))
+    assertThat(queue().find(1, HERE).map(TrackedRequest::state))
         .contains(new RequestState.Judged(NOW, COMMIT, Verdict.REJECTED, "{}"));
   }
 
   @Test
   void findsTheReasonOfAFailedRequest() {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     queue().recordFailure(1, "Dépôt introuvable");
 
-    assertThat(queue().find(1).map(TrackedRequest::state))
+    assertThat(queue().find(1, HERE).map(TrackedRequest::state))
         .contains(new RequestState.Failed(NOW, "Dépôt introuvable"));
   }
 
@@ -440,24 +443,24 @@ class PostgresProjectQueueTest {
       "status = 'DONE', finished_at = '2026-12-26T10:00:00Z', verdict = 'REJECTED', "
           + "commit_sha = 'b9f40e4b637c21843db7714c10d32a7980e495c2'"})
   void reportsARequestModifiedOutsideGqsInsteadOfShowingIt(String change) throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     execute("UPDATE queued_project SET " + change);
 
-    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(UnreadableRequestException.class).hasMessageContaining("n° 1");
+    assertThatThrownBy(() -> queue().find(1, HERE)).isInstanceOf(UnreadableRequestException.class).hasMessageContaining("n° 1");
   }
 
   @Test
   void readsWhileAnotherProgramIsWriting() throws SQLException {
     PostgresProjectQueue reader = queue();
-    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
-    reader.find(1);
+    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    reader.find(1, HERE);
 
     try (Connection writer = database.connect();
         Statement statement = writer.createStatement()) {
       takeTheWriteLock(writer, statement);
       long start = System.nanoTime();
 
-      assertThat(reader.find(1)).isPresent();
+      assertThat(reader.find(1, HERE)).isPresent();
       assertThat(reader.hasWaiting()).isTrue();
 
       // Bien avant les 10 s d'attente : la lecture n'a pas demandé le droit d'écrire.
@@ -469,19 +472,19 @@ class PostgresProjectQueueTest {
   @Test
   void createsItsTablesAgainOnceADatabaseWasRecreated() throws SQLException {
     PostgresProjectQueue reader = queue();
-    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    reader.add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     execute("DROP SCHEMA public CASCADE");
     execute("CREATE SCHEMA public");
 
-    assertThatThrownBy(() -> reader.find(1)).isInstanceOf(QueueException.class);
-    assertThat(reader.find(1)).isEmpty();
+    assertThatThrownBy(() -> reader.find(1, HERE)).isInstanceOf(QueueException.class);
+    assertThat(reader.find(1, HERE)).isEmpty();
   }
 
   @Test
   void reportsAWrongPasswordWithoutShowingIt() throws IOException {
     Files.writeString(settings.passwordFile(), "secret-faux");
 
-    assertThatThrownBy(() -> queue().find(1))
+    assertThatThrownBy(() -> queue().find(1, HERE))
         .isInstanceOf(QueueException.class)
         .hasMessageContaining("start-database")
         .hasMessageNotContaining("SQL State")
@@ -492,7 +495,7 @@ class PostgresProjectQueueTest {
   void saysWhichScriptWritesAMissingPassword() throws IOException {
     Files.delete(settings.passwordFile());
 
-    assertThatThrownBy(() -> queue().find(1)).isInstanceOf(QueueException.class).hasMessageContaining("start-database");
+    assertThatThrownBy(() -> queue().find(1, HERE)).isInstanceOf(QueueException.class).hasMessageContaining("start-database");
   }
 
   @Test
@@ -500,21 +503,21 @@ class PostgresProjectQueueTest {
     Files.delete(settings.passwordFile());
     Files.createDirectory(settings.passwordFile());
 
-    assertThatThrownBy(() -> queue().find(1))
+    assertThatThrownBy(() -> queue().find(1, HERE))
         .isInstanceOf(QueueException.class)
         .hasMessageContaining(settings.passwordFile().toString());
   }
 
   @Test
   void givesUpWritingWhenAnotherProgramKeepsTheLock() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     try (Connection writer = database.connect();
         Statement statement = writer.createStatement()) {
       takeTheWriteLock(writer, statement);
 
       // 55P03 : le verrou n'a pas été obtenu à temps, avant le délai de réponse de la connexion.
-      assertThatThrownBy(() -> queue().remove(1))
+      assertThatThrownBy(() -> queue().remove(1, HERE))
           .isInstanceOf(QueueException.class)
           .cause().isInstanceOfSatisfying(SQLException.class, e -> assertThat(e.getSQLState()).isEqualTo("55P03"));
       writer.rollback();
@@ -523,7 +526,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void recordsAFailureWhoseReasonHoldsANulCharacter() throws SQLException {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
     queue().recordFailure(1, "avant\0après");
 
@@ -533,10 +536,10 @@ class PostgresProjectQueueTest {
   @Test
   void neverRemovesARequestThatIsBeingTaken() throws Exception {
     for (int i = 0; i < 10; i++) {
-      long id = queue().add(REPOSITORY, new GitRef("course" + i)).id();
+      long id = queue().add(REPOSITORY, new GitRef("course" + i), HERE).id();
       List<Callable<Boolean>> both = List.of(
           () -> queue().takeNext().isPresent(),
-          () -> queue().remove(id) == RequestRemoval.Outcome.REMOVED);
+          () -> queue().remove(id, HERE) == RequestRemoval.Outcome.REMOVED);
 
       try (ExecutorService executor = Executors.newFixedThreadPool(both.size())) {
         List<Future<Boolean>> results = executor.invokeAll(both);
@@ -554,14 +557,14 @@ class PostgresProjectQueueTest {
   @Test
   void refusesARequestWhenTheQueueIsFull() {
     PostgresProjectQueue bounded = new PostgresProjectQueue(settings, 1);
-    bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
 
-    assertThatThrownBy(() -> bounded.add(REPOSITORY, new GitRef("main")))
+    assertThatThrownBy(() -> bounded.add(REPOSITORY, new GitRef("main"), HERE))
         .isInstanceOf(QueueFullException.class).hasMessageContaining("1 demandes");
 
-    assertThat(bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH)).isEqualTo(new QueueAddition(1, true));
+    assertThat(bounded.add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE)).isEqualTo(new QueueAddition(1, true));
     bounded.recordFailure(1, "raison");
-    assertThat(bounded.add(REPOSITORY, new GitRef("main"))).isEqualTo(new QueueAddition(2, false));
+    assertThat(bounded.add(REPOSITORY, new GitRef("main"), HERE)).isEqualTo(new QueueAddition(2, false));
   }
 
   @Test
@@ -585,7 +588,7 @@ class PostgresProjectQueueTest {
 
   private static boolean isAccepted(PostgresProjectQueue queue, GitRef ref) {
     try {
-      queue.add(REPOSITORY, ref);
+      queue.add(REPOSITORY, ref, HERE);
       return true;
     } catch (QueueFullException full) {
       return false;
@@ -594,7 +597,7 @@ class PostgresProjectQueueTest {
 
   @Test
   void sharesTheQueueWithAnotherProgramThatWrites() throws Exception {
-    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
     Path log = folder.resolve("writer.log");
     Process writer = startJava(log, QueueWriter.class, database.url(), settings.passwordFile().toString(), "20");
 
@@ -603,15 +606,15 @@ class PostgresProjectQueueTest {
     try {
       long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
       while ((writer.isAlive() || added < 20) && System.nanoTime() < deadline) {
-        reader.add(REPOSITORY, new GitRef("ici" + added++));
-        assertThat(reader.find(1)).isPresent();
+        reader.add(REPOSITORY, new GitRef("ici" + added++), HERE);
+        assertThat(reader.find(1, HERE)).isPresent();
         // Sans pause, ce programme reprendrait le droit d'écrire avant que l'autre ne l'obtienne.
         writer.waitFor(20, TimeUnit.MILLISECONDS);
       }
 
       assertThat(writer.waitFor(10, TimeUnit.SECONDS)).isTrue();
       assertThat(writer.exitValue()).as(new String(Files.readAllBytes(log), Charset.defaultCharset())).isZero();
-      assertThat(reader.find(1 + added + 20)).isPresent();
+      assertThat(reader.find(1 + added + 20, HERE)).isPresent();
     } finally {
       writer.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
     }

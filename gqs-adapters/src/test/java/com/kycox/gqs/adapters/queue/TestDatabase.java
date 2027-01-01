@@ -27,6 +27,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.Duration;
+import org.flywaydb.core.Flyway;
 
 /**
  * Une base PostgreSQL vide pour un essai, sans Docker : les essais tournent aussi dans le bac à sable de GQS (D69). Un
@@ -135,6 +136,16 @@ public final class TestDatabase {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /** Le schéma tel qu'une version précédente de GQS l'a laissé. */
+  public void migrateUpTo(String version) {
+    Flyway.configure()
+        .dataSource(url(), USER, PASSWORD)
+        .locations("classpath:com/kycox/gqs/adapters/database/migration")
+        .target(version)
+        .load()
+        .migrate();
   }
 
   /** Pour lire ou abîmer la base sans passer par GQS. */

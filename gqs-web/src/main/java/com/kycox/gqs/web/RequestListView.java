@@ -18,19 +18,20 @@ package com.kycox.gqs.web;
 
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestPage;
+import com.kycox.gqs.core.Requester;
 import java.util.List;
 
 /**
  * Une page de la liste, prête à afficher. Les méthodes sont publiques pour Thymeleaf, qui n'appelle pas les autres.
  *
- * @param total     le nombre de demandes de toute la file
+ * @param total     le nombre de demandes que le demandeur peut voir
  * @param page      le numéro de cette page, à partir de 1
  * @param pageCount le nombre de pages, au moins 1
  */
 record RequestListView(List<RequestView> requests, long total, int page, long pageCount) {
 
-  static RequestListView find(PageQuery query, RequestLookup requests) {
-    RequestPage found = requests.findPage(query.page(), query.size());
+  static RequestListView find(PageQuery query, RequestLookup requests, Requester requester) {
+    RequestPage found = requests.findPage(query.page(), query.size(), requester);
     long pageCount = Math.max(1, Math.ceilDiv(found.total(), query.size()));
     return new RequestListView(found.requests().stream().map(RequestView::of).toList(), found.total(), query.page(),
         pageCount);

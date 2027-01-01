@@ -46,6 +46,7 @@
       <th scope="col">Branche</th>
       <th scope="col">État</th>
       <th scope="col">Ajoutée</th>
+      <th scope="col" th:if="${showsWhoAdded}">Par</th>
     </tr>
     </thead>
     <tbody>
@@ -59,6 +60,7 @@
       <td th:text="${request.ref()}"></td>
       <td><span class="state" th:classappend="${request.state().cssClass()}" th:text="${request.state().text()}"></span></td>
       <td th:text="${request.addedAt()}"></td>
+      <td th:if="${showsWhoAdded}" th:text="${request.addedBy()}"></td>
     </tr>
     </tbody>
   </table>

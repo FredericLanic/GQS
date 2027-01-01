@@ -17,12 +17,15 @@
 package com.kycox.gqs.core;
 
 import java.time.Instant;
+import java.util.Optional;
 
 /**
  * Une demande de la file telle qu'on la suit.
  *
  * @param id      le numéro de la demande
  * @param addedAt le moment de l'ajout
+ * @param addedBy le compte qui l'a ajoutée, vide pour ce poste
  */
-public record TrackedRequest(long id, RepositoryUrl url, GitRef ref, Instant addedAt, RequestState state) {
+public record TrackedRequest(long id, RepositoryUrl url, GitRef ref, Instant addedAt, Optional<Username> addedBy,
+    RequestState state) {
 }

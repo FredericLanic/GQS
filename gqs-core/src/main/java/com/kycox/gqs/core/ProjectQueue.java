@@ -26,10 +26,11 @@ public interface ProjectQueue {
 
   /**
    * Met un dépôt en attente. Un même dépôt (sans tenir compte de la casse, comme GitHub) et une même référence déjà en
-   * attente ne sont pas ajoutés deux fois. Une demande en cours de traitement attend encore. Une file qui limite le nombre
+   * attente pour le même compte ne sont pas ajoutés deux fois ; deux comptes ont chacun leur
+   * demande (D79). Une demande en cours de traitement attend encore. Une file qui limite le nombre
    * de demandes en attente lève une {@link QueueFullException} quand elle est pleine.
    */
-  QueueAddition add(RepositoryUrl url, GitRef ref);
+  QueueAddition add(RepositoryUrl url, GitRef ref, Requester requester);
 
   boolean hasWaiting();
 

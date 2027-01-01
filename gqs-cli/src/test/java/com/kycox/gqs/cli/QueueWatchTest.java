@@ -29,6 +29,7 @@ import com.kycox.gqs.core.QualityReport;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.SandboxException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
@@ -49,6 +50,8 @@ import picocli.CommandLine.Command;
 /** La boucle du worker, avec des passages écrits d'avance et des attentes très courtes. */
 @Timeout(60)
 class QueueWatchTest {
+
+  private static final Requester HERE = new Requester.ThisComputer();
 
   private static final RepositoryUrl REPOSITORY = new RepositoryUrl("owner", "repo");
   private static final WatchPauses SHORT =
@@ -71,7 +74,7 @@ class QueueWatchTest {
   void addARequest() {
     queue = new PostgresProjectQueue(TestDatabase.emptied().settings(folder));
     lock = new AnalysisLock(folder.resolve("analyse.lock"));
-    queue.add(REPOSITORY, GitRef.DEFAULT_BRANCH);
+    queue.add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
   }
 
   @Test
@@ -81,7 +84,7 @@ class QueueWatchTest {
     Thread visitor = Thread.ofVirtual().start(() -> {
       awaitOutput(QueueWatch.IDLE);
       assertThatTheLockIsFree();
-      queue.add(REPOSITORY, new GitRef("main"));
+      queue.add(REPOSITORY, new GitRef("main"), HERE);
     });
 
     watch();

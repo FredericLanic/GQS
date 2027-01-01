@@ -19,6 +19,7 @@ package com.kycox.gqs.core;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class TrackedRequestTest {
@@ -30,7 +31,7 @@ class TrackedRequestTest {
   void keepsWhatTheQueueKnows() {
     RepositoryUrl url = new RepositoryUrl("owner", "repo");
 
-    TrackedRequest request = new TrackedRequest(7, url, GitRef.DEFAULT_BRANCH, NOW, new RequestState.Waiting());
+    TrackedRequest request = new TrackedRequest(7, url, GitRef.DEFAULT_BRANCH, NOW, Optional.empty(), new RequestState.Waiting());
 
     assertThat(request.id()).isEqualTo(7);
     assertThat(request.url()).isEqualTo(url);

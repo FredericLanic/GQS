@@ -22,7 +22,9 @@ import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueFullException;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestRemoval;
+import com.kycox.gqs.core.Requester;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -47,20 +49,21 @@ class PageActionsController {
   }
 
   @PostMapping(PagesController.LIST)
-  ModelAndView add(@RequestParam(defaultValue = "") String url, @RequestParam(defaultValue = "") String ref) {
+  ModelAndView add(@RequestParam(defaultValue = "") String url, @RequestParam(defaultValue = "") String ref,
+      @AuthenticationPrincipal AccountPrincipal account) {
     try {
       Submission submission = Submission.ofForm(url, ref);
-      return seeOther(PagesController.LIST + "/" + queue.add(submission.url(), submission.ref()).id());
+      return seeOther(PagesController.LIST + "/" + queue.add(submission.url(), submission.ref(), account.requester()).id());
     } catch (InvalidRepositoryUrlException | InvalidGitRefException | QueueFullException
         | ApiException refusal) {
-      return formAgain(FailureCodes.logAndTranslate(refusal));
+      return formAgain(FailureCodes.logAndTranslate(refusal), account.requester());
     }
   }
 
   /** Après confirmation. Un formulaire ne sait pas envoyer {@code DELETE} : l'action est dans l'adresse. */
   @PostMapping(PagesController.DELETION)
-  ModelAndView delete(@PathVariable String id) {
-    RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id)));
+  ModelAndView delete(@PathVariable String id, @AuthenticationPrincipal AccountPrincipal account) {
+    RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id), account.requester()));
     return seeOther(PagesController.LIST);
   }
 
@@ -69,9 +72,9 @@ class PageActionsController {
   }
 
   /** L'adresse refusée n'est pas réaffichée : elle peut contenir un jeton. */
-  private ModelAndView formAgain(ErrorCode code) {
+  private ModelAndView formAgain(ErrorCode code, Requester requester) {
     ModelAndView page = new ModelAndView("requests", code.status());
-    page.addObject("list", RequestListView.find(PageQuery.first(), requests));
+    page.addObject("list", RequestListView.find(PageQuery.first(), requests, requester));
     page.addObject("error", code.body().message());
     return page;
   }

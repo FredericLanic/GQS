@@ -64,7 +64,7 @@ class RequestViewTest {
 
   private static RequestView view(Instant addedAt, RequestState state) {
     TrackedRequest request = new TrackedRequest(7, new RepositoryUrl("owner", "repo"), GitRef.DEFAULT_BRANCH, addedAt,
-        state);
+        Optional.empty(), state);
     return RequestView.of(new ListedRequest(7, Optional.of(request)));
   }
 }

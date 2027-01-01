@@ -65,10 +65,15 @@ final class SiteVisitor implements AutoCloseable {
 
   /** Le compte administrateur, comme créé par {@code gqs create-admin} ; son numéro. */
   static long createAccount() {
+    return createAccount(NAME, AccountRole.ADMIN);
+  }
+
+  /** Un compte au même mot de passe. */
+  static long createAccount(String name, AccountRole role) {
     CreateAccount creation =
         new CreateAccount(new Argon2PasswordHasher(), new PostgresAccountRegistry(DatabaseSettings.local()));
     try (Password password = new Password(PASSWORD.toCharArray())) {
-      return creation.create(new Username(NAME), password, AccountRole.ADMIN);
+      return creation.create(new Username(name), password, role);
     }
   }
 
@@ -95,8 +100,12 @@ final class SiteVisitor implements AutoCloseable {
 
   /** Les deux facteurs, d'un compte dont le TOTP est actif. */
   void signIn() throws IOException, InterruptedException {
+    signInAs(NAME);
+  }
+
+  void signInAs(String name) throws IOException, InterruptedException {
     get("/login");
-    post("/login", form("username", NAME, "password", PASSWORD));
+    post("/login", form("username", name, "password", PASSWORD));
     get("/login/code");
     post("/login/code", form("code", RECOVERY_CODE));
     get("/analyses");
