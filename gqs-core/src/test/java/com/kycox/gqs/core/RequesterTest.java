@@ -29,6 +29,7 @@ class RequesterTest {
 
     assertThat(computer.account()).isEmpty();
     assertThat(computer.seesEveryRequest()).isTrue();
+    assertThat(computer.quota()).isEmpty();
   }
 
   @Test
@@ -37,6 +38,7 @@ class RequesterTest {
 
     assertThat(administrator.account()).isEqualTo(OptionalLong.of(3));
     assertThat(administrator.seesEveryRequest()).isTrue();
+    assertThat(administrator.quota()).isEmpty();
   }
 
   @Test
@@ -45,5 +47,6 @@ class RequesterTest {
 
     assertThat(member.account()).isEqualTo(OptionalLong.of(4));
     assertThat(member.seesEveryRequest()).isFalse();
+    assertThat(member.quota()).contains(new RequestQuota(3, 10));
   }
 }

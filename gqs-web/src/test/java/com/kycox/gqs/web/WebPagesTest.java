@@ -594,6 +594,19 @@ class WebPagesTest {
   }
 
   @Test
+  void refusesAFormWhenTheMemberHasReachedItsQuota() throws Exception {
+    try (SiteVisitor member = member()) {
+      member.get("/analyses");
+      for (int i = 0; i < 3; i++) {
+        member.post("/analyses", SiteVisitor.form("url", "https://github.com/owner/repo", "ref", "branche" + i));
+      }
+
+      assertFormAgain(member.post("/analyses", SiteVisitor.form("url", "https://github.com/owner/repo")), 429,
+          "Quota atteint : 3 demandes en attente");
+    }
+  }
+
+  @Test
   void showsTheAdministratorWhoAddedEachRequest() throws Exception {
     add("celle-de-ce-poste");
     try (SiteVisitor member = member()) {

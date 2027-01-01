@@ -21,6 +21,7 @@ import com.kycox.gqs.core.InvalidGitRefException;
 import com.kycox.gqs.core.InvalidRepositoryUrlException;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueueFullException;
+import com.kycox.gqs.core.QuotaExceededException;
 import com.kycox.gqs.core.UnreadableRequestException;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import org.slf4j.Logger;
@@ -43,6 +44,7 @@ final class FailureCodes {
       case InvalidRepositoryUrlException _ -> ErrorCode.INVALID_URL;
       case InvalidGitRefException _ -> ErrorCode.INVALID_REF;
       case QueueFullException _ -> ErrorCode.QUEUE_FULL;
+      case QuotaExceededException _ -> ErrorCode.QUOTA_REACHED;
       // Formulaire trop grand ou mal codé. Le message de Tomcat recopie la valeur reçue : il n'est pas journalisé.
       case InvalidParameterException refusal -> ErrorCode.forStatus(refusal.getErrorCode());
       case UnreadableRequestException _ -> {

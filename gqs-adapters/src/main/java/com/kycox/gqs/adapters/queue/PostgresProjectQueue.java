@@ -31,6 +31,7 @@ import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestPage;
+import com.kycox.gqs.core.RequestQuota;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.RequestState;
 import com.kycox.gqs.core.Requester;
@@ -71,6 +72,12 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       RETURNING id""";
   private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
   private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
+  /** {@code added_at} est un texte à fraction de longueur variable : seuls ses 19 premiers caractères se comparent. */
+  private static final String COUNT_OF_ACCOUNT = """
+      SELECT count(*) FILTER (WHERE status = 'WAITING'),
+             count(*) FILTER (WHERE left(added_at, 19) COLLATE "C" > ?)
+      FROM queued_project WHERE account_id = ?""";
+  private static final int SECONDS_PRECISION = "2026-01-01T00:00:00".length();
   private static final String SELECT_REQUESTS = """
       SELECT id, owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
              started_at, runner_pid, runner_started_at,
@@ -133,6 +140,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       if (waiting.isPresent()) {
         return new QueueAddition(waiting.getAsLong(), true);
       }
+      ensureWithinQuota(connection, requester);
       ensureRoom(connection);
       return new QueueAddition(insert(connection, url, ref, requester), false);
     });
@@ -346,6 +354,23 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       deletion.executeUpdate();
     }
     StepTable.deleteAll(connection, id);
+  }
+
+  /** Dans la transaction de l'ajout : deux envois simultanés ne dépassent pas le quota. */
+  private void ensureWithinQuota(Connection connection, Requester requester) throws SQLException {
+    Optional<RequestQuota> quota = requester.quota();
+    if (quota.isEmpty()) {
+      return;
+    }
+    String periodStart = clock.instant().minus(RequestQuota.PERIOD).toString().substring(0, SECONDS_PRECISION);
+    try (PreparedStatement query = connection.prepareStatement(COUNT_OF_ACCOUNT)) {
+      query.setString(1, periodStart);
+      bindAccount(query, 2, requester);
+      try (ResultSet counted = query.executeQuery()) {
+        counted.next();
+        quota.get().ensureAllowsOneMore(counted.getLong(1), counted.getLong(2));
+      }
+    }
   }
 
   private void ensureRoom(Connection connection) throws SQLException {

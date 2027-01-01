@@ -28,7 +28,8 @@ public interface ProjectQueue {
    * Met un dépôt en attente. Un même dépôt (sans tenir compte de la casse, comme GitHub) et une même référence déjà en
    * attente pour le même compte ne sont pas ajoutés deux fois ; deux comptes ont chacun leur
    * demande (D79). Une demande en cours de traitement attend encore. Une file qui limite le nombre
-   * de demandes en attente lève une {@link QueueFullException} quand elle est pleine.
+   * de demandes en attente lève une {@link QueueFullException} quand elle est pleine. Un
+   * demandeur qui a atteint son {@link Requester#quota} reçoit une {@link QuotaExceededException}.
    */
   QueueAddition add(RepositoryUrl url, GitRef ref, Requester requester);
 

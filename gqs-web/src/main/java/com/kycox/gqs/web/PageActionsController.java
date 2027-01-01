@@ -20,6 +20,7 @@ import com.kycox.gqs.core.InvalidGitRefException;
 import com.kycox.gqs.core.InvalidRepositoryUrlException;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueFullException;
+import com.kycox.gqs.core.QuotaExceededException;
 import com.kycox.gqs.core.RequestLookup;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.Requester;
@@ -55,7 +56,7 @@ class PageActionsController {
       Submission submission = Submission.ofForm(url, ref);
       return seeOther(PagesController.LIST + "/" + queue.add(submission.url(), submission.ref(), account.requester()).id());
     } catch (InvalidRepositoryUrlException | InvalidGitRefException | QueueFullException
-        | ApiException refusal) {
+        | QuotaExceededException | ApiException refusal) {
       return formAgain(FailureCodes.logAndTranslate(refusal), account.requester());
     }
   }
