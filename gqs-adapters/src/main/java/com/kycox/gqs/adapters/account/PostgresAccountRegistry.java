@@ -25,7 +25,9 @@ import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.UsernameTakenException;
 import com.kycox.gqs.core.login.AbandonedAccounts;
 import com.kycox.gqs.core.login.AccountAccess;
+import com.kycox.gqs.core.login.AccountCredentials;
 import com.kycox.gqs.core.login.AccountLookup;
+import com.kycox.gqs.core.login.AccountRecovery;
 import com.kycox.gqs.core.login.StoredAccount;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -33,12 +35,13 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
 
 /** Les comptes, dans la base de GQS. */
 public final class PostgresAccountRegistry implements AccountRegistry, AccountLookup, AccountAccess,
-    AbandonedAccounts {
+    AbandonedAccounts, AccountCredentials, AccountRecovery {
 
   /** Sans ligne créée, le nom est pris : la base le décide, sans lecture préalable. */
   private static final String INSERT_ACCOUNT = """
@@ -47,7 +50,7 @@ public final class PostgresAccountRegistry implements AccountRegistry, AccountLo
       RETURNING id""";
 
   private static final String FIND_ACCOUNT =
-      "SELECT id, password_hash, role, disabled_at IS NOT NULL FROM account WHERE username = ?";
+      "SELECT id, password_hash, role, disabled_at IS NOT NULL, session_version FROM account WHERE username = ?";
   private static final String FIND_SESSION_VERSION =
       "SELECT session_version FROM account WHERE id = ? AND disabled_at IS NULL";
   /**
@@ -61,6 +64,20 @@ public final class PostgresAccountRegistry implements AccountRegistry, AccountLo
         AND NOT EXISTS (SELECT 1 FROM totp WHERE account_id = account.id AND active)
         AND NOT EXISTS (SELECT 1 FROM queued_project WHERE account_id = account.id)
         AND NOT EXISTS (SELECT 1 FROM removed_request WHERE account_id = account.id)""";
+
+  private static final String CHANGE_PASSWORD = """
+      UPDATE account SET password_hash = ?, session_version = session_version + 1
+      WHERE id = ? AND disabled_at IS NULL AND session_version = ?
+      RETURNING session_version""";
+  private static final String RESET_PASSWORD = """
+      UPDATE account SET password_hash = ?, session_version = session_version + 1
+      WHERE username = ?
+      RETURNING id""";
+  /** La ligne reste, pour que la version du secret ne reparte pas de 1 : un nouveau TOTP la remplacera. */
+  private static final List<String> FORGET_SECOND_FACTOR = List.of(
+      "DELETE FROM recovery_code WHERE account_id = ?",
+      "DELETE FROM totp_replacement WHERE account_id = ?",
+      "UPDATE totp SET active = FALSE, version = version + 1, last_step = NULL WHERE account_id = ?");
 
   private final GqsDatabase database;
   private final Clock clock = Clock.systemUTC();
@@ -82,7 +99,7 @@ public final class PostgresAccountRegistry implements AccountRegistry, AccountLo
         try (ResultSet found = query.executeQuery()) {
           return found.next()
               ? Optional.of(new StoredAccount(found.getLong(1), username, found.getString(2),
-                  AccountRole.valueOf(found.getString(3)), found.getBoolean(4)))
+                  AccountRole.valueOf(found.getString(3)), found.getBoolean(4), found.getLong(5)))
               : Optional.empty();
         }
       }
@@ -108,6 +125,44 @@ public final class PostgresAccountRegistry implements AccountRegistry, AccountLo
         deletion.setString(1, GqsDatabase.toTheSecond(createdBefore));
         return deletion.executeUpdate();
       }
+    });
+  }
+
+  @Override
+  public OptionalLong changePassword(long accountId, long expectedVersion, String passwordHash) {
+    return database.inTransaction(connection -> {
+      try (PreparedStatement update = connection.prepareStatement(CHANGE_PASSWORD)) {
+        update.setString(1, passwordHash);
+        update.setLong(2, accountId);
+        update.setLong(3, expectedVersion);
+        try (ResultSet changed = update.executeQuery()) {
+          return changed.next() ? OptionalLong.of(changed.getLong(1)) : OptionalLong.empty();
+        }
+      }
+    });
+  }
+
+  @Override
+  public boolean reset(Username username, String passwordHash) {
+    return database.inTransaction(connection -> {
+      long accountId;
+      try (PreparedStatement update = connection.prepareStatement(RESET_PASSWORD)) {
+        update.setString(1, passwordHash);
+        update.setString(2, username.value());
+        try (ResultSet changed = update.executeQuery()) {
+          if (!changed.next()) {
+            return false;
+          }
+          accountId = changed.getLong(1);
+        }
+      }
+      for (String forgetting : FORGET_SECOND_FACTOR) {
+        try (PreparedStatement statement = connection.prepareStatement(forgetting)) {
+          statement.setLong(1, accountId);
+          statement.executeUpdate();
+        }
+      }
+      return true;
     });
   }
 

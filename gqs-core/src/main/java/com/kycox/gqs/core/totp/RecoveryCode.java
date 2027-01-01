@@ -21,9 +21,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Un code de secours, à usage unique : 16 caractères Base32, soit 80 bits tirés au hasard. Avec autant de hasard, une
@@ -31,6 +33,7 @@ import java.util.regex.Pattern;
  */
 public final class RecoveryCode {
 
+  private static final int BATCH = 10;
   private static final int RANDOM_BYTES = 10;
   private static final Pattern FORMAT = Pattern.compile("[A-Z2-7]{16}");
 
@@ -44,6 +47,11 @@ public final class RecoveryCode {
     byte[] bytes = new byte[RANDOM_BYTES];
     random.nextBytes(bytes);
     return new RecoveryCode(Base32.encode(bytes));
+  }
+
+  /** Les codes donnés en une fois. */
+  static List<RecoveryCode> batch(SecureRandom random) {
+    return Stream.generate(() -> random(random)).limit(BATCH).toList();
   }
 
   /** Ce qui a été saisi, avec ou sans tirets, espaces ou majuscules ; vide si ce n'est pas un code de secours. */

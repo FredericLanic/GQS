@@ -19,12 +19,10 @@ package com.kycox.gqs.cli;
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Password;
 import com.kycox.gqs.core.Username;
-import java.util.Arrays;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Model.CommandSpec;
-import picocli.CommandLine.ParameterException;
 import picocli.CommandLine.Parameters;
 import picocli.CommandLine.Spec;
 
@@ -47,42 +45,11 @@ final class CreateAdminCommand implements Callable<Integer> {
 
   @Override
   public Integer call() {
-    try (Password password = askTwice()) {
+    NewPassword entry = new NewPassword(accounts.prompt(), spec, "aucun compte créé.");
+    try (Password password = entry.askTwice()) {
       accounts.creation().create(username, password, AccountRole.ADMIN);
     }
     spec.commandLine().getOut().println("Compte administrateur créé : " + username);
     return CommandLine.ExitCode.OK;
-  }
-
-  private Password askTwice() {
-    char[] first = ask("Mot de passe : ");
-    char[] second = null;
-    try {
-      second = ask("Encore une fois : ");
-      if (!Arrays.equals(first, second)) {
-        throw refusal("Les deux saisies diffèrent : aucun compte créé.");
-      }
-      return new Password(first);
-    } catch (IllegalArgumentException refused) {
-      throw refusal(refused.getMessage());
-    } finally {
-      erase(first);
-      erase(second);
-    }
-  }
-
-  private char[] ask(String label) {
-    return accounts.prompt().read(label)
-        .orElseThrow(() -> refusal("Aucun mot de passe saisi : lancez cette commande dans un terminal."));
-  }
-
-  private ParameterException refusal(String message) {
-    return new ParameterException(spec.commandLine(), message);
-  }
-
-  private static void erase(char[] secret) {
-    if (secret != null) {
-      Arrays.fill(secret, '\0');
-    }
   }
 }

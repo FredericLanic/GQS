@@ -18,6 +18,7 @@ package com.kycox.gqs.core.totp;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Les TOTP et codes de secours des comptes. Chaque méthode qui écrit et rend un booléen le fait d'un seul tenant : deux
@@ -40,8 +41,33 @@ public interface TotpRegistry {
    */
   boolean activate(long accountId, long version, long step, List<String> recoveryCodeHashes);
 
-  /** Note le pas d'un code accepté. Faux s'il n'est pas plus récent que le dernier : le code a déjà servi. */
-  boolean acceptStep(long accountId, long step);
+  /**
+   * Note le pas d'un code accepté du secret de cette version. Faux s'il n'est pas plus récent que le dernier (le code a
+   * déjà servi), ou si le secret a changé depuis.
+   */
+  boolean acceptStep(long accountId, long version, long step);
+
+  /**
+   * Garde un nouveau secret à côté du TOTP actif, à la place du précédent. Rend sa version, jamais reprise par un autre
+   * secret ; vide sans TOTP actif.
+   */
+  OptionalLong saveReplacement(long accountId, TotpSecret secret);
+
+  /** Le secret qui attend de remplacer le TOTP actif. */
+  Optional<StoredTotp> findReplacement(long accountId);
+
+  /**
+   * Met le secret en attente de cette version à la place de l'actif, note le pas qui l'a confirmé et ferme les sessions
+   * du compte. Rend la nouvelle version des sessions ; vide si ce secret n'est plus en attente, ou si le compte est
+   * désactivé ou n'en est plus à {@code expectedSessionVersion}.
+   */
+  OptionalLong replace(long accountId, long version, long step, long expectedSessionVersion);
+
+  /**
+   * Remplace tous les codes de secours d'un TOTP actif et ferme les sessions du compte. Rend la nouvelle version des
+   * sessions ; vide sans TOTP actif, ou si le compte est désactivé ou n'en est plus à {@code expectedSessionVersion}.
+   */
+  OptionalLong replaceRecoveryCodes(long accountId, long expectedSessionVersion, List<String> recoveryCodeHashes);
 
   /** Consomme un code de secours d'un TOTP actif. Faux s'il est inconnu ou déjà utilisé. */
   boolean useRecoveryCode(long accountId, String codeHash);

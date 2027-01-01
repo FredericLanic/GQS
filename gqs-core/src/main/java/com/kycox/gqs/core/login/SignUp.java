@@ -36,6 +36,9 @@ public final class SignUp {
   /** Le temps laissé pour activer le TOTP avant que le nom redevienne libre. */
   static final Duration ACTIVATION_DELAY = Duration.ofHours(24);
 
+  /** La version des sessions d'un compte qui vient d'être créé. */
+  static final long NEW_SESSION_VERSION = 1;
+
   private final LoginThrottle throttle;
   private final CreateAccount creation;
   private final AbandonedAccounts abandoned;
@@ -72,6 +75,6 @@ public final class SignUp {
     }
     abandoned.removeNeverActivated(clock.instant().minus(ACTIVATION_DELAY));
     long id = creation.create(username, password, AccountRole.USER);
-    return new Outcome.Created(new AccountIdentity(id, username, AccountRole.USER));
+    return new Outcome.Created(new AccountIdentity(id, username, AccountRole.USER, NEW_SESSION_VERSION));
   }
 }

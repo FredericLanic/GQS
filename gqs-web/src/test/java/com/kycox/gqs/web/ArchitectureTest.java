@@ -22,8 +22,10 @@ import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.login.AbandonedAccounts;
+import com.kycox.gqs.core.login.AccountRecovery;
 import com.kycox.gqs.core.login.AttemptStore;
 import com.kycox.gqs.core.login.LoginThrottle;
+import com.kycox.gqs.core.login.ResetAccount;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.StepJournal;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -65,8 +67,11 @@ class ArchitectureTest {
                       || access.getTargetOwner().isAssignableTo(AttemptStore.class)
                       && access.getName().startsWith("forget")
                       || access.getTargetOwner().isAssignableTo(AbandonedAccounts.class)
-                      && access.getName().equals("removeNeverActivated")))
-          .orShould().dependOnClassesThat().areAssignableTo(CreateAccount.class);
+                      && access.getName().equals("removeNeverActivated")
+                      || access.getTargetOwner().isAssignableTo(AccountRecovery.class)
+                      && access.getName().equals("reset")))
+          .orShould().dependOnClassesThat().areAssignableTo(CreateAccount.class)
+          .orShould().dependOnClassesThat().areAssignableTo(ResetAccount.class);
 
   @ArchTest
   static final ArchRule THE_WEB_USES_ONLY_THE_ADAPTERS_IT_NEEDS =

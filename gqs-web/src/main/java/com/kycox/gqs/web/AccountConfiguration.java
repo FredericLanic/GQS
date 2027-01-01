@@ -26,14 +26,18 @@ import com.kycox.gqs.adapters.password.Argon2PasswordHasher;
 import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.login.AbandonedAccounts;
 import com.kycox.gqs.core.login.AccountAdministration;
+import com.kycox.gqs.core.login.AccountCredentials;
+import com.kycox.gqs.core.login.ChangePassword;
 import com.kycox.gqs.core.login.AccountLookup;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.login.PasswordLogin;
+import com.kycox.gqs.core.login.Reauthentication;
 import com.kycox.gqs.core.login.SecondFactorLogin;
 import com.kycox.gqs.core.login.SignUp;
 import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.TotpEnrolment;
 import com.kycox.gqs.core.totp.TotpRegistry;
+import com.kycox.gqs.core.totp.TotpRenewal;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -79,7 +83,22 @@ class AccountConfiguration {
   }
 
   @Bean
-  SecondFactorLogin secondFactorLogin(LoginThrottle throttle, TotpRegistry totps, Clock clock) {
-    return new SecondFactorLogin(throttle, new SecondFactor(totps, clock), new TotpEnrolment(totps, clock));
+  SecondFactorLogin secondFactorLogin(LoginThrottle throttle, TotpRegistry totps, TotpRenewal renewal, Clock clock) {
+    return new SecondFactorLogin(throttle, new SecondFactor(totps, clock), new TotpEnrolment(totps, clock), renewal);
+  }
+
+  @Bean
+  TotpRenewal totpRenewal(TotpRegistry totps, Clock clock) {
+    return new TotpRenewal(totps, clock);
+  }
+
+  @Bean
+  Reauthentication reauthentication(PasswordLogin passwords, SecondFactorLogin secondFactor) {
+    return new Reauthentication(passwords, secondFactor);
+  }
+
+  @Bean
+  ChangePassword changePassword(AccountCredentials accounts) {
+    return new ChangePassword(new Argon2PasswordHasher(), accounts);
   }
 }

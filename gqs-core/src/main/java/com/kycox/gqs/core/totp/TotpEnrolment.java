@@ -22,12 +22,9 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalLong;
-import java.util.stream.Stream;
 
 /** Active le TOTP d'un compte en deux temps : un secret en attente, puis un premier code qui le confirme. */
 public final class TotpEnrolment {
-
-  static final int RECOVERY_CODES = 10;
 
   private final TotpRegistry registry;
   private final Clock clock;
@@ -72,7 +69,7 @@ public final class TotpEnrolment {
     if (step.isEmpty()) {
       return Optional.empty();
     }
-    List<RecoveryCode> codes = Stream.generate(() -> RecoveryCode.random(random)).limit(RECOVERY_CODES).toList();
+    List<RecoveryCode> codes = RecoveryCode.batch(random);
     List<String> hashes = codes.stream().map(RecoveryCode::hash).toList();
     boolean activated = registry.activate(accountId, pending.version(), step.getAsLong(), hashes);
     return activated ? Optional.of(codes) : Optional.empty();

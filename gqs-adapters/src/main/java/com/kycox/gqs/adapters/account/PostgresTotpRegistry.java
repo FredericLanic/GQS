@@ -31,6 +31,7 @@ import java.sql.Statement;
 import java.time.Clock;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /** Les TOTP et codes de secours, dans la base de GQS. Le secret y est chiffré avec la clé de {@link TotpKeyFile}. */
 public final class PostgresTotpRegistry implements TotpRegistry {
@@ -51,7 +52,27 @@ public final class PostgresTotpRegistry implements TotpRegistry {
 
   private static final String ACCEPT_STEP = """
       UPDATE totp SET last_step = ?
-      WHERE account_id = ? AND active AND last_step < ?""";
+      WHERE account_id = ? AND version = ? AND active AND last_step < ?""";
+
+  private static final String SAVE_REPLACEMENT = """
+      INSERT INTO totp_replacement (account_id, secret)
+      SELECT account_id, ? FROM totp WHERE account_id = ? AND active
+      ON CONFLICT (account_id) DO UPDATE SET secret = EXCLUDED.secret, version = EXCLUDED.version
+      RETURNING version""";
+
+  /** Sans ligne changée, le secret n'est plus en attente ou le compte est désactivé. */
+  private static final String REPLACE = """
+      UPDATE totp SET secret = replacement.secret, version = totp.version + 1, last_step = ?
+      FROM totp_replacement replacement, account
+      WHERE totp.account_id = ? AND totp.active AND replacement.account_id = totp.account_id
+        AND replacement.version = ? AND account.id = totp.account_id AND account.disabled_at IS NULL
+        AND account.session_version = ?""";
+  private static final String STILL_OPEN = """
+      SELECT 1 FROM totp JOIN account ON account.id = totp.account_id
+      WHERE totp.account_id = ? AND totp.active AND account.disabled_at IS NULL AND account.session_version = ?""";
+  private static final String FORGET_REPLACEMENT = "DELETE FROM totp_replacement WHERE account_id = ?";
+  private static final String CLOSE_SESSIONS =
+      "UPDATE account SET session_version = session_version + 1 WHERE id = ? RETURNING session_version";
 
   private static final String USE_RECOVERY_CODE = """
       UPDATE recovery_code SET used_at = ?
@@ -81,9 +102,17 @@ public final class PostgresTotpRegistry implements TotpRegistry {
 
   @Override
   public Optional<StoredTotp> find(long accountId) {
+    return read("SELECT secret, active, version FROM totp WHERE account_id = ?", accountId);
+  }
+
+  @Override
+  public Optional<StoredTotp> findReplacement(long accountId) {
+    return read("SELECT secret, FALSE, version FROM totp_replacement WHERE account_id = ?", accountId);
+  }
+
+  private Optional<StoredTotp> read(String secretActiveAndVersion, long accountId) {
     return database.reading(connection -> {
-      try (PreparedStatement query = connection.prepareStatement(
-          "SELECT secret, active, version FROM totp WHERE account_id = ?")) {
+      try (PreparedStatement query = connection.prepareStatement(secretActiveAndVersion)) {
         query.setLong(1, accountId);
         try (ResultSet found = query.executeQuery()) {
           return found.next()
@@ -125,12 +154,13 @@ public final class PostgresTotpRegistry implements TotpRegistry {
   }
 
   @Override
-  public boolean acceptStep(long accountId, long step) {
+  public boolean acceptStep(long accountId, long version, long step) {
     return database.inTransaction(connection -> {
       try (PreparedStatement acceptance = connection.prepareStatement(ACCEPT_STEP)) {
         acceptance.setLong(1, step);
         acceptance.setLong(2, accountId);
-        acceptance.setLong(3, step);
+        acceptance.setLong(3, version);
+        acceptance.setLong(4, step);
         return acceptance.executeUpdate() == 1;
       }
     });
@@ -146,6 +176,72 @@ public final class PostgresTotpRegistry implements TotpRegistry {
         return use.executeUpdate() == 1;
       }
     });
+  }
+
+  @Override
+  public OptionalLong saveReplacement(long accountId, TotpSecret secret) {
+    return database.inTransaction(connection -> {
+      createTheKeyOnFirstUse(connection);
+      try (PreparedStatement saving = connection.prepareStatement(SAVE_REPLACEMENT)) {
+        saving.setBytes(1, keyFile.cipher().encrypt(secret, accountId));
+        saving.setLong(2, accountId);
+        try (ResultSet saved = saving.executeQuery()) {
+          return saved.next() ? OptionalLong.of(saved.getLong(1)) : OptionalLong.empty();
+        }
+      }
+    });
+  }
+
+  @Override
+  public OptionalLong replace(long accountId, long version, long step, long expectedSessionVersion) {
+    return database.inTransaction(connection -> {
+      try (PreparedStatement replacement = connection.prepareStatement(REPLACE)) {
+        replacement.setLong(1, step);
+        replacement.setLong(2, accountId);
+        replacement.setLong(3, version);
+        replacement.setLong(4, expectedSessionVersion);
+        if (replacement.executeUpdate() == 0) {
+          return OptionalLong.empty();
+        }
+      }
+      try (PreparedStatement forgetting = connection.prepareStatement(FORGET_REPLACEMENT)) {
+        forgetting.setLong(1, accountId);
+        forgetting.executeUpdate();
+      }
+      return OptionalLong.of(closeSessions(connection, accountId));
+    });
+  }
+
+  @Override
+  public OptionalLong replaceRecoveryCodes(long accountId, long expectedSessionVersion,
+      List<String> recoveryCodeHashes) {
+    return database.inTransaction(connection -> {
+      try (PreparedStatement query = connection.prepareStatement(STILL_OPEN)) {
+        query.setLong(1, accountId);
+        query.setLong(2, expectedSessionVersion);
+        try (ResultSet found = query.executeQuery()) {
+          if (!found.next()) {
+            return OptionalLong.empty();
+          }
+        }
+      }
+      try (PreparedStatement deletion = connection.prepareStatement("DELETE FROM recovery_code WHERE account_id = ?")) {
+        deletion.setLong(1, accountId);
+        deletion.executeUpdate();
+      }
+      saveRecoveryCodes(connection, accountId, recoveryCodeHashes);
+      return OptionalLong.of(closeSessions(connection, accountId));
+    });
+  }
+
+  private static long closeSessions(Connection connection, long accountId) throws SQLException {
+    try (PreparedStatement closing = connection.prepareStatement(CLOSE_SESSIONS)) {
+      closing.setLong(1, accountId);
+      try (ResultSet closed = closing.executeQuery()) {
+        closed.next();
+        return closed.getLong(1);
+      }
+    }
   }
 
   /** Une clé n'est créée que si aucun TOTP actif n'a besoin de l'ancienne. Le verrou des écritures évite deux créations. */

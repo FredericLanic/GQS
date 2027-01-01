@@ -29,6 +29,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -47,8 +48,9 @@ class LoginSession {
   static final String SIGNED_IN_AT = "gqs.signedInAt";
   static final String SIGNED_IN_AS = "gqs.signedInAs";
   private static final String AWAITING = "gqs.awaitingSecondFactor";
-  /** Aucun compte n'a cette version : la session ne mène nulle part. */
-  private static final long CLOSED = 0;
+  private static final String CHANGING_PHONE = "gqs.changingPhone";
+  /** Le temps laissé pour confirmer un nouveau téléphone, après s'être de nouveau identifié. */
+  private static final Duration PHONE_CHANGE_TIME = Duration.ofMinutes(5);
   /** Le temps laissé pour donner le code, ou pour installer le TOTP. */
   private static final Duration SECOND_FACTOR_TIME = Duration.ofMinutes(5);
 
@@ -72,7 +74,8 @@ class LoginSession {
       previous.invalidate();
     }
     SecurityContextHolder.clearContext();
-    OpenAccount open = new OpenAccount(account.id(), access.sessionVersion(account.id()).orElse(CLOSED));
+    // La version est celle lue avec l'empreinte vérifiée : un mot de passe changé depuis ne mène nulle part.
+    OpenAccount open = new OpenAccount(account.id(), account.sessionVersion());
     request.getSession(true).setAttribute(AWAITING,
         new Awaiting(open, account.username().value(), account.role(), clock.instant()));
   }
@@ -88,8 +91,8 @@ class LoginSession {
         .map(Awaiting.class::cast)
         .filter(awaiting -> clock.instant().isBefore(awaiting.since().plus(SECOND_FACTOR_TIME)))
         .filter(awaiting -> awaiting.account().isStillOpen(access))
-        .map(awaiting ->
-            new AccountIdentity(awaiting.account().id(), new Username(awaiting.username()), awaiting.role()));
+        .map(awaiting -> new AccountIdentity(awaiting.account().id(), new Username(awaiting.username()),
+            awaiting.role(), awaiting.account().sessionVersion()));
   }
 
   /** Après le second facteur : la session donne enfin des droits. */
@@ -111,6 +114,39 @@ class LoginSession {
     contexts.saveContext(context, request, response);
     // Un jeton anti-CSRF connu avant la connexion ne sert plus après.
     csrfTokens.saveToken(null, request, response);
+  }
+
+  /** Après un changement du compte, qui a fermé toutes ses sessions : celle qui l'a fait reste ouverte. */
+  void keep(long accountId, long sessionVersion, HttpServletRequest request) {
+    request.changeSessionId();
+    request.getSession().setAttribute(SIGNED_IN_AS, new OpenAccount(accountId, sessionVersion));
+  }
+
+  /** Le compte tel que cette session l'a ouvert, avec sa version d'alors. */
+  AccountIdentity signedIn(AccountPrincipal account, HttpServletRequest request) {
+    OpenAccount open = (OpenAccount) request.getSession().getAttribute(SIGNED_IN_AS);
+    return new AccountIdentity(account.id(), new Username(account.username()), account.role(), open.sessionVersion());
+  }
+
+  /** Après une nouvelle identification : cette session seule verra et confirmera le secret de cette version. */
+  void startPhoneChange(long replacementVersion, HttpServletRequest request) {
+    request.getSession().setAttribute(CHANGING_PHONE, new PhoneChange(replacementVersion, clock.instant()));
+  }
+
+  /** La version du secret à confirmer ; vide sans changement commencé récemment. */
+  OptionalLong phoneChange(HttpServletRequest request) {
+    if (request.getSession().getAttribute(CHANGING_PHONE) instanceof PhoneChange change
+        && clock.instant().isBefore(change.since().plus(PHONE_CHANGE_TIME))) {
+      return OptionalLong.of(change.replacementVersion());
+    }
+    return OptionalLong.empty();
+  }
+
+  void endPhoneChange(HttpServletRequest request) {
+    request.getSession().removeAttribute(CHANGING_PHONE);
+  }
+
+  private record PhoneChange(long replacementVersion, Instant since) implements Serializable {
   }
 
   private record Awaiting(OpenAccount account, String username, AccountRole role, Instant since) implements Serializable {

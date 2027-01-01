@@ -20,5 +20,5 @@ import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
 
 /** Qui se connecte : le compte, sans l'empreinte de son mot de passe. */
-public record AccountIdentity(long id, Username username, AccountRole role) {
+public record AccountIdentity(long id, Username username, AccountRole role, long sessionVersion) {
 }

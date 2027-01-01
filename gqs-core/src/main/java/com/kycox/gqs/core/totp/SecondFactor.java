@@ -17,6 +17,7 @@
 package com.kycox.gqs.core.totp;
 
 import java.time.Clock;
+import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
@@ -46,10 +47,12 @@ public final class SecondFactor {
   }
 
   private boolean acceptsTotp(long accountId, String code) {
-    OptionalLong step = registry.find(accountId)
-        .filter(StoredTotp::active)
-        .map(totp -> Totp.matchingStep(totp.secret(), code, clock.instant()))
-        .orElse(OptionalLong.empty());
-    return step.isPresent() && registry.acceptStep(accountId, step.getAsLong());
+    Optional<StoredTotp> active = registry.find(accountId).filter(StoredTotp::active);
+    return active.map(totp -> accepts(accountId, totp, code)).orElse(false);
+  }
+
+  private boolean accepts(long accountId, StoredTotp totp, String code) {
+    OptionalLong step = Totp.matchingStep(totp.secret(), code, clock.instant());
+    return step.isPresent() && registry.acceptStep(accountId, totp.version(), step.getAsLong());
   }
 }

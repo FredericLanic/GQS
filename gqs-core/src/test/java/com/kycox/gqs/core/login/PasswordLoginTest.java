@@ -31,7 +31,7 @@ class PasswordLoginTest {
 
   private static final String RIGHT = "un mot de passe juste";
   private static final StoredAccount ALICE =
-      new StoredAccount(7, new Username("alice"), "#" + RIGHT, AccountRole.ADMIN, false);
+      new StoredAccount(7, new Username("alice"), "#" + RIGHT, AccountRole.ADMIN, false, 1);
 
   private final MutableClock clock = new MutableClock();
   private final MemoryAttemptStore store = new MemoryAttemptStore();
@@ -91,7 +91,7 @@ class PasswordLoginTest {
   @Test
   void refusesADisabledAccountAfterTheSameWorkAsAWrongPassword() {
     StoredAccount disabled =
-        new StoredAccount(7, ALICE.username(), ALICE.passwordHash(), AccountRole.ADMIN, true);
+        new StoredAccount(7, ALICE.username(), ALICE.passwordHash(), AccountRole.ADMIN, true, 1);
     PasswordLogin closed = new PasswordLogin(new LoginThrottle(store, clock), username -> Optional.of(disabled),
         hasher, this::matches);
 

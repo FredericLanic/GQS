@@ -20,9 +20,11 @@ import com.kycox.gqs.core.totp.PendingTotp;
 import com.kycox.gqs.core.totp.RecoveryCode;
 import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.TotpEnrolment;
+import com.kycox.gqs.core.totp.TotpRenewal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.function.Supplier;
 
 /**
@@ -34,11 +36,14 @@ public final class SecondFactorLogin {
   private final LoginThrottle throttle;
   private final SecondFactor secondFactor;
   private final TotpEnrolment enrolment;
+  private final TotpRenewal renewal;
 
-  public SecondFactorLogin(LoginThrottle throttle, SecondFactor secondFactor, TotpEnrolment enrolment) {
+  public SecondFactorLogin(LoginThrottle throttle, SecondFactor secondFactor, TotpEnrolment enrolment,
+      TotpRenewal renewal) {
     this.throttle = throttle;
     this.secondFactor = secondFactor;
     this.enrolment = enrolment;
+    this.renewal = renewal;
   }
 
   /** Faux à la première connexion : le TOTP reste à activer. */
@@ -65,6 +70,18 @@ public final class SecondFactorLogin {
   /** Le premier code d'un secret en attente : il l'active et donne les codes de secours. */
   public LoginAnswer<List<RecoveryCode>> activate(AccountIdentity account, String typedCode) {
     return limited(account, () -> enrolment.confirm(account.id(), typedCode));
+  }
+
+  /**
+   * Le code du nouveau téléphone : il remplace l'ancien et donne la nouvelle version des sessions. Les essais sont
+   * comptés avec ceux des autres codes.
+   */
+  public LoginAnswer<Long> changePhone(AccountIdentity account, long replacementVersion, String typedCode) {
+    return limited(account, () -> {
+      OptionalLong version =
+          renewal.confirm(account.id(), replacementVersion, typedCode, account.sessionVersion());
+      return version.isPresent() ? Optional.of(version.getAsLong()) : Optional.empty();
+    });
   }
 
   private <T> LoginAnswer<T> limited(AccountIdentity account, Supplier<Optional<T>> check) {

@@ -97,7 +97,7 @@ class PostgresAccountRegistryTest {
     long id = accounts.register(new Username("alice"), "empreinte", AccountRole.ADMIN);
 
     assertThat(accounts.find(new Username("ALICE")))
-        .contains(new StoredAccount(id, new Username("alice"), "empreinte", AccountRole.ADMIN, false));
+        .contains(new StoredAccount(id, new Username("alice"), "empreinte", AccountRole.ADMIN, false, 1));
     assertThat(accounts.find(new Username("bob"))).isEmpty();
   }
 
@@ -144,6 +144,43 @@ class PostgresAccountRegistryTest {
   }
 
   @Test
+  void changesThePasswordAndTheSessionVersionOfAnEnabledAccountOnly() {
+    long id = accounts.register(new Username("alice"), "ancienne", AccountRole.USER);
+
+    assertThat(accounts.changePassword(id, 1, "nouvelle")).hasValue(2);
+    // Une demande partie avant ce changement ne l'écrase pas.
+    assertThat(accounts.changePassword(id, 1, "ancienne")).isEmpty();
+    assertThat(accounts.find(new Username("alice")).orElseThrow().passwordHash()).isEqualTo("nouvelle");
+
+    new PostgresAccountAdministration(database.settings(folder)).disable(id);
+    assertThat(accounts.changePassword(id, 3, "autre")).isEmpty();
+  }
+
+  @Test
+  void resetsAnAccountToItsFirstSignIn() throws SQLException {
+    long id = accounts.register(new Username("alice"), "ancienne", AccountRole.ADMIN);
+    update("INSERT INTO totp (account_id, secret, active, last_step) VALUES (" + id
+        + ", decode('00', 'hex'), TRUE, 1)");
+    update("INSERT INTO recovery_code (account_id, code_hash) VALUES (" + id + ", 'a')");
+    update("INSERT INTO totp_replacement (account_id, secret) VALUES (" + id + ", decode('00', 'hex'))");
+
+    assertThat(accounts.reset(new Username("alice"), "nouvelle")).isTrue();
+    assertThat(accounts.reset(new Username("bob"), "nouvelle")).isFalse();
+
+    assertThat(accounts.sessionVersion(id)).hasValue(2);
+    assertThat(accounts.find(new Username("alice")).orElseThrow().passwordHash()).isEqualTo("nouvelle");
+    assertThat(count("totp WHERE active OR version <> 2")).isZero();
+    assertThat(count("recovery_code")).isZero();
+    assertThat(count("totp_replacement")).isZero();
+
+    // Le dernier administrateur actif ne se désactive pas.
+    accounts.register(new Username("autre"), "empreinte", AccountRole.ADMIN);
+    new PostgresAccountAdministration(database.settings(folder)).disable(id);
+    accounts.reset(new Username("alice"), "encore");
+    assertThat(accounts.find(new Username("alice")).orElseThrow().disabled()).isTrue();
+  }
+
+  @Test
   void reportsAMissingDatabasePassword() {
     PostgresAccountRegistry unreachable = new PostgresAccountRegistry(
         new DatabaseSettings(database.url(), "gqs", folder.resolve("absent")));
@@ -156,6 +193,15 @@ class PostgresAccountRegistryTest {
   private void update(String sql) throws SQLException {
     try (Connection connection = database.connect(); Statement statement = connection.createStatement()) {
       statement.executeUpdate(sql);
+    }
+  }
+
+  private long count(String from) throws SQLException {
+    try (Connection connection = database.connect();
+        Statement query = connection.createStatement();
+        ResultSet found = query.executeQuery("SELECT count(*) FROM " + from)) {
+      found.next();
+      return found.getLong(1);
     }
   }
 

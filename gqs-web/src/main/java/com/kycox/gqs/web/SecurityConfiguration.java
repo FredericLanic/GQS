@@ -49,7 +49,7 @@ class SecurityConfiguration {
   /** Les adresses des pages. Toute autre adresse, même inconnue, demande le jeton. */
   private static final String[] PAGES = {
       "/", PagesController.LIST, PagesController.LIST + "/**", AccountsController.LIST, AccountsController.LIST + "/**",
-      LOGIN, LOGIN + "/**", SIGN_UP, "/logout", STYLE};
+      MyAccountController.PAGE, MyAccountController.PAGE + "/**", LOGIN, LOGIN + "/**", SIGN_UP, "/logout", STYLE};
   private static final String CSRF_COOKIE = "GQS_CSRF";
 
   @Bean
