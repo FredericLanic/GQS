@@ -17,6 +17,7 @@
 package com.kycox.gqs.web;
 
 import com.kycox.gqs.adapters.home.ApiToken;
+import com.kycox.gqs.core.AccountRole;
 import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -47,8 +48,8 @@ class SecurityConfiguration {
   private static final String STYLE = "/style.css";
   /** Les adresses des pages. Toute autre adresse, même inconnue, demande le jeton. */
   private static final String[] PAGES = {
-      "/", PagesController.LIST, PagesController.LIST + "/**", LOGIN, LOGIN + "/**", SIGN_UP, "/logout",
-      STYLE};
+      "/", PagesController.LIST, PagesController.LIST + "/**", AccountsController.LIST, AccountsController.LIST + "/**",
+      LOGIN, LOGIN + "/**", SIGN_UP, "/logout", STYLE};
   private static final String CSRF_COOKIE = "GQS_CSRF";
 
   @Bean
@@ -58,6 +59,7 @@ class SecurityConfiguration {
     http.securityMatcher(PAGES)
         .authorizeHttpRequests(rules -> rules
             .requestMatchers(LOGIN, LOGIN + "/**", SIGN_UP, STYLE).permitAll()
+            .requestMatchers(AccountsController.LIST, AccountsController.LIST + "/**").hasRole(AccountRole.ADMIN.name())
             .anyRequest().authenticated())
         .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
         // Les en-têtes des pages sont posés par PagesConfiguration.

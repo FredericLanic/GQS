@@ -19,11 +19,13 @@ package com.kycox.gqs.adapters.queue;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kycox.gqs.adapters.account.PostgresAccountAdministration;
 import com.kycox.gqs.adapters.account.PostgresAccountRegistry;
 import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.QueueAddition;
+import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.QuotaExceededException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Requester;
@@ -172,6 +174,26 @@ class PostgresMemberQuotaTest {
     }
 
     assertThat(accepted).isEqualTo(3);
+  }
+
+  /** W4f : les demandes d'un compte désactivé attendent, sans être prises ni tenir une place de la file. */
+  @Test
+  void neitherTakesNorCountsTheRequestsOfADisabledAccount() {
+    addWaiting(alice, 2);
+    PostgresAccountAdministration accounts = new PostgresAccountAdministration(settings);
+    long id = alice.account().orElseThrow();
+    PostgresProjectQueue queue = new PostgresProjectQueue(settings, 1);
+
+    accounts.disable(id);
+
+    assertThat(queue.hasWaiting()).isFalse();
+    assertThat(queue.takeNext()).isEmpty();
+    assertThat(add(queue, new Requester.ThisComputer(), "autre").alreadyWaiting()).isFalse();
+    assertThat(queue.findPage(1, 10, new Requester.ThisComputer()).total()).isEqualTo(3);
+
+    accounts.enable(id);
+
+    assertThat(queue.takeNext()).get().extracting(QueuedProject::id).isEqualTo(1L);
   }
 
   private boolean isAccepted(PostgresProjectQueue queue, String ref) {

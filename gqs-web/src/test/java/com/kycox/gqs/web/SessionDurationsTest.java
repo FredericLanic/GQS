@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.OptionalLong;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -76,7 +77,8 @@ class SessionDurationsTest {
   }
 
   private static LoginSession loginSession(Instant now) {
-    return new LoginSession(new HttpSessionSecurityContextRepository(), new CookieCsrfTokenRepository(), at(now));
+    return new LoginSession(new HttpSessionSecurityContextRepository(), new CookieCsrfTokenRepository(), at(now),
+        id -> OptionalLong.of(1));
   }
 
   private static Clock at(Instant now) {

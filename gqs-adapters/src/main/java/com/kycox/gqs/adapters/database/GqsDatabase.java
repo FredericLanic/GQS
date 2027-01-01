@@ -22,6 +22,7 @@ import java.nio.file.NoSuchFileException;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Instant;
 import org.flywaydb.core.Flyway;
 import org.flywaydb.core.api.FlywayException;
 import org.postgresql.ds.PGSimpleDataSource;
@@ -51,6 +52,17 @@ public final class GqsDatabase {
   /** Le numéro du verrou des écritures : « gqs » suivi de 1. */
   public static final long WRITE_LOCK = 0x67717301L;
   private static final String MIGRATIONS = "classpath:com/kycox/gqs/adapters/database/migration";
+
+  /**
+   * Les dates gardées en texte ont une fraction de longueur variable : seuls ces premiers caractères se comparent, avec
+   * {@code left(colonne, 19) COLLATE "C"}.
+   */
+  private static final int SECONDS_PRECISION = "2026-01-01T00:00:00".length();
+
+  /** Un instant tel qu'il se compare aux dates de la base. */
+  public static String toTheSecond(Instant moment) {
+    return moment.toString().substring(0, SECONDS_PRECISION);
+  }
 
   private final DatabaseSettings settings;
   private final Failure failure;

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.login.AccountAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Configuration;
@@ -37,6 +38,12 @@ class PagesConfiguration implements WebMvcConfigurer {
   private static final String CONTENT_POLICY =
       "default-src 'none'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+  private final AccountAccess access;
+
+  PagesConfiguration(AccountAccess access) {
+    this.access = access;
+  }
+
   @Override
   public void addResourceHandlers(ResourceHandlerRegistry registry) {
     registry.addResourceHandler(STYLE).addResourceLocations("classpath:/static/");
@@ -45,9 +52,11 @@ class PagesConfiguration implements WebMvcConfigurer {
   @Override
   public void addInterceptors(InterceptorRegistry registry) {
     String[] pages = {PagesController.LIST, PagesController.LIST + "/**",
-        SecurityConfiguration.LOGIN, SecurityConfiguration.LOGIN + "/**", SecurityConfiguration.SIGN_UP};
+        SecurityConfiguration.LOGIN, SecurityConfiguration.LOGIN + "/**", SecurityConfiguration.SIGN_UP,
+        AccountsController.LIST, AccountsController.LIST + "/**"};
     registry.addInterceptor(new ProtectiveHeaders()).addPathPatterns(pages).addPathPatterns(STYLE);
     registry.addInterceptor(new FormsOfThisSiteOnly()).addPathPatterns(pages);
+    registry.addInterceptor(new ClosedAccountSessions(access)).addPathPatterns(pages);
   }
 
   /** Les en-têtes de toute page. */

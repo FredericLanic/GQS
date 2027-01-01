@@ -81,7 +81,7 @@ record RequestView(long id, String repository, String ref, StateLabel state, Str
   }
 
   /** À l'heure de ce poste : l'API ne sert que lui. */
-  private static String shown(Instant moment) {
+  static String shown(Instant moment) {
     return moment == null ? null
         : DateTimeFormatter.ofPattern("dd/MM/yyyy 'à' HH:mm", Locale.FRANCE).withZone(ZoneId.systemDefault())
             .format(moment);

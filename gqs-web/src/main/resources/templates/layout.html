@@ -27,6 +27,7 @@
 <body>
 <header th:fragment="header">
   <a class="brand" href="/analyses">GQS</a>
+  <a th:if="${administrator}" href="/accounts">Comptes</a>
   <form class="logout" th:if="${signedIn}" method="post" th:action="@{/logout}">
     <span th:text="${signedIn}"></span>
     <button type="submit">Se déconnecter</button>

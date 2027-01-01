@@ -16,17 +16,25 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.AccountRole;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ModelAttribute;
 
 /** Ce que toutes les pages montrent du compte connecté. */
-@ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class})
+@ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class,
+    AccountsController.class})
 class SignedInAccount {
 
   @ModelAttribute("signedIn")
   String name(@AuthenticationPrincipal AccountPrincipal account) {
     return account.getName();
+  }
+
+  /** Un administrateur a le lien vers les comptes. */
+  @ModelAttribute("administrator")
+  boolean administrator(@AuthenticationPrincipal AccountPrincipal account) {
+    return account.role() == AccountRole.ADMIN;
   }
 
   /** Un administrateur voit qui a ajouté chaque demande. */
