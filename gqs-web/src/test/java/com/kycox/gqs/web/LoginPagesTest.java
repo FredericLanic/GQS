@@ -19,6 +19,10 @@ package com.kycox.gqs.web;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kycox.gqs.adapters.queue.TestDatabase;
+import com.kycox.gqs.core.AccountRole;
+import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.login.AccountLookup;
+import com.kycox.gqs.core.login.StoredAccount;
 import com.kycox.gqs.core.totp.StoredTotp;
 import com.kycox.gqs.core.totp.TotpRegistry;
 import java.io.IOException;
@@ -27,6 +31,7 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -147,7 +152,7 @@ class LoginPagesTest {
     assertThat(wrong.statusCode()).isEqualTo(401);
     assertThat(secretOf(wrong)).isEqualTo(secret);
 
-    HttpRequest.Builder activation = visitor.formRequest("/login/activate", "code=" + currentCodeOfTheAccount())
+    HttpRequest.Builder activation = visitor.formRequest("/login/activate", "code=" + currentCodeOf(account))
         .header("Origin", "http://127.0.0.1:" + port());
     HttpResponse<String> codes = visitor.send(activation);
 
@@ -222,6 +227,81 @@ class LoginPagesTest {
   }
 
   @Test
+  void signsUpAUserWhoActivatesTheTotpAndSeesTheList() throws Exception {
+    assertThat(visitor.get("/login").body()).contains("href=\"/signup\"");
+    assertThat(visitor.get("/signup").body()).contains("SHA-256", "action=\"/signup\"");
+
+    // Le rôle demandé par le formulaire est ignoré.
+    assertSentTo(signUp("Nouveau", SiteVisitor.PASSWORD, "&role=ADMIN"), 303, "/login/activate");
+    assertSentTo(visitor.get("/analyses"), 302, "/login");
+
+    visitor.get("/login/activate");
+    long signedUp = findAccount("nouveau").orElseThrow().id();
+    giveCode("/login/activate", currentCodeOf(signedUp));
+
+    assertThat(visitor.get("/analyses").body()).contains("<span>nouveau</span>");
+    assertThat(storedRole("nouveau")).isEqualTo(AccountRole.USER);
+  }
+
+  @Test
+  void refusesATakenNameWhateverItsCase() throws Exception {
+    visitor.get("/signup");
+
+    HttpResponse<String> reply = signUp("ADMIN", SiteVisitor.PASSWORD, "");
+
+    assertThat(reply.statusCode()).isEqualTo(409);
+    assertThat(reply.body()).contains("Ce nom de compte est déjà pris.");
+  }
+
+  @Test
+  void saysWhatIsWrongWithASignUpWithoutRepeatingIt() throws Exception {
+    visitor.get("/signup");
+
+    HttpResponse<String> name = signUp("mal lory", SiteVisitor.PASSWORD, "");
+    HttpResponse<String> password = signUp("mallory", "trop court", "");
+    HttpResponse<String> confirmation = visitor.post("/signup", SiteVisitor.form(
+        "username", "mallory", "password", SiteVisitor.PASSWORD, "confirmation", "un autre mot de passe"));
+
+    assertThat(name.body()).contains("Nom de compte refusé").doesNotContain("mal lory");
+    assertThat(password.body()).contains("Mot de passe refusé").doesNotContain("trop court", "mallory");
+    assertThat(confirmation.body()).contains("Les deux mots de passe sont différents.");
+    for (HttpResponse<String> reply : new HttpResponse[] {name, password, confirmation}) {
+      assertThat(reply.statusCode()).isEqualTo(400);
+    }
+    assertThat(findAccount("mallory")).isEmpty();
+  }
+
+  @Test
+  void makesNewcomersWaitWithoutDelayingTheSignIn() throws Exception {
+    visitor.get("/signup");
+    // L'attente double à chaque essai : même sur un poste lent, un essai finit par arriver trop tôt. Le refus vérifié est
+    // le premier : un essai suivant pourrait tomber après la fin de l'attente.
+    int attempt = 0;
+    HttpResponse<String> reply = signUp("nouveau0", SiteVisitor.PASSWORD, "");
+    while (reply.statusCode() != 429) {
+      assertThat(attempt).isLessThan(11);
+      reply = signUp("nouveau" + ++attempt, SiteVisitor.PASSWORD, "");
+    }
+
+    assertThat(reply.body()).contains("Trop d&#39;inscriptions en ce moment. Réessayez dans ");
+    assertThat(findAccount("nouveau" + attempt)).isEmpty();
+    visitor.get("/login");
+    assertThat(givePassword(SiteVisitor.PASSWORD).statusCode()).isEqualTo(303);
+  }
+
+  @Test
+  void refusesASignUpFormWithoutItsOriginOrItsCsrfToken() throws Exception {
+    String filled = SiteVisitor.form(
+        "username", "nouveau", "password", SiteVisitor.PASSWORD, "confirmation", SiteVisitor.PASSWORD);
+
+    assertSentTo(visitor.post("/signup", filled), 303, "/login?expired");
+    visitor.get("/signup");
+
+    assertThat(visitor.send(visitor.formRequest("/signup", filled)).statusCode()).isEqualTo(403);
+    assertThat(findAccount("nouveau")).isEmpty();
+  }
+
+  @Test
   void signsOut() throws Exception {
     activateTotp();
     visitor.signIn();
@@ -282,11 +362,25 @@ class LoginPagesTest {
     return visitor.post("/login", SiteVisitor.form("username", SiteVisitor.NAME, "password", password));
   }
 
+  private HttpResponse<String> signUp(String name, String password, String more)
+      throws IOException, InterruptedException {
+    return visitor.post("/signup",
+        SiteVisitor.form("username", name, "password", password, "confirmation", password) + more);
+  }
+
+  private Optional<StoredAccount> findAccount(String name) {
+    return application.getBean(AccountLookup.class).find(new Username(name));
+  }
+
+  private AccountRole storedRole(String name) {
+    return findAccount(name).orElseThrow().role();
+  }
+
   private HttpResponse<String> giveCode(String path, String code) throws IOException, InterruptedException {
     return visitor.post(path, SiteVisitor.form("code", code));
   }
 
-  private String currentCodeOfTheAccount() throws Exception {
+  private String currentCodeOf(long account) throws Exception {
     StoredTotp pending = application.getBean(TotpRegistry.class).find(account).orElseThrow();
     return SiteVisitor.currentCode(pending.secret().bytes());
   }

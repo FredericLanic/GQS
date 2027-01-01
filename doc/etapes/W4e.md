@@ -1,6 +1,6 @@
 # W4e : l'inscription et le quota
 
-Date : 01/01/2027. Cinquième des six étapes des comptes du site (décisions D73 et D80), en deux PR.
+Date : 01/01/2027. Cinquième des six étapes des comptes du site (décisions D73, D80, D81 et D82), en deux PR.
 
 ## Objectif
 Pouvoir s'inscrire sur le site, sans qu'un compte puisse occuper la file à lui seul.
@@ -47,5 +47,27 @@ Trouvé en vérifiant le quota : un build qui finit avec le code 125 passait pou
   atteints.
 - Relecture `gqs-reviewer` : remarques reprises avant ce build.
 
-## PR 2 : l'inscription
-À faire.
+## PR 2 : l'inscription (D82)
+- **Cœur** : `SignUp` crée un utilisateur, jamais un administrateur ; `LoginThrottle` compte les inscriptions à part (5
+  libres puis attente doublée jusqu'à 1 h).
+- **Site** : page `/signup`, liée depuis la connexion ; elle prévient que l'application doit accepter le SHA-256, puis
+  mène à l'activation du TOTP. Pas de migration.
+
+### Limites
+- La limite est commune à tous : un programme qui insiste retarde les vrais nouveaux. Elle laisse une quarantaine de
+  comptes le premier jour, puis 24 par jour.
+- « Ce nom de compte est déjà pris » révèle qu'un compte existe.
+- Un compte jamais activé garde son nom ; à traiter en W4f.
+- Avant une ouverture publique (W5) : HTTPS, limite par adresse IP, disque du bac à sable (D58), gVisor. D'ici là, le
+  site n'écoute que ce poste.
+
+### Vérifications
+- Build complet (`mvnw clean verify`, 01/01/2027, Windows, 16 min) : réussi, 1190 tests, 0 échec, 6 sautés ; seuils de
+  couverture atteints.
+- Ajouté après ce build : un essai de deux inscriptions simultanées du même nom, lancé avec les autres essais du
+  registre des comptes (5 sur 5).
+- Relecture `gqs-reviewer` : remarques reprises avant ce build, sauf une : un formulaire d'inscription expiré renvoie
+  vers la connexion, comme les autres formulaires.
+- Essai à la main (01/01/2027, site et base jetables, codes calculés dans le navigateur et non par un téléphone) :
+  confirmation différente refusée, compte créé, TOTP activé, codes de secours montrés, liste des demandes, nom déjà pris
+  refusé. Règle du nom remise en forme ensuite, page revue.

@@ -618,7 +618,7 @@ class WebPagesTest {
     assertThat(get("/analyses/2").body()).containsSubsequence("Ajoutée par", ">membre<");
   }
 
-  /** Un utilisateur connecté : aucune commande n'en crée avant l'inscription (W4e). */
+  /** Un utilisateur connecté, créé sans passer par la page d'inscription. */
   private SiteVisitor member() throws Exception {
     long account = SiteVisitor.createAccount("membre", AccountRole.USER);
     SiteVisitor.activateTotp(application.getBean(TotpRegistry.class), account);

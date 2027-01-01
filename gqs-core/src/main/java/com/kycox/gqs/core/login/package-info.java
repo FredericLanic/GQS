@@ -14,5 +14,5 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-/** La connexion au site (D73) : mot de passe, second facteur et limite d'essais. */
+/** L'inscription et la connexion au site (D73) : mot de passe, second facteur et limites d'essais. */
 package com.kycox.gqs.core.login;

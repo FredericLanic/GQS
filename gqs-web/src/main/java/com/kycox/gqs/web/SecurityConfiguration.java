@@ -43,10 +43,12 @@ class SecurityConfiguration {
 
   static final String LOGIN = "/login";
   static final String EXPIRED = LOGIN + "?expired";
+  static final String SIGN_UP = "/signup";
   private static final String STYLE = "/style.css";
   /** Les adresses des pages. Toute autre adresse, même inconnue, demande le jeton. */
   private static final String[] PAGES = {
-      "/", PagesController.LIST, PagesController.LIST + "/**", LOGIN, LOGIN + "/**", "/logout", STYLE};
+      "/", PagesController.LIST, PagesController.LIST + "/**", LOGIN, LOGIN + "/**", SIGN_UP, "/logout",
+      STYLE};
   private static final String CSRF_COOKIE = "GQS_CSRF";
 
   @Bean
@@ -55,7 +57,7 @@ class SecurityConfiguration {
       Clock clock) {
     http.securityMatcher(PAGES)
         .authorizeHttpRequests(rules -> rules
-            .requestMatchers(LOGIN, LOGIN + "/**", STYLE).permitAll()
+            .requestMatchers(LOGIN, LOGIN + "/**", SIGN_UP, STYLE).permitAll()
             .anyRequest().authenticated())
         .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
         // Les en-têtes des pages sont posés par PagesConfiguration.

@@ -119,6 +119,21 @@ class LoginThrottleTest {
     assertThat(store.counters).containsOnlyKeys("*");
   }
 
+  @Test
+  void countsTheSignUpsApartAndNeverWaitsMoreThanAnHour() {
+    for (int signUp = 0; signUp < 6; signUp++) {
+      assertThat(throttle.countSignUp()).isEmpty();
+    }
+    assertThat(throttle.countSignUp()).contains(in(Duration.ofSeconds(1)));
+    assertThat(throttle.countOverall()).isEmpty();
+    assertThat(throttle.countPassword(ALICE)).isEmpty();
+    for (int signUp = 0; signUp < 20; signUp++) {
+      clock.advance(Duration.ofHours(1));
+      assertThat(throttle.countSignUp()).isEmpty();
+    }
+    assertThat(throttle.countSignUp()).contains(in(Duration.ofHours(1)));
+  }
+
   /** Autant d'essais admis de suite. */
   private void attempts(Username username, int count) {
     for (int attempt = 0; attempt < count; attempt++) {

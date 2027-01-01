@@ -19,11 +19,12 @@ package com.kycox.gqs.web;
 import com.kycox.gqs.core.login.LoginAnswer;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.ModelAndView;
 
-/** Ce que partagent les pages de connexion : les refus et les renvois. */
+/** Ce que partagent les pages de connexion et d'inscription : les refus et les renvois. */
 @Component
 class LoginPages {
 
@@ -39,11 +40,21 @@ class LoginPages {
 
   /** La page redonnée après un refus, ou pendant une attente. Elle n'est pas rendue pour un essai accepté. */
   ModelAndView again(ModelAndView page, LoginAnswer<?> answer, String refusal) {
-    boolean delayed = answer instanceof LoginAnswer.Delayed;
-    page.setStatus(delayed ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.UNAUTHORIZED);
-    page.addObject("error", answer instanceof LoginAnswer.Delayed<?> wait
-        ? "Trop d'essais. Réessayez dans " + shown(Duration.between(clock.instant(), wait.until())) + "."
-        : refusal);
+    return answer instanceof LoginAnswer.Delayed<?> wait
+        ? delayed(page, wait.until(), "Trop d'essais.")
+        : refused(page, HttpStatus.UNAUTHORIZED, refusal);
+  }
+
+  /** La page redonnée pendant une attente, avec sa cause. */
+  ModelAndView delayed(ModelAndView page, Instant until, String cause) {
+    return refused(page, HttpStatus.TOO_MANY_REQUESTS,
+        cause + " Réessayez dans " + shown(Duration.between(clock.instant(), until)) + ".");
+  }
+
+  /** La page redonnée avec la raison du refus. */
+  static ModelAndView refused(ModelAndView page, HttpStatus status, String reason) {
+    page.setStatus(status);
+    page.addObject("error", reason);
     return page;
   }
 
