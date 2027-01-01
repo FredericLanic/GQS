@@ -309,8 +309,14 @@ chacune. La limite de 100 demandes en attente est commune à tous.
 glissantes. Une demande supprimée avant que le worker l'ait prise ne compte plus ; prise au moins une fois, elle compte encore. Redonner un dépôt déjà en attente mène à sa demande,
 même au quota. L'administrateur, la ligne de commande et l'API n'ont pas de quota.
 
-Pour ouvrir les pages du site, il faut un compte. Seule la ligne de commande en crée pour l'instant. Créez
-votre compte administrateur, dans un terminal (la base doit tourner) :
+**Inscription.** Pour ouvrir les pages du site, il faut un compte. La page de connexion mène à
+http://127.0.0.1:8087/signup : un nom (3 à 32 caractères parmi a-z, 0-9, `.`, `_` et `-`, en commençant par une lettre ou un chiffre, majuscules ignorées) et un mot
+de passe de 12 à 128 caractères, saisi deux fois. Le compte créé est toujours un utilisateur ; vient ensuite
+l'activation du second facteur (voir « Première connexion »). Les essais d'inscription sont limités, tous noms confondus (un nom déjà pris compte aussi) :
+après 5, l'attente double à chaque fois, jusqu'à 1 heure ; le compteur repart de zéro après un jour sans inscription. Un compte
+jamais activé garde son nom, et son mot de passe suffit à terminer l'activation.
+
+**Administrateur.** Il ne se crée que par la ligne de commande, dans un terminal (la base doit tourner) :
 
 ```powershell
 & "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar create-admin <nom>
@@ -334,7 +340,7 @@ codes sont alors refusés. Secure SignIn convient (essai du 31/12/2026).
 double à chaque essai, jusqu'à 15 minutes ; après 30 essais tous noms confondus, jusqu'à 1 minute. Les codes du second
 facteur ont leur propre compteur, par compte. Le compte repart de zéro après une connexion complète (mot de passe et
 code), ou après un jour sans essai. Un programme qui insiste sur votre nom peut vous retarder au mot de passe tant qu'il
-tourne. Pour remettre tous les compteurs à zéro (la base doit tourner) :
+tourne. Pour remettre tous les compteurs à zéro, inscriptions comprises (la base doit tourner) :
 
 ```powershell
 & "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar reset-login-attempts
