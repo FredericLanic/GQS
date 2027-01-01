@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.core.RequestQuota;
 import org.springframework.http.HttpStatus;
 
 /** Les erreurs de l'API. Les messages sont fixes : ni chemin du poste, ni jeton, ni texte reçu. */
@@ -35,6 +36,7 @@ enum ErrorCode {
   REQUEST_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "Corps trop grand : 4 Ko au plus."),
   UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Envoyez du JSON (Content-Type: application/json)."),
   QUEUE_FULL(HttpStatus.TOO_MANY_REQUESTS, "La file d'attente est pleine : réessayez plus tard."),
+  QUOTA_REACHED(HttpStatus.TOO_MANY_REQUESTS, RequestQuota.MEMBER.rule()),
   REQUEST_UNREADABLE(HttpStatus.INTERNAL_SERVER_ERROR,
       "Cette demande a été modifiée hors de GQS et ne peut plus être lue : voyez le journal de l'API."),
   INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Erreur interne : voyez le journal de l'API."),

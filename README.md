@@ -292,6 +292,7 @@ supprimer.
 Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVALID_BODY`, `INVALID_URL`, `INVALID_REF`,
 `INVALID_PAGE`, `BAD_REQUEST` (400), `TOKEN_REQUIRED` (401), `FORBIDDEN_ORIGIN` (403), `NOT_FOUND` (404), `METHOD_NOT_ALLOWED` (405), `NOT_ACCEPTABLE` (406),
 `NOT_WAITING` (409), `REQUEST_TOO_LARGE` (413, au-delà de 4 Ko), `UNSUPPORTED_MEDIA_TYPE` (415), `QUEUE_FULL` (429, 100 demandes en attente),
+`QUOTA_REACHED` (429, [quota d'un utilisateur](#comptes), sur les pages seulement),
 `REQUEST_UNREADABLE`, `INTERNAL_ERROR` (500), `QUEUE_UNAVAILABLE` (503). Le détail d'une panne est dans la console de l'API.
 
 ## Comptes
@@ -300,6 +301,10 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 numéro inconnu. Un administrateur voit tout, avec le nom de qui a ajouté chaque demande (« ce poste » sans compte : ligne de
 commande, API, ou demande d'avant les comptes). Deux comptes qui ajoutent le même dépôt ont chacun leur demande, analysée
 chacune. La limite de 100 demandes en attente est commune à tous.
+
+**Quota.** Un utilisateur a au plus 3 demandes en attente (analyse en cours comprise) et en ajoute au plus 10 sur 24 heures
+glissantes. Une demande supprimée tant qu'elle attend ne compte plus. Redonner un dépôt déjà en attente mène à sa demande,
+même au quota. L'administrateur, la ligne de commande et l'API n'ont pas de quota.
 
 Pour ouvrir les pages du site, il faut un compte. Seule la ligne de commande en crée pour l'instant. Créez
 votre compte administrateur, dans un terminal (la base doit tourner) :

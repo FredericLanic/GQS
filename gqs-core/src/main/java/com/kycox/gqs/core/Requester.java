@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.core;
 
+import java.util.Optional;
 import java.util.OptionalLong;
 
 /**
@@ -29,6 +30,11 @@ public sealed interface Requester {
 
   /** Faux si seules les demandes de {@link #account} sont permises. */
   boolean seesEveryRequest();
+
+  /** La limite des ajouts ; vide pour qui n'en a pas. */
+  default Optional<RequestQuota> quota() {
+    return Optional.empty();
+  }
 
   /** La ligne de commande et le jeton local de l'API : le propriétaire du poste, sans compte. */
   record ThisComputer() implements Requester {
@@ -69,6 +75,11 @@ public sealed interface Requester {
     @Override
     public boolean seesEveryRequest() {
       return false;
+    }
+
+    @Override
+    public Optional<RequestQuota> quota() {
+      return Optional.of(RequestQuota.MEMBER);
     }
   }
 }
