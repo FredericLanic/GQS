@@ -18,7 +18,11 @@ package com.kycox.gqs.web;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import com.kycox.gqs.core.AccountRegistry;
+import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.ProjectQueue;
+import com.kycox.gqs.core.login.AttemptStore;
+import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.RequestRemoval;
 import com.kycox.gqs.core.StepJournal;
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -35,14 +39,37 @@ class ArchitectureTest {
   /** Ce que le web demande à la file : la créer, la lire au démarrage, y ajouter. Le reste est à {@code gqs process}. */
   private static final Set<String> ALLOWED = Set.of("<init>", "find", "add");
 
+  /** De quoi vérifier une connexion, une classe après l'autre. */
+  private static final Set<String> ACCOUNT_ADAPTERS = Set.of(
+      "com.kycox.gqs.adapters.account.PostgresAccountRegistry",
+      "com.kycox.gqs.adapters.account.PostgresTotpRegistry",
+      "com.kycox.gqs.adapters.account.PostgresAttemptStore",
+      "com.kycox.gqs.adapters.password.Argon2PasswordHasher");
+
+  /** Un compte ne se crée que par la ligne de commande, qui seule remet aussi les compteurs d'essais à zéro. */
   @ArchTest
-  static final ArchRule THE_WEB_ONLY_USES_THE_QUEUE_AMONG_THE_ADAPTERS =
+  static final ArchRule THE_WEB_CREATES_NO_ACCOUNT_AND_FORGETS_NO_ATTEMPTS =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.web..")
+          .should().accessTargetWhere(
+              DescribedPredicate.describe("an account is registered or every counter is reset",
+                  access -> access.getTargetOwner().isAssignableTo(AccountRegistry.class)
+                      && access.getName().equals("register")
+                      || access.getTargetOwner().isAssignableTo(LoginThrottle.class)
+                      && access.getName().equals("forgetAll")
+                      || access.getTargetOwner().isAssignableTo(AttemptStore.class)
+                      && access.getName().startsWith("forget")))
+          .orShould().dependOnClassesThat().areAssignableTo(CreateAccount.class);
+
+  @ArchTest
+  static final ArchRule THE_WEB_USES_ONLY_THE_ADAPTERS_IT_NEEDS =
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.web..")
           .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.cli..")
           .orShould().dependOnClassesThat(
-              DescribedPredicate.describe("are adapters other than the queue, the database settings and GQS home",
+              DescribedPredicate.describe("are adapters the web has no use for",
                   type -> type.getPackageName().startsWith("com.kycox.gqs.adapters")
+                      && !ACCOUNT_ADAPTERS.contains(type.getName())
                       && !type.getPackageName().equals("com.kycox.gqs.adapters.queue")
                       && !type.getName().equals("com.kycox.gqs.adapters.database.DatabaseSettings")
                       && !type.getPackageName().equals("com.kycox.gqs.adapters.home")));

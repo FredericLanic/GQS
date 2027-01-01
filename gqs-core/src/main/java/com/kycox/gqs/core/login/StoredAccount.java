@@ -22,6 +22,10 @@ import com.kycox.gqs.core.Username;
 /** Un compte tel qu'il est enregistré. */
 public record StoredAccount(long id, Username username, String passwordHash, AccountRole role) {
 
+  AccountIdentity identity() {
+    return new AccountIdentity(id, username, role);
+  }
+
   /** L'empreinte du mot de passe ne va dans aucun journal. */
   @Override
   public String toString() {

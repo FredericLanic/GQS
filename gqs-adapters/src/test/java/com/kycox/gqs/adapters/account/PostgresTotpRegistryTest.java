@@ -96,6 +96,17 @@ class PostgresTotpRegistryTest {
   }
 
   @Test
+  void saysWhetherATotpIsActiveEvenWithoutTheKey() throws IOException {
+    registry.savePending(alice, SECRET);
+    assertThat(registry.isActive(alice)).isFalse();
+    registry.activate(alice, 1, 100, List.of("a"));
+    Files.delete(keyFile);
+
+    assertThat(registry.isActive(alice)).isTrue();
+    assertThat(registry.isActive(bob)).isFalse();
+  }
+
+  @Test
   void neverReplacesAnActiveTotp() {
     activate(alice, "a");
 

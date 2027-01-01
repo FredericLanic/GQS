@@ -24,7 +24,7 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
   <h1>Demandes</h1>
-  <form class="add" method="post" action="/analyses">
+  <form class="add" method="post" th:action="@{/analyses}">
     <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
     <label>Dépôt GitHub public
       <input type="url" name="url" required maxlength="200" placeholder="https://github.com/auteur/depot"

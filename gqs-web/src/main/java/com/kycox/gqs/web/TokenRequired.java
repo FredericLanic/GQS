@@ -25,19 +25,15 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
-import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
-import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Exige le jeton local à toutes les adresses, sans exception, avant de lire le corps : un conteneur Docker ordinaire peut
- * joindre ce port et falsifier {@code Host}, mais pas lire le fichier du jeton. Deux formes : {@code Bearer} pour un
- * programme, {@code Basic} pour un navigateur, seul moyen pour lui d'ouvrir la page de Swagger. Le navigateur renvoie
+ * Exige le jeton local à toutes les adresses qui ne sont pas des pages (D78), avant de lire le corps : un conteneur
+ * Docker ordinaire peut joindre ce port et falsifier {@code Host}, mais pas lire le fichier du jeton. Deux formes :
+ * {@code Bearer} pour un programme, {@code Basic} pour un navigateur, seul moyen pour lui d'ouvrir la page de Swagger. Le navigateur renvoie
  * {@code Basic} tout seul : le contrôle de {@code Origin}, fait avant par {@link LocalRequestsOnly}, reste nécessaire.
  */
-@Component
-@Order(LocalRequestsOnly.ORDER + 1)
 class TokenRequired extends OncePerRequestFilter {
 
   /** Le nom à donner au navigateur ; le mot de passe est le jeton. */

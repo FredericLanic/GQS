@@ -47,6 +47,11 @@ final class MemoryTotpRegistry implements TotpRegistry {
   }
 
   @Override
+  public boolean isActive(long accountId) {
+    return find(accountId).filter(StoredTotp::active).isPresent();
+  }
+
+  @Override
   public boolean activate(long accountId, long version, long step, List<String> recoveryCodeHashes) {
     beforeActivation.run();
     if (accountId != ACCOUNT || stored.active() || stored.version() != version) {

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Activer le second facteur', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Activer le second facteur</h1>
+  <p>Scannez ce QR code avec votre application d'authentification, puis tapez le code qu'elle affiche. L'application
+    doit accepter le SHA-256.</p>
+  <svg class="qr" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR code du second facteur"
+      th:attr="viewBox=|0 0 ${qr.size()} ${qr.size()}|" shape-rendering="crispEdges">
+    <rect width="100%" height="100%" fill="#ffffff"></rect>
+    <path fill="#000000" th:attr="d=${qr.path()}"></path>
+  </svg>
+  <p class="note">Sans caméra : saisissez ce secret, type « basé sur le temps », algorithme SHA-256, 6 chiffres,
+    30 secondes.</p>
+  <p><code th:text="${secret}"></code></p>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <form class="sign-in" method="post" th:action="@{/login/activate}">
+    <label>Code à 6 chiffres
+      <input type="text" name="code" required maxlength="32" inputmode="numeric" autocomplete="one-time-code"></label>
+    <button type="submit">Activer</button>
+  </form>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

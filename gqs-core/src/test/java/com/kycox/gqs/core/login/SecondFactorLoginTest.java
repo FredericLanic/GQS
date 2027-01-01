@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.totp.PendingTotp;
 import com.kycox.gqs.core.totp.RecoveryCode;
 import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.StoredTotp;
@@ -38,8 +39,8 @@ import org.junit.jupiter.api.Test;
 
 class SecondFactorLoginTest {
 
-  private static final StoredAccount ALICE =
-      new StoredAccount(7, new Username("alice"), "empreinte", AccountRole.ADMIN);
+  private static final AccountIdentity ALICE =
+      new AccountIdentity(7, new Username("alice"), AccountRole.ADMIN);
   /** Un code de secours bien formé ; le registre dit s'il est juste. */
   private static final String CODE = "ABCD-EFGH-2345-67AB";
 
@@ -99,6 +100,23 @@ class SecondFactorLoginTest {
     assertThat(store.counters).isEmpty();
   }
 
+  @Test
+  void showsThePendingSecretAgainWithoutReplacingIt() {
+    registry.pending = SECRET;
+
+    assertThat(login.isEnrolled(ALICE)).isFalse();
+    assertThat(login.pendingEnrolment(ALICE)).map(PendingTotp::secret).contains(SECRET);
+    assertThat(login.startEnrolment(ALICE)).isEmpty();
+  }
+
+  @Test
+  void hasNoPendingSecretOnceTheTotpIsActive() {
+    registry.active = true;
+
+    assertThat(login.isEnrolled(ALICE)).isTrue();
+    assertThat(login.pendingEnrolment(ALICE)).isEmpty();
+  }
+
   /** Le code du moment, calculé comme le fait l'application du téléphone (RFC 6238). */
   private String currentCode() throws GeneralSecurityException {
     Mac mac = Mac.getInstance("HmacSHA256");
@@ -114,6 +132,7 @@ class SecondFactorLoginTest {
     private int checked;
     private boolean knowsTheCode;
     private TotpSecret pending;
+    private boolean active;
 
     @Override
     public boolean useRecoveryCode(long accountId, String codeHash) {
@@ -129,6 +148,11 @@ class SecondFactorLoginTest {
     @Override
     public Optional<StoredTotp> find(long accountId) {
       return Optional.ofNullable(pending).map(secret -> new StoredTotp(secret, false, 1));
+    }
+
+    @Override
+    public boolean isActive(long accountId) {
+      return active;
     }
 
     @Override

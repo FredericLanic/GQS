@@ -44,6 +44,18 @@ class TotpEnrolmentTest {
   }
 
   @Test
+  void showsThePendingSecretAgainUntilTheTotpIsActive() {
+    assertThat(enrolment.pending(ACCOUNT, ALICE)).isEmpty();
+    PendingTotp started = enrolment.start(ACCOUNT, ALICE).orElseThrow();
+
+    assertThat(enrolment.isActive(ACCOUNT)).isFalse();
+    assertThat(enrolment.pending(ACCOUNT, ALICE)).contains(started);
+    enrolment.confirm(ACCOUNT, code(100));
+    assertThat(enrolment.isActive(ACCOUNT)).isTrue();
+    assertThat(enrolment.pending(ACCOUNT, ALICE)).isEmpty();
+  }
+
+  @Test
   void activatesWithARightCodeAndGivesTenRecoveryCodesOnce() {
     enrolment.start(ACCOUNT, ALICE);
 

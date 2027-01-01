@@ -91,7 +91,6 @@
       </th:block>
     </dl>
   </th:block>
-  <p th:if="${request.commit()}"><a th:href="@{/api/analyses/{id}(id=${request.id()})}">Rapport complet, en JSON</a></p>
   <p class="note" th:if="${request.isUnfinished()}">Cette page se recharge toutes les 10 secondes jusqu'au résultat.</p>
 </main>
 <footer th:replace="~{layout :: footer}"></footer>

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.core.login;
 
+import com.kycox.gqs.core.totp.PendingTotp;
 import com.kycox.gqs.core.totp.RecoveryCode;
 import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.TotpEnrolment;
@@ -40,18 +41,33 @@ public final class SecondFactorLogin {
     this.enrolment = enrolment;
   }
 
+  /** Faux à la première connexion : le TOTP reste à activer. */
+  public boolean isEnrolled(AccountIdentity account) {
+    return enrolment.isActive(account.id());
+  }
+
+  /** Un nouveau secret à activer, à la place du précédent : un secret déjà montré ne resservira pas. */
+  public Optional<PendingTotp> startEnrolment(AccountIdentity account) {
+    return enrolment.start(account.id(), account.username());
+  }
+
+  /** Le secret en attente, pour l'afficher de nouveau. */
+  public Optional<PendingTotp> pendingEnrolment(AccountIdentity account) {
+    return enrolment.pending(account.id(), account.username());
+  }
+
   /** Un code TOTP ou un code de secours. */
-  public LoginAnswer<StoredAccount> verify(StoredAccount account, String typedCode) {
+  public LoginAnswer<AccountIdentity> verify(AccountIdentity account, String typedCode) {
     return limited(account, () -> Optional.of(account)
         .filter(candidate -> secondFactor.consume(candidate.id(), typedCode)));
   }
 
   /** Le premier code d'un secret en attente : il l'active et donne les codes de secours. */
-  public LoginAnswer<List<RecoveryCode>> activate(StoredAccount account, String typedCode) {
+  public LoginAnswer<List<RecoveryCode>> activate(AccountIdentity account, String typedCode) {
     return limited(account, () -> enrolment.confirm(account.id(), typedCode));
   }
 
-  private <T> LoginAnswer<T> limited(StoredAccount account, Supplier<Optional<T>> check) {
+  private <T> LoginAnswer<T> limited(AccountIdentity account, Supplier<Optional<T>> check) {
     Optional<Instant> delayed = throttle.countSecondFactor(account.username());
     if (delayed.isPresent()) {
       return new LoginAnswer.Delayed<>(delayed.get());
