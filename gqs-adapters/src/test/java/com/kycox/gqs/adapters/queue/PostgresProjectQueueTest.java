@@ -24,6 +24,7 @@ import com.kycox.gqs.adapters.database.GqsDatabase;
 import com.kycox.gqs.core.CommitSha;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.ListedRequest;
+import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.QueueAddition;
 import com.kycox.gqs.core.QueueException;
 import com.kycox.gqs.core.QueueFullException;
@@ -172,6 +173,32 @@ class PostgresProjectQueueTest {
 
     assertThat(List.of(queue().takeNext(), queue().takeNext(), queue().takeNext()))
         .extracting(taken -> taken.orElseThrow().id()).containsExactly(1L, 2L, 1L);
+  }
+
+  @Test
+  void abandonsARequestThatNeverGivesAResult() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    for (int i = 0; i < ProjectQueue.MAXIMUM_ATTEMPTS; i++) {
+      assertThat(queue().takeNext()).isPresent();
+      queue().release(1);
+    }
+    assertThat(queue().hasWaiting()).isTrue();
+
+    assertThat(queue().takeNext()).isEmpty();
+
+    assertThat(queue().hasWaiting()).isFalse();
+    assertThat(columns("status", "failure")).first().isEqualTo("FAILED");
+    assertThat(columns("failure")).singleElement().asString().startsWith("Abandonnée après 5 essais");
+  }
+
+  @Test
+  void abandonsEveryExhaustedRequestInOneTake() throws SQLException {
+    queue().add(REPOSITORY, GitRef.DEFAULT_BRANCH, HERE);
+    queue().add(REPOSITORY, new GitRef("main"), HERE);
+    execute("UPDATE queued_project SET attempts = 5");
+
+    assertThat(queue().takeNext()).isEmpty();
+    assertThat(queue().hasWaiting()).isFalse();
   }
 
   @Test

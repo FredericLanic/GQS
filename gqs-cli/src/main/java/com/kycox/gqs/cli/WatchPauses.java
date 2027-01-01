@@ -20,7 +20,7 @@ import java.time.Duration;
 
 /**
  * Les attentes du worker. Après une panne, l'attente double à chaque nouvelle panne : une demande qui en provoque
- * toujours est réessayée sans fin (D58), mais pas en boucle serrée.
+ * toujours est réessayée au plus {@code ProjectQueue.MAXIMUM_ATTEMPTS} fois (D81), mais pas en boucle serrée.
  *
  * @param idle    entre deux regards sur une file vide, ou sur un verrou pris
  * @param outage  après une première panne

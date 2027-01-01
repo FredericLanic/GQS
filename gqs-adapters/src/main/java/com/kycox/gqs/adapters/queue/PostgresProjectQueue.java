@@ -76,7 +76,12 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String COUNT_OF_ACCOUNT = """
       SELECT count(*) FILTER (WHERE status = 'WAITING'),
              count(*) FILTER (WHERE left(added_at, 19) COLLATE "C" > ?)
+               + (SELECT count(*) FROM removed_request WHERE account_id = ? AND left(added_at, 19) COLLATE "C" > ?)
       FROM queued_project WHERE account_id = ?""";
+  /** Une demande déjà prise par le worker compte encore dans les ajouts d'un compte une fois supprimée. */
+  private static final String REMEMBER_TAKEN = """
+      INSERT INTO removed_request (account_id, added_at)
+      SELECT account_id, added_at FROM queued_project WHERE id = ? AND account_id IS NOT NULL AND attempts > 0""";
   private static final int SECONDS_PRECISION = "2026-01-01T00:00:00".length();
   private static final String SELECT_REQUESTS = """
       SELECT id, owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
@@ -95,7 +100,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String TAKE_NEXT = """
       UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
       WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
-      RETURNING id, owner, name, ref""";
+      RETURNING id, owner, name, ref, attempts""";
   /** Le numéro suffit : tant que ce programme tourne, aucun autre ne porte le sien. */
   private static final String RELEASE = """
       UPDATE queued_project SET started_at = NULL, runner_pid = NULL, runner_started_at = NULL
@@ -106,6 +111,9 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String RECORD_FAILURE = """
       UPDATE queued_project SET status = 'FAILED', finished_at = ?, failure = ?
       WHERE id = ? AND status = 'WAITING'""";
+
+  private static final String ABANDONED = "Abandonnée après " + MAXIMUM_ATTEMPTS
+      + " essais sans résultat (panne ou interruption) : ajoutez de nouveau le dépôt.";
 
   private final GqsDatabase database;
   private final Clock clock;
@@ -260,8 +268,12 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   public Optional<QueuedProject> takeNext() {
     return database.inTransaction(connection -> {
       for (Optional<Row> row = takeRow(connection); row.isPresent(); row = takeRow(connection)) {
+        StepTable.deleteAll(connection, row.get().id());
+        if (row.get().attempts() > MAXIMUM_ATTEMPTS) {
+          fail(connection, row.get().id(), ABANDONED);
+          continue;
+        }
         try {
-          StepTable.deleteAll(connection, row.get().id());
           return Optional.of(row.get().toProject());
         } catch (IllegalArgumentException refusal) {
           // La base a été modifiée hors de GQS : cette ligne ne doit ni être clonée, ni bloquer les autres.
@@ -339,6 +351,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
           }
         }
       }
+      rememberIfTaken(connection, id);
       delete(connection, id);
       return RequestRemoval.Outcome.REMOVED;
     });
@@ -346,6 +359,13 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
 
   private static boolean isWaiting(ResultSet row) throws SQLException {
     return "WAITING".equals(row.getString("status")) && pending(row) instanceof RequestState.Waiting;
+  }
+
+  private static void rememberIfTaken(Connection connection, long id) throws SQLException {
+    try (PreparedStatement insertion = connection.prepareStatement(REMEMBER_TAKEN)) {
+      insertion.setLong(1, id);
+      insertion.executeUpdate();
+    }
   }
 
   private static void delete(Connection connection, long id) throws SQLException {
@@ -366,6 +386,8 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     try (PreparedStatement query = connection.prepareStatement(COUNT_OF_ACCOUNT)) {
       query.setString(1, periodStart);
       bindAccount(query, 2, requester);
+      query.setString(3, periodStart);
+      bindAccount(query, 4, requester);
       try (ResultSet counted = query.executeQuery()) {
         counted.next();
         quota.get().ensureAllowsOneMore(counted.getLong(1), counted.getLong(2));
@@ -386,7 +408,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   /** La demande lue, vérifiée comme à la prise : la base a pu être modifiée hors de GQS. */
   private static TrackedRequest tracked(long id, ResultSet row) throws SQLException {
     try {
-      QueuedProject project = new Row(id, row.getString("owner"), row.getString("name"), row.getString("ref"))
+      QueuedProject project = new Row(id, row.getString("owner"), row.getString("name"), row.getString("ref"), 0)
           .toProject();
       return new TrackedRequest(id, project.url(), project.ref(), instant(row, "added_at"),
           Optional.ofNullable(row.getString("added_by")).map(Username::new), state(row));
@@ -438,7 +460,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   }
 
   /** Une demande telle qu'elle est écrite dans la base, pas encore vérifiée. */
-  private record Row(long id, String owner, String name, String ref) {
+  private record Row(long id, String owner, String name, String ref, int attempts) {
 
     /** Repasse par les mêmes vérifications que la ligne de commande. */
     QueuedProject toProject() {
@@ -455,7 +477,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
       try (ResultSet taken = update.executeQuery()) {
         return taken.next()
             ? Optional.of(new Row(taken.getLong("id"), taken.getString("owner"), taken.getString("name"),
-                taken.getString("ref")))
+                taken.getString("ref"), taken.getInt("attempts")))
             : Optional.empty();
       }
     }

@@ -31,6 +31,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** Les commandes envoyées à Docker, et les réactions à ses réponses, sans Docker. */
 class DockerSandboxTest {
@@ -58,7 +60,7 @@ class DockerSandboxTest {
   void preparesAClosedNetworkWithItsProxyAndACopyOfTheSources() {
     run(NetworkAccess.NONE);
 
-    assertThat(commands).hasSize(10);
+    assertThat(commands).hasSize(11);
     assertThat(commands.get(1)).startsWith("network create --internal gqs-");
     assertThat(commands.get(2)).contains(DockerSandboxSession.PROXY_IMAGE, "acl depots dstdomain");
     assertThat(commands.get(6)).startsWith("cp " + Path.of("sources").toAbsolutePath() + "/. ");
@@ -80,14 +82,14 @@ class DockerSandboxTest {
     SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_17);
     session.run(step());
 
-    assertThat(commands.getLast()).endsWith("--entrypoint mvn tools:17");
+    assertThat(stepCommand()).endsWith("--entrypoint mvn tools:17");
   }
 
   @Test
   void runsAStepWithoutNetworkNorPrivileges() {
     run(NetworkAccess.NONE);
 
-    assertThat(commands.getLast())
+    assertThat(stepCommand())
         .contains("--network none", "--user 1000:1000", "--cap-drop ALL", "no-new-privileges", "--read-only")
         .contains("--memory 4g", "--cpus 4", "--pids-limit 1024")
         .endsWith("--entrypoint mvn tools:21 -B verify")
@@ -98,14 +100,14 @@ class DockerSandboxTest {
   void leadsADownloadStepThroughTheProxy() {
     run(NetworkAccess.DEPENDENCIES_ONLY);
 
-    assertThat(commands.getLast())
+    assertThat(stepCommand())
         .containsPattern("--network gqs-\\w+-net")
         .contains("HTTPS_PROXY=http://gqs-proxy:3128");
   }
 
   @Test
   void removesTheContainerOfAStepThatLastsTooLong() {
-    answers = command -> command.startsWith("run --rm") ? new StepResult(137, true, "") : OK;
+    answers = command -> command.startsWith("run --name") ? new StepResult(137, true, "") : OK;
 
     StepResult result = run(NetworkAccess.NONE);
 
@@ -115,11 +117,40 @@ class DockerSandboxTest {
 
   @Test
   void tellsADockerFailureFromAFailureOfTheCode() {
-    answers = command -> command.startsWith("run --rm") ? new StepResult(125, false, "no daemon") : OK;
+    answers = command -> command.startsWith("run --name") ? new StepResult(125, false, "no daemon") : OK;
 
     assertThatThrownBy(() -> run(NetworkAccess.NONE))
         .isInstanceOf(SandboxException.class)
         .hasMessageContaining("no daemon");
+  }
+
+  @Test
+  void keepsAsAResultTheDockerFailureCodeThatTheStepItselfGave() {
+    answers = command -> {
+      if (command.startsWith("run --name")) {
+        return new StepResult(125, false, "build output");
+      }
+      return command.startsWith("container inspect") ? new StepResult(0, false, "exited 125\n") : OK;
+    };
+
+    StepResult result = run(NetworkAccess.NONE);
+
+    assertThat(result.exitCode()).isEqualTo(125);
+    assertThat(commands.getLast()).matches("rm --force --volumes gqs-\\w+-step");
+  }
+
+  /** Un conteneur créé mais jamais démarré porte aussi un code : ce n'est pas celui du dépôt. */
+  @ParameterizedTest
+  @CsvSource({"0,created 125", "1,no such container"})
+  void seesADockerFailureInAStepThatNeverRan(int inspectCode, String state) {
+    answers = command -> {
+      if (command.startsWith("run --name")) {
+        return new StepResult(125, false, "no daemon");
+      }
+      return command.startsWith("container inspect") ? new StepResult(inspectCode, false, state) : OK;
+    };
+
+    assertThatThrownBy(() -> run(NetworkAccess.NONE)).isInstanceOf(SandboxException.class);
   }
 
   @Test
@@ -176,6 +207,10 @@ class DockerSandboxTest {
   private StepResult run(NetworkAccess network) {
     SandboxSession session = sandbox.open(Path.of("sources"), JavaRuntime.JAVA_21);
     return session.run(new BuildStep(List.of("mvn", "-B", "verify"), network, Duration.ofMinutes(1)));
+  }
+
+  private String stepCommand() {
+    return commands.stream().filter(command -> command.startsWith("run --name")).findFirst().orElseThrow();
   }
 
   private static BuildStep step() {

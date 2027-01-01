@@ -24,6 +24,9 @@ import java.util.Optional;
  */
 public interface ProjectQueue {
 
+  /** Les prises au plus d'une demande : sans résultat après la dernière, elle est abandonnée (D81). */
+  int MAXIMUM_ATTEMPTS = 5;
+
   /**
    * Met un dépôt en attente. Un même dépôt (sans tenir compte de la casse, comme GitHub) et une même référence déjà en
    * attente pour le même compte ne sont pas ajoutés deux fois ; deux comptes ont chacun leur
@@ -37,7 +40,8 @@ public interface ProjectQueue {
 
   /**
    * La prochaine demande : la moins souvent essayée, puis la plus ancienne. Elle reste en attente tant qu'aucun
-   * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres. Elle est
+   * résultat n'est enregistré : un arrêt ou une panne ne la perd pas, elle repasse seulement derrière les autres. Après
+   * {@link #MAXIMUM_ATTEMPTS} prises sans résultat, elle n'est plus donnée et passe en échec. Elle est
    * dite en cours tant que le programme qui l'a prise tourne et ne l'a pas rendue ({@link #release}).
    */
   Optional<QueuedProject> takeNext();

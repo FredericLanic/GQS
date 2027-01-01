@@ -19,8 +19,8 @@ package com.kycox.gqs.core;
 import java.time.Duration;
 
 /**
- * Ce qu'un utilisateur du site peut ajouter à la file (D80). Une demande supprimée tant qu'elle attend ne compte plus,
- * même après une analyse interrompue.
+ * Ce qu'un utilisateur du site peut ajouter à la file (D80). Une demande supprimée avant que le worker l'ait prise ne
+ * compte plus ; prise au moins une fois, elle compte encore (D81).
  *
  * @param maximumWaiting les demandes en attente au plus, analyse en cours comprise
  * @param maximumPerDay  les demandes ajoutées sur {@link #PERIOD} au plus
@@ -35,8 +35,8 @@ public record RequestQuota(int maximumWaiting, int maximumPerDay) {
   /** La règle et quoi faire, en une phrase affichable : elle ne contient que ces nombres. */
   public String rule() {
     return "Quota atteint : " + maximumWaiting + " demandes en attente au plus (analyse en cours comprise), et "
-        + maximumPerDay + " ajoutées sur " + PERIOD.toHours() + " heures. Attendez la fin d'une analyse, supprimez une "
-        + "demande en attente, ou réessayez plus tard.";
+        + maximumPerDay + " ajoutées sur " + PERIOD.toHours() + " heures. Attendez la fin d'une analyse ou réessayez plus "
+        + "tard ; supprimer une demande qui attend libère seulement une place en attente.";
   }
 
   /** Lève une {@link QuotaExceededException} si une demande de plus dépasserait le quota. */

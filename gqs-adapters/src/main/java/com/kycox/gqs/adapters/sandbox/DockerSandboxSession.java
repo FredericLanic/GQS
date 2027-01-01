@@ -117,17 +117,26 @@ final class DockerSandboxSession implements SandboxSession {
       prepared = true;
     }
     StepResult result = docker.run(runArguments(buildStep), buildStep.timeout());
-    if (result.timedOut()) {
-      // Arrêter la commande docker n'arrête pas le conteneur.
-      remove("rm", "--force", "--volumes", step);
-    } else if (result.exitCode() == DOCKER_FAILURE) {
+    if (!result.timedOut() && result.exitCode() == DOCKER_FAILURE && !theStepItselfEndedWith(DOCKER_FAILURE)) {
       throw new SandboxException("Docker n'a pas pu lancer l'étape : " + result.output().strip(), null);
     }
+    // Le conteneur reste après sa fin pour être interrogé, et arrêter la commande docker ne l'arrête pas.
+    remove("rm", "--force", "--volumes", step);
     return result;
   }
 
+  /**
+   * Le code du dépôt peut finir le build avec le code dont Docker signale ses propres échecs : il se ferait passer pour
+   * une panne. Docker le dit de l'extérieur du conteneur, où le dépôt ne peut rien.
+   */
+  private boolean theStepItselfEndedWith(int exitCode) {
+    StepResult state = docker.run(
+        List.of("container", "inspect", "--format", "{{.State.Status}} {{.State.ExitCode}}", step), SETUP_TIMEOUT);
+    return state.succeeded() && state.output().strip().equals("exited " + exitCode);
+  }
+
   private List<String> runArguments(BuildStep buildStep) {
-    List<String> arguments = new ArrayList<>(List.of("run", "--rm", "--name", step, "--init",
+    List<String> arguments = new ArrayList<>(List.of("run", "--name", step, "--init",
         "--user", USER, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--read-only", "--tmpfs", "/tmp:exec,size=1g",
         "--memory", limits.memory(), "--memory-swap", limits.memory(),
