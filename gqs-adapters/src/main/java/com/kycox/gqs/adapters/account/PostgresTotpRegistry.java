@@ -45,6 +45,10 @@ public final class PostgresTotpRegistry implements TotpRegistry {
       UPDATE totp SET active = TRUE, last_step = ?
       WHERE account_id = ? AND version = ? AND NOT active""";
 
+  /** La première activation reste notée : le compte n'est plus de ceux qu'une inscription supprime. */
+  private static final String REMEMBER_ACTIVATION =
+      "UPDATE account SET activated_at = COALESCE(activated_at, ?) WHERE id = ?";
+
   private static final String ACCEPT_STEP = """
       UPDATE totp SET last_step = ?
       WHERE account_id = ? AND active AND last_step < ?""";
@@ -115,6 +119,7 @@ public final class PostgresTotpRegistry implements TotpRegistry {
         }
       }
       saveRecoveryCodes(connection, accountId, recoveryCodeHashes);
+      rememberActivation(connection, accountId);
       return true;
     });
   }
@@ -155,6 +160,14 @@ public final class PostgresTotpRegistry implements TotpRegistry {
       }
     }
     keyFile.create();
+  }
+
+  private void rememberActivation(Connection connection, long accountId) throws SQLException {
+    try (PreparedStatement update = connection.prepareStatement(REMEMBER_ACTIVATION)) {
+      update.setString(1, clock.instant().toString());
+      update.setLong(2, accountId);
+      update.executeUpdate();
+    }
   }
 
   private static void saveRecoveryCodes(Connection connection, long accountId, List<String> hashes)

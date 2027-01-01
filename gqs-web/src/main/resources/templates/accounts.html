@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Comptes', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Comptes</h1>
+  <p><a href="/analyses">Retour aux demandes</a></p>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <p class="note">Un compte désactivé ne peut plus se connecter, et ses demandes en attente ne sont plus analysées.</p>
+  <table>
+    <thead>
+    <tr>
+      <th scope="col">Nom</th>
+      <th scope="col">Rôle</th>
+      <th scope="col">Créé</th>
+      <th scope="col">État</th>
+      <th scope="col">Action</th>
+    </tr>
+    </thead>
+    <tbody>
+    <tr th:each="account : ${accounts}">
+      <td th:text="${account.username()}"></td>
+      <td th:text="${account.role()}"></td>
+      <td th:text="${account.createdAt()}"></td>
+      <td><span class="state" th:classappend="${account.tone()}" th:text="${account.state()}"></span></td>
+      <td>
+        <form method="post" th:action="@{/accounts/{id}/{action}(id=${account.id()}, action=${account.action()})}">
+          <button type="submit" th:text="${account.button()}"
+              th:attr="aria-label=|${account.button()} le compte ${account.username()}|"></button>
+        </form>
+      </td>
+    </tr>
+    </tbody>
+  </table>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

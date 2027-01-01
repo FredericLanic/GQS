@@ -59,7 +59,8 @@ public final class PasswordLogin {
     }
     Optional<StoredAccount> account = username.flatMap(accounts::find);
     boolean matches = matches(typedPassword, account.map(StoredAccount::passwordHash).orElse(standInHash));
-    return account.filter(found -> matches)
+    // Un compte désactivé est refusé après le même calcul, sans le dire.
+    return account.filter(found -> matches && !found.disabled())
         .<LoginAnswer<AccountIdentity>>map(found -> new LoginAnswer.Accepted<>(found.identity()))
         .orElseGet(LoginAnswer.Refused::new);
   }

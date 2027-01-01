@@ -20,7 +20,8 @@ import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
 
 /** Un compte tel qu'il est enregistré. */
-public record StoredAccount(long id, Username username, String passwordHash, AccountRole role) {
+public record StoredAccount(long id, Username username, String passwordHash, AccountRole role,
+    boolean disabled) {
 
   AccountIdentity identity() {
     return new AccountIdentity(id, username, role);
@@ -29,6 +30,6 @@ public record StoredAccount(long id, Username username, String passwordHash, Acc
   /** L'empreinte du mot de passe ne va dans aucun journal. */
   @Override
   public String toString() {
-    return "StoredAccount[id=" + id + ", username=" + username + ", role=" + role + "]";
+    return "StoredAccount[id=" + id + ", username=" + username + ", role=" + role + ", disabled=" + disabled + "]";
   }
 }

@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.web;
 
+import com.kycox.gqs.adapters.account.PostgresAccountAdministration;
 import com.kycox.gqs.adapters.account.PostgresAccountRegistry;
 import com.kycox.gqs.adapters.account.PostgresAttemptStore;
 import com.kycox.gqs.adapters.account.PostgresTotpRegistry;
@@ -23,6 +24,8 @@ import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.password.Argon2PasswordHasher;
 import com.kycox.gqs.core.AccountRegistry;
+import com.kycox.gqs.core.login.AbandonedAccounts;
+import com.kycox.gqs.core.login.AccountAdministration;
 import com.kycox.gqs.core.login.AccountLookup;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.login.PasswordLogin;
@@ -50,6 +53,11 @@ class AccountConfiguration {
   }
 
   @Bean
+  AccountAdministration accountAdministration() {
+    return new PostgresAccountAdministration(DatabaseSettings.local());
+  }
+
+  @Bean
   TotpRegistry totps() {
     return new PostgresTotpRegistry(DatabaseSettings.local(), GqsHome.totpKeyFile());
   }
@@ -66,8 +74,8 @@ class AccountConfiguration {
   }
 
   @Bean
-  SignUp signUp(LoginThrottle throttle, AccountRegistry accounts) {
-    return new SignUp(throttle, new Argon2PasswordHasher(), accounts);
+  SignUp signUp(LoginThrottle throttle, AccountRegistry accounts, AbandonedAccounts abandoned, Clock clock) {
+    return new SignUp(throttle, new Argon2PasswordHasher(), accounts, abandoned, clock);
   }
 
   @Bean

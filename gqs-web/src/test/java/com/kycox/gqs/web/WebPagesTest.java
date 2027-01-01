@@ -288,8 +288,18 @@ class WebPagesTest {
   }
 
   @Test
-  void hidesThePathOfAQueueItCannotRead() throws Exception {
+  void reloadsAPageWhoseAccountCannotBeReadForNow() throws Exception {
     Files.writeString(passwordFile(), "faux");
+
+    HttpResponse<String> reply = get("/analyses");
+
+    assertRefusal(reply, 503, "Comptes impossibles à lire");
+    assertThat(reply.body()).contains(REFRESH).doesNotContain("jdbc");
+  }
+
+  @Test
+  void hidesThePathOfAQueueItCannotRead() throws Exception {
+    loseTheQueue();
 
     HttpResponse<String> reply = get("/analyses");
 
@@ -488,7 +498,7 @@ class WebPagesTest {
   /** Recharger relirait l'adresse sans refaire l'action. */
   @Test
   void doesNotReloadAnActionThatFailed() throws Exception {
-    Files.writeString(passwordFile(), "faux");
+    loseTheQueue();
 
     assertActionRefused(post("/analyses/1/delete", ""), 503, "File d&#39;attente impossible à lire");
     assertActionRefused(post("/analyses", "url=https://github.com/owner/repo"), 503, "File d&#39;attente impossible");
@@ -645,6 +655,16 @@ class WebPagesTest {
     try (Connection connection = database.connect();
         Statement statement = connection.createStatement()) {
       statement.execute("UPDATE queued_project SET added_at = 'hier'");
+    }
+  }
+
+  /** La file seule devient illisible : les comptes, relus à chaque page, le restent. */
+  private void loseTheQueue() throws SQLException {
+    // La première page a mis le schéma à jour : la table existe.
+    assertThat(queue().hasWaiting()).isFalse();
+    try (Connection connection = database.connect();
+        Statement statement = connection.createStatement()) {
+      statement.execute("ALTER TABLE queued_project RENAME TO lost_queue");
     }
   }
 

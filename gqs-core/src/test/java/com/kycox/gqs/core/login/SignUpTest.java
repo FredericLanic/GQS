@@ -25,6 +25,8 @@ import com.kycox.gqs.core.Password;
 import com.kycox.gqs.core.PasswordHasher;
 import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.UsernameTakenException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -49,8 +51,10 @@ class SignUpTest {
     registered.add(username.value() + " " + role);
     return 7;
   };
-  private final SignUp signUp =
-      new SignUp(new LoginThrottle(new MemoryAttemptStore(), new MutableClock()), hasher, accounts);
+  private final MutableClock clock = new MutableClock();
+  private final List<Instant> releasedBefore = new ArrayList<>();
+  private final SignUp signUp = new SignUp(new LoginThrottle(new MemoryAttemptStore(), clock), hasher, accounts,
+      releasedBefore::add, clock);
 
   @Test
   void createsAUserAndNeverAnAdministrator() {
@@ -58,6 +62,13 @@ class SignUpTest {
 
     assertThat(outcome).isEqualTo(new SignUp.Outcome.Created(new AccountIdentity(7, ALICE, AccountRole.USER)));
     assertThat(registered).containsExactly("alice USER");
+  }
+
+  @Test
+  void releasesTheNamesNeverActivatedForADayBeforeCreating() {
+    register(ALICE);
+
+    assertThat(releasedBefore).containsExactly(clock.instant().minus(Duration.ofHours(24)));
   }
 
   @Test
@@ -78,6 +89,7 @@ class SignUpTest {
     assertThat(outcome).isInstanceOf(SignUp.Outcome.Delayed.class);
     assertThat(hashed).hasSize(6);
     assertThat(registered).hasSize(6);
+    assertThat(releasedBefore).hasSize(6);
   }
 
   private SignUp.Outcome register(Username username) {

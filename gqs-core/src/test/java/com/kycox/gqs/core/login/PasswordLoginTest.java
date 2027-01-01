@@ -31,7 +31,7 @@ class PasswordLoginTest {
 
   private static final String RIGHT = "un mot de passe juste";
   private static final StoredAccount ALICE =
-      new StoredAccount(7, new Username("alice"), "#" + RIGHT, AccountRole.ADMIN);
+      new StoredAccount(7, new Username("alice"), "#" + RIGHT, AccountRole.ADMIN, false);
 
   private final MutableClock clock = new MutableClock();
   private final MemoryAttemptStore store = new MemoryAttemptStore();
@@ -86,6 +86,17 @@ class PasswordLoginTest {
 
     assertThat(attempt("alice", RIGHT)).isInstanceOf(LoginAnswer.Delayed.class);
     assertThat(store.counters).doesNotContainKey(LoginThrottle.key("password:", ALICE.username()));
+  }
+
+  @Test
+  void refusesADisabledAccountAfterTheSameWorkAsAWrongPassword() {
+    StoredAccount disabled =
+        new StoredAccount(7, ALICE.username(), ALICE.passwordHash(), AccountRole.ADMIN, true);
+    PasswordLogin closed = new PasswordLogin(new LoginThrottle(store, clock), username -> Optional.of(disabled),
+        hasher, this::matches);
+
+    assertThat(closed.attempt("alice", RIGHT.toCharArray())).isEqualTo(new LoginAnswer.Refused<>());
+    assertThat(checkedHashes).containsExactly(ALICE.passwordHash());
   }
 
   @Test

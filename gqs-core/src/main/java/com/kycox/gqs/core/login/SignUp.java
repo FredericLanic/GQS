@@ -22,21 +22,31 @@ import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.Password;
 import com.kycox.gqs.core.PasswordHasher;
 import com.kycox.gqs.core.Username;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
 /**
  * L'inscription libre (D73). Elle ne crée que des utilisateurs : aucun rôle n'est demandé. Le nombre d'inscriptions est
- * limité, et compté avant le calcul de l'empreinte.
+ * limité, et compté avant le calcul de l'empreinte. Les comptes jamais activés depuis un jour sont d'abord supprimés.
  */
 public final class SignUp {
 
+  /** Le temps laissé pour activer le TOTP avant que le nom redevienne libre. */
+  static final Duration ACTIVATION_DELAY = Duration.ofHours(24);
+
   private final LoginThrottle throttle;
   private final CreateAccount creation;
+  private final AbandonedAccounts abandoned;
+  private final Clock clock;
 
-  public SignUp(LoginThrottle throttle, PasswordHasher hasher, AccountRegistry accounts) {
+  public SignUp(LoginThrottle throttle, PasswordHasher hasher, AccountRegistry accounts,
+      AbandonedAccounts abandoned, Clock clock) {
     this.throttle = throttle;
     this.creation = new CreateAccount(hasher, accounts);
+    this.abandoned = abandoned;
+    this.clock = clock;
   }
 
   /** Ce que donne une inscription. */
@@ -60,6 +70,7 @@ public final class SignUp {
     if (delayed.isPresent()) {
       return new Outcome.Delayed(delayed.get());
     }
+    abandoned.removeNeverActivated(clock.instant().minus(ACTIVATION_DELAY));
     long id = creation.create(username, password, AccountRole.USER);
     return new Outcome.Created(new AccountIdentity(id, username, AccountRole.USER));
   }

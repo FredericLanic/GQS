@@ -18,6 +18,7 @@ package com.kycox.gqs.web;
 
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.login.AccountAccess;
 import com.kycox.gqs.core.login.AccountIdentity;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,18 +45,24 @@ import org.springframework.stereotype.Component;
 class LoginSession {
 
   static final String SIGNED_IN_AT = "gqs.signedInAt";
+  static final String SIGNED_IN_AS = "gqs.signedInAs";
   private static final String AWAITING = "gqs.awaitingSecondFactor";
+  /** Aucun compte n'a cette version : la session ne mène nulle part. */
+  private static final long CLOSED = 0;
   /** Le temps laissé pour donner le code, ou pour installer le TOTP. */
   private static final Duration SECOND_FACTOR_TIME = Duration.ofMinutes(5);
 
   private final SecurityContextRepository contexts;
   private final CookieCsrfTokenRepository csrfTokens;
   private final Clock clock;
+  private final AccountAccess access;
 
-  LoginSession(SecurityContextRepository contexts, CookieCsrfTokenRepository csrfTokens, Clock clock) {
+  LoginSession(SecurityContextRepository contexts, CookieCsrfTokenRepository csrfTokens, Clock clock,
+      AccountAccess access) {
     this.contexts = contexts;
     this.csrfTokens = csrfTokens;
     this.clock = clock;
+    this.access = access;
   }
 
   /** Après un mot de passe accepté : une session neuve, sans rien de la précédente. */
@@ -65,24 +72,35 @@ class LoginSession {
       previous.invalidate();
     }
     SecurityContextHolder.clearContext();
+    OpenAccount open = new OpenAccount(account.id(), access.sessionVersion(account.id()).orElse(CLOSED));
     request.getSession(true).setAttribute(AWAITING,
-        new Awaiting(account.id(), account.username().value(), account.role(), clock.instant()));
+        new Awaiting(open, account.username().value(), account.role(), clock.instant()));
   }
 
-  /** Qui doit encore donner son second facteur ; vide sans mot de passe accepté récemment. */
+  /**
+   * Qui doit encore donner son second facteur ; vide sans mot de passe accepté récemment, ou si le compte a été désactivé
+   * depuis.
+   */
   Optional<AccountIdentity> awaiting(HttpServletRequest request) {
     HttpSession session = request.getSession(false);
     return Optional.ofNullable(session)
         .map(present -> present.getAttribute(AWAITING))
         .map(Awaiting.class::cast)
         .filter(awaiting -> clock.instant().isBefore(awaiting.since().plus(SECOND_FACTOR_TIME)))
-        .map(awaiting -> new AccountIdentity(awaiting.id(), new Username(awaiting.username()), awaiting.role()));
+        .filter(awaiting -> awaiting.account().isStillOpen(access))
+        .map(awaiting ->
+            new AccountIdentity(awaiting.account().id(), new Username(awaiting.username()), awaiting.role()));
   }
 
   /** Après le second facteur : la session donne enfin des droits. */
   void signIn(AccountIdentity account, HttpServletRequest request, HttpServletResponse response) {
     request.changeSessionId();
     HttpSession session = request.getSession();
+    // La version reste celle du mot de passe : une désactivation survenue entre les deux ferme la session.
+    // Absent si un envoi simultané vient de connecter la session : il a déjà noté le compte.
+    if (session.getAttribute(AWAITING) instanceof Awaiting awaiting) {
+      session.setAttribute(SIGNED_IN_AS, awaiting.account());
+    }
     session.removeAttribute(AWAITING);
     session.setAttribute(SIGNED_IN_AT, clock.instant());
     SecurityContext context = SecurityContextHolder.createEmptyContext();
@@ -95,6 +113,6 @@ class LoginSession {
     csrfTokens.saveToken(null, request, response);
   }
 
-  private record Awaiting(long id, String username, AccountRole role, Instant since) implements Serializable {
+  private record Awaiting(OpenAccount account, String username, AccountRole role, Instant since) implements Serializable {
   }
 }

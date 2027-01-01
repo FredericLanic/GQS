@@ -21,6 +21,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.ProjectQueue;
+import com.kycox.gqs.core.login.AbandonedAccounts;
 import com.kycox.gqs.core.login.AttemptStore;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.RequestRemoval;
@@ -39,9 +40,10 @@ class ArchitectureTest {
   /** Ce que le web demande à la file : la créer, la lire au démarrage, y ajouter. Le reste est à {@code gqs process}. */
   private static final Set<String> ALLOWED = Set.of("<init>", "find", "add");
 
-  /** De quoi vérifier une connexion, une classe après l'autre. */
+  /** De quoi vérifier une connexion et désactiver un compte, une classe après l'autre. */
   private static final Set<String> ACCOUNT_ADAPTERS = Set.of(
       "com.kycox.gqs.adapters.account.PostgresAccountRegistry",
+      "com.kycox.gqs.adapters.account.PostgresAccountAdministration",
       "com.kycox.gqs.adapters.account.PostgresTotpRegistry",
       "com.kycox.gqs.adapters.account.PostgresAttemptStore",
       "com.kycox.gqs.adapters.password.Argon2PasswordHasher");
@@ -61,7 +63,9 @@ class ArchitectureTest {
                       || access.getTargetOwner().isAssignableTo(LoginThrottle.class)
                       && access.getName().equals("forgetAll")
                       || access.getTargetOwner().isAssignableTo(AttemptStore.class)
-                      && access.getName().startsWith("forget")))
+                      && access.getName().startsWith("forget")
+                      || access.getTargetOwner().isAssignableTo(AbandonedAccounts.class)
+                      && access.getName().equals("removeNeverActivated")))
           .orShould().dependOnClassesThat().areAssignableTo(CreateAccount.class);
 
   @ArchTest

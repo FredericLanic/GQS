@@ -96,6 +96,27 @@ class PostgresTotpRegistryTest {
   }
 
   @Test
+  void remembersTheFirstActivationOfAnAccount() throws SQLException {
+    String activated = "SELECT count(*) FROM account WHERE activated_at IS NOT NULL AND id = " + alice;
+    registry.savePending(alice, SECRET);
+    assertThat(column(activated)).isEqualTo("0");
+
+    registry.activate(alice, registry.find(alice).orElseThrow().version(), 100, List.of("a"));
+
+    assertThat(column(activated)).isEqualTo("1");
+
+    String date = "SELECT activated_at FROM account WHERE id = " + alice;
+    String first = column(date);
+    try (Connection connection = database.connect(); Statement statement = connection.createStatement()) {
+      statement.execute("DELETE FROM totp");
+    }
+    registry.savePending(alice, OTHER);
+    registry.activate(alice, registry.find(alice).orElseThrow().version(), 200, List.of("b"));
+
+    assertThat(column(date)).isEqualTo(first);
+  }
+
+  @Test
   void saysWhetherATotpIsActiveEvenWithoutTheKey() throws IOException {
     registry.savePending(alice, SECRET);
     assertThat(registry.isActive(alice)).isFalse();

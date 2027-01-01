@@ -70,9 +70,13 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String INSERT_WAITING = """
       INSERT INTO queued_project (owner, name, ref, account_id, status, added_at) VALUES (?, ?, ?, ?, 'WAITING', ?)
       RETURNING id""";
-  private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE status = 'WAITING')";
-  private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE status = 'WAITING'";
-  /** {@code added_at} est un texte à fraction de longueur variable : seuls ses 19 premiers caractères se comparent. */
+  /** Les demandes en attente d'un compte désactivé restent là, mais ne sont ni prises ni comptées dans la file. */
+  private static final String ACTIVE_WAITING = """
+      status = 'WAITING' AND NOT EXISTS (SELECT 1 FROM account
+          WHERE account.id = queued_project.account_id AND account.disabled_at IS NOT NULL)""";
+  private static final String HAS_WAITING = "SELECT EXISTS (SELECT 1 FROM queued_project WHERE " + ACTIVE_WAITING + ")";
+  private static final String COUNT_WAITING = "SELECT count(*) FROM queued_project WHERE " + ACTIVE_WAITING;
+  /** {@code added_at} se compare à la seconde : {@link GqsDatabase#toTheSecond}. */
   private static final String COUNT_OF_ACCOUNT = """
       SELECT count(*) FILTER (WHERE status = 'WAITING'),
              count(*) FILTER (WHERE left(added_at, 19) COLLATE "C" > ?)
@@ -82,7 +86,6 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String REMEMBER_TAKEN = """
       INSERT INTO removed_request (account_id, added_at)
       SELECT account_id, added_at FROM queued_project WHERE id = ? AND account_id IS NOT NULL AND attempts > 0""";
-  private static final int SECONDS_PRECISION = "2026-01-01T00:00:00".length();
   private static final String SELECT_REQUESTS = """
       SELECT id, owner, name, ref, status, added_at, finished_at, commit_sha, verdict, report, failure,
              started_at, runner_pid, runner_started_at,
@@ -99,7 +102,8 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
   private static final String DELETE_REQUEST = "DELETE FROM queued_project WHERE id = ?";
   private static final String TAKE_NEXT = """
       UPDATE queued_project SET attempts = attempts + 1, started_at = ?, runner_pid = ?, runner_started_at = ?
-      WHERE id = (SELECT id FROM queued_project WHERE status = 'WAITING' ORDER BY attempts, id LIMIT 1)
+      WHERE id = (SELECT id FROM queued_project WHERE\s""" + ACTIVE_WAITING + """
+       ORDER BY attempts, id LIMIT 1)
       RETURNING id, owner, name, ref, attempts""";
   /** Le numéro suffit : tant que ce programme tourne, aucun autre ne porte le sien. */
   private static final String RELEASE = """
@@ -382,7 +386,7 @@ public final class PostgresProjectQueue implements ProjectQueue, RequestLookup, 
     if (quota.isEmpty()) {
       return;
     }
-    String periodStart = clock.instant().minus(RequestQuota.PERIOD).toString().substring(0, SECONDS_PRECISION);
+    String periodStart = GqsDatabase.toTheSecond(clock.instant().minus(RequestQuota.PERIOD));
     try (PreparedStatement query = connection.prepareStatement(COUNT_OF_ACCOUNT)) {
       query.setString(1, periodStart);
       bindAccount(query, 2, requester);

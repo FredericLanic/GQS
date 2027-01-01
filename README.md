@@ -314,7 +314,14 @@ http://127.0.0.1:8087/signup : un nom (3 à 32 caractères parmi a-z, 0-9, `.`, 
 de passe de 12 à 128 caractères, saisi deux fois. Le compte créé est toujours un utilisateur ; vient ensuite
 l'activation du second facteur (voir « Première connexion »). Les essais d'inscription sont limités, tous noms confondus (un nom déjà pris compte aussi) :
 après 5, l'attente double à chaque fois, jusqu'à 1 heure ; le compteur repart de zéro après un jour sans inscription. Un compte
-jamais activé garde son nom, et son mot de passe suffit à terminer l'activation.
+d'utilisateur jamais activé garde son nom au moins 24 heures : l'inscription suivante, quel que soit le nom choisi, le supprime
+ensuite. Tant qu'il existe, son mot de passe suffit à terminer l'activation.
+
+**Désactivation.** Un administrateur voit tous les comptes sur http://127.0.0.1:8087/accounts (lien « Comptes » en haut des
+pages) et peut désactiver ou réactiver chacun, sauf le dernier administrateur actif. Un compte désactivé est refusé à la
+connexion comme un mauvais mot de passe, ses sessions ouvertes se ferment à la page suivante, et ses demandes en attente
+restent là sans être analysées ni compter dans les 100 places de la file ; une analyse déjà commencée se termine. Un compte
+qui a servi n'est jamais supprimé. La ligne de commande et le jeton local de l'API ne dépendent d'aucun compte.
 
 **Administrateur.** Il ne se crée que par la ligne de commande, dans un terminal (la base doit tourner) :
 

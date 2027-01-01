@@ -16,13 +16,13 @@
  */
 package com.kycox.gqs.web;
 
-/** Le numéro d'une demande, lu dans une adresse. */
+/** Le numéro d'une demande ou d'un compte, lu dans une adresse. */
 final class RequestNumber {
 
   private RequestNumber() {
   }
 
-  /** Un texte qui n'est pas un numéro ne désigne aucune demande. */
+  /** Un texte qui n'est pas un numéro ne désigne rien. */
   static long read(String text) {
     try {
       return Long.parseLong(text);

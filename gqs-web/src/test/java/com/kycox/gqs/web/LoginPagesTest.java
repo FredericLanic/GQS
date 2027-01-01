@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kycox.gqs.adapters.queue.TestDatabase;
 import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
+import com.kycox.gqs.core.login.AccountAdministration;
 import com.kycox.gqs.core.login.AccountLookup;
 import com.kycox.gqs.core.login.StoredAccount;
 import com.kycox.gqs.core.totp.StoredTotp;
@@ -299,6 +300,84 @@ class LoginPagesTest {
 
     assertThat(visitor.send(visitor.formRequest("/signup", filled)).statusCode()).isEqualTo(403);
     assertThat(findAccount("nouveau")).isEmpty();
+  }
+
+  @Test
+  void closesTheOpenSessionsOfADisabledAccountEvenOnceEnabledAgain() throws Exception {
+    long alice = SiteVisitor.createAccount("alice", AccountRole.USER);
+    SiteVisitor.activateTotp(application.getBean(TotpRegistry.class), alice);
+    visitor.signInAs("alice");
+    AccountAdministration accounts = application.getBean(AccountAdministration.class);
+
+    accounts.disable(alice);
+    accounts.enable(alice);
+
+    assertSentTo(visitor.get("/analyses"), 303, "/login?expired");
+    assertSentTo(visitor.get("/analyses"), 302, "/login");
+  }
+
+  @Test
+  void refusesADisabledAccountLikeAWrongPassword() throws Exception {
+    long alice = SiteVisitor.createAccount("alice", AccountRole.USER);
+    application.getBean(AccountAdministration.class).disable(alice);
+    visitor.get("/login");
+
+    HttpResponse<String> reply =
+        visitor.post("/login", SiteVisitor.form("username", "alice", "password", SiteVisitor.PASSWORD));
+
+    assertThat(reply.statusCode()).isEqualTo(401);
+    assertThat(reply.body()).contains("Nom ou mot de passe refusé.");
+  }
+
+  @Test
+  void stopsASignInWhoseAccountIsDisabledBeforeTheSecondFactor() throws Exception {
+    long alice = SiteVisitor.createAccount("alice", AccountRole.USER);
+    visitor.get("/login");
+    visitor.post("/login", SiteVisitor.form("username", "alice", "password", SiteVisitor.PASSWORD));
+    visitor.get("/login/activate");
+    String code = currentCodeOf(alice);
+
+    application.getBean(AccountAdministration.class).disable(alice);
+
+    assertSentTo(giveCode("/login/activate", code), 303, "/login?expired");
+    assertThat(application.getBean(TotpRegistry.class).isActive(alice)).isFalse();
+  }
+
+  @Test
+  void letsAnAdministratorDisableAndEnableAnAccount() throws Exception {
+    long alice = SiteVisitor.createAccount("alice", AccountRole.USER);
+    activateTotp();
+    visitor.signIn();
+    assertThat(visitor.get("/analyses").body()).contains("href=\"/accounts\"");
+    HttpResponse<String> page = visitor.get("/accounts");
+    assertThat(page.body()).contains("alice", "Jamais activé", "action=\"/accounts/" + alice + "/disable\"");
+    assertThat(page.headers().firstValue("Cache-Control")).hasValue("no-store");
+
+    assertSentTo(visitor.post("/accounts/" + alice + "/disable", ""), 303, "/accounts");
+    assertThat(findAccount("alice").orElseThrow().disabled()).isTrue();
+    assertThat(visitor.get("/accounts").body()).contains("Désactivé", "Réactiver");
+    assertSentTo(visitor.post("/accounts/" + alice + "/enable", ""), 303, "/accounts");
+    assertThat(findAccount("alice").orElseThrow().disabled()).isFalse();
+
+    HttpResponse<String> last = visitor.post("/accounts/" + account + "/disable", "");
+    assertThat(last.statusCode()).isEqualTo(409);
+    assertThat(last.body()).contains("Le dernier administrateur actif reste actif.");
+    assertThat(visitor.post("/accounts/999/disable", "").statusCode()).isEqualTo(404);
+    assertThat(visitor.post("/accounts/abc/disable", "").statusCode()).isEqualTo(404);
+    assertThat(visitor.post("/accounts/abc/enable", "").statusCode()).isEqualTo(404);
+  }
+
+  @Test
+  void keepsTheAccountsFromAUserAndFromAStranger() throws Exception {
+    long alice = SiteVisitor.createAccount("alice", AccountRole.USER);
+    SiteVisitor.activateTotp(application.getBean(TotpRegistry.class), alice);
+    assertSentTo(visitor.get("/accounts"), 302, "/login");
+    visitor.signInAs("alice");
+
+    assertThat(visitor.get("/analyses").body()).doesNotContain("href=\"/accounts\"");
+    assertSentTo(visitor.get("/accounts"), 303, "/analyses");
+    assertSentTo(visitor.post("/accounts/" + account + "/disable", ""), 303, "/analyses");
+    assertThat(findAccount(SiteVisitor.NAME).orElseThrow().disabled()).isFalse();
   }
 
   @Test

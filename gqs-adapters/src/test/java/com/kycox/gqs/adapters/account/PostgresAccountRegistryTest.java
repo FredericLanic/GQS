@@ -31,6 +31,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -95,8 +97,50 @@ class PostgresAccountRegistryTest {
     long id = accounts.register(new Username("alice"), "empreinte", AccountRole.ADMIN);
 
     assertThat(accounts.find(new Username("ALICE")))
-        .contains(new StoredAccount(id, new Username("alice"), "empreinte", AccountRole.ADMIN));
+        .contains(new StoredAccount(id, new Username("alice"), "empreinte", AccountRole.ADMIN, false));
     assertThat(accounts.find(new Username("bob"))).isEmpty();
+  }
+
+  @Test
+  void releasesOnlyTheOldUsersThatNeverActivatedTheirTotp() throws SQLException {
+    long old = accounts.register(new Username("ancien"), "empreinte", AccountRole.USER);
+    // Comme après une inscription abandonnée : un TOTP en attente, supprimé avec le compte.
+    update("INSERT INTO totp (account_id, secret) VALUES (" + old + ", decode('00', 'hex'))");
+    long unmarked = accounts.register(new Username("sans-marque"), "empreinte", AccountRole.USER);
+    update("INSERT INTO totp (account_id, secret, active, last_step) VALUES (" + unmarked
+        + ", decode('00', 'hex'), TRUE, 1)");
+    long asking = accounts.register(new Username("demandeur"), "empreinte", AccountRole.USER);
+    update("INSERT INTO queued_project (owner, name, ref, account_id, status, added_at) VALUES ('o', 'n', 'r', "
+        + asking + ", 'WAITING', '2027-01-01T10:00:00Z')");
+    long removed = accounts.register(new Username("retireur"), "empreinte", AccountRole.USER);
+    update("INSERT INTO removed_request (account_id, added_at) VALUES (" + removed + ", '2027-01-01T10:00:00Z')");
+    accounts.register(new Username("admin"), "empreinte", AccountRole.ADMIN);
+    long active = accounts.register(new Username("actif"), "empreinte", AccountRole.USER);
+    long disabled = accounts.register(new Username("ferme"), "empreinte", AccountRole.USER);
+    update("UPDATE account SET activated_at = created_at WHERE id = " + active);
+    update("UPDATE account SET disabled_at = created_at WHERE id = " + disabled);
+
+    accounts.removeNeverActivated(Instant.now().minus(Duration.ofHours(24)));
+    assertThat(rows()).hasSize(7);
+    accounts.removeNeverActivated(Instant.now().plus(Duration.ofMinutes(1)));
+
+    assertThat(rows()).containsExactly("sans-marque empreinte USER", "demandeur empreinte USER",
+        "retireur empreinte USER", "admin empreinte ADMIN", "actif empreinte USER", "ferme empreinte USER");
+  }
+
+  @Test
+  void givesNoSessionVersionToADisabledOrUnknownAccount() {
+    long id = accounts.register(new Username("alice"), "empreinte", AccountRole.USER);
+    PostgresAccountAdministration administration =
+        new PostgresAccountAdministration(database.settings(folder));
+    assertThat(accounts.sessionVersion(id)).hasValue(1);
+
+    administration.disable(id);
+    assertThat(accounts.sessionVersion(id)).isEmpty();
+    administration.enable(id);
+
+    assertThat(accounts.sessionVersion(id)).hasValue(2);
+    assertThat(accounts.sessionVersion(id + 1)).isEmpty();
   }
 
   @Test
@@ -107,6 +151,12 @@ class PostgresAccountRegistryTest {
     assertThatThrownBy(() -> unreachable.register(new Username("alice"), "empreinte", AccountRole.USER))
         .isInstanceOf(AccountException.class)
         .hasMessageStartingWith("Comptes impossibles à lire ou à écrire : mot de passe de la base absent");
+  }
+
+  private void update(String sql) throws SQLException {
+    try (Connection connection = database.connect(); Statement statement = connection.createStatement()) {
+      statement.executeUpdate(sql);
+    }
   }
 
   private List<String> rows() throws SQLException {

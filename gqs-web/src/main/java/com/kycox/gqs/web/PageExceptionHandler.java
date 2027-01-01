@@ -28,7 +28,7 @@ import org.springframework.web.servlet.ModelAndView;
  * un refus décidé avant le choix de la page (405, 406) ou une panne pendant son affichage ({@link ErrorEndpoint}).
  */
 @ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class, LoginController.class,
-    SecondFactorController.class, SignUpController.class})
+    SecondFactorController.class, SignUpController.class, AccountsController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PageExceptionHandler {
 
@@ -39,8 +39,9 @@ class PageExceptionHandler {
     ModelAndView page = new ModelAndView("refusal", code.status());
     page.addObject("message", code.body().message());
     page.addObject("heading", reading ? "Impossible d'afficher cette page" : "Action impossible");
-    // Une file illisible peut l'être un instant : la page suivie reprend toute seule. Une action, elle, ne se refait pas ainsi.
-    page.addObject("temporary", reading && code == ErrorCode.QUEUE_UNAVAILABLE);
+    // Une base illisible peut l'être un instant : la page suivie reprend toute seule. Une action, elle, ne se refait pas ainsi.
+    page.addObject("temporary",
+        reading && (code == ErrorCode.QUEUE_UNAVAILABLE || code == ErrorCode.ACCOUNTS_UNAVAILABLE));
     return page;
   }
 }
