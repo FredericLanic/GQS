@@ -23,10 +23,10 @@ import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Spec;
 
 /**
- * {@code gqs reset-login-attempts} : remet à zéro la limite d'essais de connexion (D77), quand des essais répétés
- * retardent le titulaire d'un compte.
+ * {@code gqs reset-login-attempts} : remet à zéro les limites d'essais de connexion (D77) et d'inscription (D82), quand des essais répétés
+ * retardent le titulaire d'un compte ou les nouveaux venus.
  */
-@Command(name = "reset-login-attempts", description = "Remet à zéro la limite d'essais de connexion au site.")
+@Command(name = "reset-login-attempts", description = "Remet à zéro les limites d'essais de connexion et d'inscription au site.")
 final class ResetLoginAttemptsCommand implements Callable<Integer> {
 
   private final Accounts accounts;

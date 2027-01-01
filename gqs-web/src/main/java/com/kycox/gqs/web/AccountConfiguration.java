@@ -22,10 +22,12 @@ import com.kycox.gqs.adapters.account.PostgresTotpRegistry;
 import com.kycox.gqs.adapters.database.DatabaseSettings;
 import com.kycox.gqs.adapters.home.GqsHome;
 import com.kycox.gqs.adapters.password.Argon2PasswordHasher;
+import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.login.AccountLookup;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.login.PasswordLogin;
 import com.kycox.gqs.core.login.SecondFactorLogin;
+import com.kycox.gqs.core.login.SignUp;
 import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.TotpEnrolment;
 import com.kycox.gqs.core.totp.TotpRegistry;
@@ -33,7 +35,7 @@ import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** La connexion au site : le web vérifie des comptes, il n'en crée aucun. */
+/** La connexion et l'inscription au site : le web ne crée que des utilisateurs, par {@link SignUp}. */
 @Configuration
 class AccountConfiguration {
 
@@ -43,7 +45,7 @@ class AccountConfiguration {
   }
 
   @Bean
-  AccountLookup accounts() {
+  PostgresAccountRegistry accounts() {
     return new PostgresAccountRegistry(DatabaseSettings.local());
   }
 
@@ -61,6 +63,11 @@ class AccountConfiguration {
   PasswordLogin passwordLogin(LoginThrottle throttle, AccountLookup accounts) {
     Argon2PasswordHasher argon2 = new Argon2PasswordHasher();
     return new PasswordLogin(throttle, accounts, argon2, argon2);
+  }
+
+  @Bean
+  SignUp signUp(LoginThrottle throttle, AccountRegistry accounts) {
+    return new SignUp(throttle, new Argon2PasswordHasher(), accounts);
   }
 
   @Bean

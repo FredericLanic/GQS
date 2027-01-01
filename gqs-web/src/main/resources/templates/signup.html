@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Inscription', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Inscription</h1>
+  <p>Avant de créer un compte : la connexion demande, en plus du mot de passe, le code d'une application
+    d'authentification qui accepte le SHA-256. Secure SignIn a été essayée. Certaines applications ignorent le SHA-256 et
+    donnent des codes refusés.</p>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <form class="sign-in" method="post" th:action="@{/signup}">
+    <label>Nom du compte (3 à 32 caractères parmi a-z, 0-9, «&nbsp;.&nbsp;», «&nbsp;_&nbsp;» et «&nbsp;-&nbsp;», en
+      commençant par une lettre ou un chiffre)
+      <input type="text" name="username" required maxlength="32" autocomplete="username" autocapitalize="none"
+          spellcheck="false"></label>
+    <label>Mot de passe (12 à 128 caractères)
+      <input type="password" name="password" required minlength="12" maxlength="128" autocomplete="new-password"></label>
+    <label>Le même mot de passe
+      <input type="password" name="confirmation" required maxlength="128" autocomplete="new-password"></label>
+    <button type="submit">Créer le compte</button>
+  </form>
+  <p><a th:href="@{/login}">J'ai déjà un compte</a></p>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>

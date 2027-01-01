@@ -33,6 +33,9 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -67,6 +70,24 @@ class PostgresAccountRegistryTest {
         .isInstanceOf(UsernameTakenException.class)
         .hasMessage("Ce nom de compte est déjà pris : alice");
     assertThat(rows()).containsExactly("alice empreinte-1 USER");
+  }
+
+  @Test
+  void givesANameToOnlyOneOfTwoSimultaneousRegistrations() throws Exception {
+    Callable<Boolean> registration = () -> {
+      try {
+        accounts.register(new Username("alice"), "empreinte", AccountRole.USER);
+        return true;
+      } catch (UsernameTakenException _) {
+        return false;
+      }
+    };
+
+    try (var threads = Executors.newFixedThreadPool(2)) {
+      List<Future<Boolean>> answers = threads.invokeAll(List.of(registration, registration));
+      assertThat(List.of(answers.get(0).get(), answers.get(1).get())).containsExactlyInAnyOrder(true, false);
+    }
+    assertThat(rows()).containsExactly("alice empreinte USER");
   }
 
   @Test

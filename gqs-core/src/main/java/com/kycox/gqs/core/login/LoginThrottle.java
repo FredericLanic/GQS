@@ -32,6 +32,9 @@ import java.util.Optional;
  *
  * <p>Le mot de passe est compté par nom et au total. Le second facteur a son propre compteur, que seul quelqu'un qui a
  * le mot de passe peut faire monter. Un programme qui insiste sur un nom peut en retarder le titulaire au mot de passe.
+ *
+ * <p>Les inscriptions ont un compteur commun à tous, à part : elles ne retardent aucune connexion, mais un programme qui
+ * s'inscrit sans cesse retarde les vrais nouveaux.
  */
 public final class LoginThrottle {
 
@@ -39,11 +42,16 @@ public final class LoginThrottle {
   private static final String EVERYONE = "*";
   private static final String PASSWORD = "password:";
   private static final String SECOND_FACTOR = "second:";
+  private static final String SIGN_UP = "signup:*";
   private static final AttemptPolicy PER_ACCOUNT =
       new AttemptPolicy(5, Duration.ofMinutes(15), Duration.ofDays(1));
   /** Attente courte : un programme qui insiste ne doit pas fermer la porte à tout le monde pour longtemps. */
   private static final AttemptPolicy OVERALL =
       new AttemptPolicy(30, Duration.ofMinutes(1), Duration.ofMinutes(15));
+
+  /** Borne les comptes créés en masse, qui contourneraient le quota de chacun (D82). */
+  private static final AttemptPolicy SIGN_UPS =
+      new AttemptPolicy(5, Duration.ofHours(1), Duration.ofDays(1));
 
   private final AttemptStore store;
   private final Clock clock;
@@ -76,6 +84,11 @@ public final class LoginThrottle {
   /** Compte un essai de code sur ce compte. S'il est refusé, rend l'instant où réessayer. */
   Optional<Instant> countSecondFactor(Username username) {
     return count(key(SECOND_FACTOR, username), PER_ACCOUNT);
+  }
+
+  /** Compte une inscription, tous noms confondus. Si elle est refusée, rend l'instant où réessayer. */
+  Optional<Instant> countSignUp() {
+    return count(SIGN_UP, SIGN_UPS);
   }
 
   /** Après les deux facteurs seulement : connaître le mot de passe ne suffit pas à repartir de zéro. */

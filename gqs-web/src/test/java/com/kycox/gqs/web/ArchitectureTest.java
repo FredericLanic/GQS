@@ -46,9 +46,12 @@ class ArchitectureTest {
       "com.kycox.gqs.adapters.account.PostgresAttemptStore",
       "com.kycox.gqs.adapters.password.Argon2PasswordHasher");
 
-  /** Un compte ne se crée que par la ligne de commande, qui seule remet aussi les compteurs d'essais à zéro. */
+  /**
+   * Le web ne crée un compte que par {@code SignUp}, qui n'en fait que des utilisateurs. Seule la ligne de commande remet
+   * les compteurs d'essais à zéro.
+   */
   @ArchTest
-  static final ArchRule THE_WEB_CREATES_NO_ACCOUNT_AND_FORGETS_NO_ATTEMPTS =
+  static final ArchRule THE_WEB_ONLY_SIGNS_UP_AND_FORGETS_NO_ATTEMPTS =
       noClasses()
           .that().resideInAPackage("com.kycox.gqs.web..")
           .should().accessTargetWhere(
