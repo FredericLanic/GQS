@@ -221,7 +221,7 @@ pas `gqs analyse`.
 ## L'API et les pages web
 
 L'API ajoute un dépôt à la file et dit où il en est. **Elle ne lance aucune analyse** : c'est toujours `gqs process` (avec `--watch` pour ne pas y penser) qui
-juge. Elle n'a pas de compte, et n'écoute que sur ce poste (`127.0.0.1`, port 8087).
+juge. Elle n'écoute que sur ce poste (`127.0.0.1`, port 8087). Les pages demandent un compte, l'API demande le jeton local.
 
 | Windows (PowerShell) | Linux / macOS |
 |---|---|
@@ -229,7 +229,7 @@ juge. Elle n'a pas de compte, et n'écoute que sur ce poste (`127.0.0.1`, port 8
 
 Pour un autre port (pas 80), ajouter `--server.port=<port>`.
 
-**Le jeton local.** Chaque appel doit donner le jeton gardé dans `~/.gqs/api.token`, créé au premier démarrage : sinon la
+**Le jeton local.** Chaque appel de l'API, Swagger compris, doit donner le jeton gardé dans `~/.gqs/api.token`, créé au premier démarrage : sinon la
 réponse est 401 (`TOKEN_REQUIRED`), après les contrôles de `Host` et `Origin` (403). Un conteneur Docker ordinaire peut joindre ce port, mais pas lire ce fichier. Un
 programme lancé sous votre compte peut le lire : le jeton n'arrête pas celui-là, ni un conteneur à qui on donne le
 dossier personnel ou l'accès à Docker. Ce n'est pas le jeton Sonar, que l'API ne voit pas. Pour en changer : arrêter
@@ -268,8 +268,9 @@ La liste donne `page`, `size`, `total` (toute la file) et `analyses`, la plus r�
 sans le rapport. Une demande modifiée hors de GQS y figure avec son numéro et l'état `UNREADABLE`, sauf si
 seul le contenu de son rapport est abîmé : la liste ne le vérifie pas.
 
-**Les pages.** Ouvrir http://127.0.0.1:8087/ dans un navigateur : il demande un nom, `gqs`, et un mot de passe, le jeton
-local. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
+**Les pages.** Ouvrir http://127.0.0.1:8087/ dans un navigateur, et se connecter avec son compte (voir
+[Comptes](#comptes)) : nom et mot de passe, puis le code de l'application d'authentification. Le jeton local n'ouvre
+aucune page. On y lit la liste des demandes, la plus récente d'abord, puis l'état de chacune ; la page d'une demande sans résultat
 se recharge toute seule. Le formulaire en haut de la liste ajoute un dépôt ; s'il attend déjà, il mène à sa demande. Une
 demande en attente se supprime depuis sa page (depuis la liste si elle est illisible), après une page de confirmation.
 La page d'une demande en cours montre les étapes commencées (clone, bac à sable, Sonar, contrôles) et leur durée ; une étape
@@ -277,7 +278,7 @@ finie n'est pas forcément réussie. Quand un build échoue parce qu'il manque u
 téléchargement et numérote l'essai suivant. Les étapes restent après le résultat (sous les contrôles d'une demande jugée).
 Reconstruire `gqs.jar` : un ancien n'en note aucune, ou les efface au résultat.
 La page d'une demande jugée explique son verdict : les contrôles, ce qui bloque d'abord, puis les mesures de Sonar ; le
-rapport JSON reste en lien. Si ce rapport est abîmé ou contredit la file, la page garde le verdict et dit que son détail n'est
+rapport JSON se lit par l'API. Si ce rapport est abîmé ou contredit la file, la page garde le verdict et dit que son détail n'est
 pas lisible. Les formulaires sont faits pour un navigateur : ils exigent l'en-tête `Origin` ; un programme utilise l'API.
 
 **Swagger UI**, pour essayer les appels à la souris, est éteint par défaut. Pour l'allumer, ajouter
@@ -292,8 +293,8 @@ Une erreur donne `{"code": …, "message": …}`, avec l'un de ces codes : `INVA
 
 ## Comptes
 
-En préparation (W4) : le site ne demande pas encore de compte, il demande toujours le jeton local. On peut déjà créer
-son compte administrateur, dans un terminal (la base doit tourner) :
+Pour ouvrir les pages du site, il faut un compte. Seule la ligne de commande en crée pour l'instant. Créez
+votre compte administrateur, dans un terminal (la base doit tourner) :
 
 ```powershell
 & "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar create-admin <nom>
@@ -303,15 +304,17 @@ Le mot de passe (de 12 à 128 caractères) est demandé deux fois, sans être af
 que sur un terminal. Seule son empreinte Argon2id est gardée. Sous macOS ou Linux :
 `"$JAVA_HOME/bin/java" -jar gqs-cli/target/gqs.jar create-admin <nom>`.
 
-**Second facteur (W4b), pas encore branché au site.** GQS sait créer et vérifier un TOTP (RFC 6238) et dix codes de
-secours à usage unique. Le secret TOTP est chiffré dans la base avec la clé `~/.gqs/totp.key`, créée au premier TOTP.
+**Première connexion.** Après le mot de passe, la page montre un QR code à scanner avec l'application
+d'authentification ; le premier code active le second facteur (TOTP, RFC 6238). Dix codes de secours à usage unique sont
+alors montrés **une seule fois** : gardez-les à part du téléphone. Ensuite, chaque connexion demande le mot de passe puis
+un code (de l'application, ou de secours). Le secret TOTP est chiffré dans la base avec la clé `~/.gqs/totp.key`, créée au premier TOTP.
 **Sauvegardez cette clé à part de la base** : sans elle, aucun code TOTP ne peut plus être vérifié (les codes de secours
 marchent encore), et GQS n'en crée pas une autre tant qu'un compte a un TOTP actif.
 
 Votre application d'authentification doit accepter le TOTP en SHA-256 : certaines l'ignorent et calculent en SHA-1, leurs
 codes sont alors refusés. Secure SignIn convient (essai du 31/12/2026).
 
-**Limite d'essais (W4c), pas encore branchée au site.** Après 5 essais de mot de passe sur un nom, l'attente
+**Limite d'essais.** Après 5 essais de mot de passe sur un nom, l'attente
 double à chaque essai, jusqu'à 15 minutes ; après 30 essais tous noms confondus, jusqu'à 1 minute. Les codes du second
 facteur ont leur propre compteur, par compte. Le compte repart de zéro après une connexion complète (mot de passe et
 code), ou après un jour sans essai. Un programme qui insiste sur votre nom peut vous retarder au mot de passe tant qu'il
@@ -320,6 +323,9 @@ tourne. Pour remettre tous les compteurs à zéro (la base doit tourner) :
 ```powershell
 & "$env:JAVA_HOME\bin\java.exe" -jar gqs-cli\target\gqs.jar reset-login-attempts
 ```
+
+**Session.** Elle se ferme après 30 minutes sans activité (la page d'une demande en cours, qui se recharge, compte comme
+une activité), après 8 heures dans tous les cas, au redémarrage du site, ou par « Se déconnecter ».
 
 Le build de `gqs-core` vérifie aussi les tests du second facteur avec [PIT](https://pitest.org) : chaque modification
 volontaire du code doit faire échouer un test (rapport dans `gqs-core/target/pit-reports`).

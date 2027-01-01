@@ -21,7 +21,7 @@ Avec un secret jetable, Secure SignIn calcule bien en SHA-256 (3 codes justes su
 des codes en SHA-1 : toutes les applications ne conviennent pas, ce que l'inscription (W4e) devra dire.
 
 ### Limites
-- Rien n'appelle encore ces classes : la connexion reste le jeton local (D59).
+- À la PR 1, rien n'appelait encore ces classes.
 - Les calculs Argon2 simultanés (19 Mio chacun) ne sont bornés que par les 8 requêtes que le serveur web traite à la fois.
 - Un essai écrit dans la base sous le verrou commun des écritures, comme la file.
 - PIT ne juge toujours que `core.totp`.
@@ -31,5 +31,20 @@ des codes en SHA-1 : toutes les applications ne conviennent pas, ce que l'inscri
   pour un nom inconnu : il faudra les recalculer à la connexion.
 
 ## PR 2 : la session et les pages
-À faire : Spring Security, pages de connexion et d'activation (QR code, codes de secours), déconnexion, durée maximale
-de session, jeton local réservé à `/api/**`, essai d'un mot de passe accentué créé dans la console Windows.
+Le site demande maintenant un compte (D78).
+
+- **Sécurité** (Spring Security) : une chaîne pour les pages (session, jeton anti-CSRF), une pour l'API et Swagger (jeton
+  local). Session de 30 min d'inactivité et 8 h au plus.
+- **Pages** : connexion, code, activation du TOTP avec QR code (ZXing), codes de secours, déconnexion.
+- **Cœur** : savoir si un TOTP est actif sans lire son secret (un code de secours marche encore si la clé est perdue), et
+  réafficher un secret en attente sans le remplacer.
+- Le lien « Rapport complet, en JSON » disparaît de la page d'une demande : l'API demande le jeton.
+
+### Limites
+- Tant que le TOTP n'est pas activé, le mot de passe suffit à le faire avec son propre téléphone.
+- Pas de changement de mot de passe, de nouveau QR code ni de nouveaux codes de secours avant W4f.
+- Les cookies de `127.0.0.1` sont partagés entre les ports : un autre serveur de ce poste que vous ouvrez dans le même
+  navigateur (un conteneur, par exemple) reçoit `GQS_SESSION` et pourrait rejouer la session.
+- Tout compte connecté voit toutes les demandes jusqu'à W4d ; seuls des administrateurs existent d'ici là.
+- Essayé le 01/01/2027 sur une base jetable : la page de connexion s'affiche, puis connexion réussie avec le QR code
+  scanné par Secure SignIn.
