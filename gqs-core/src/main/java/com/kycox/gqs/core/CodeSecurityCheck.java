@@ -59,7 +59,7 @@ public final class CodeSecurityCheck {
   private static String failure(CodeFindings findings) {
     String detail = findings.high() == 1 ? "1 problème de sécurité de priorité haute" : findings.high()
         + " problèmes de sécurité de priorité haute";
-    String shown = shown(findings.examples(), true, findings.high());
+    String shown = shown(findings.examples().stream().filter(CodeFinding::high).toList(), findings.high());
     return detail + (shown.isEmpty() ? "" : " : " + shown)
         + (findings.medium() > 0 ? " ; " + findings.medium() + " de priorité moyenne à relire" : "");
   }
@@ -67,13 +67,12 @@ public final class CodeSecurityCheck {
   private static String warning(CodeFindings findings) {
     String detail = findings.medium() == 1 ? "1 problème de sécurité de priorité moyenne à relire"
         : findings.medium() + " problèmes de sécurité de priorité moyenne à relire";
-    String shown = shown(findings.examples(), false, findings.medium());
+    String shown = shown(findings.examples().stream().filter(finding -> !finding.high()).toList(), findings.medium());
     return detail + (shown.isEmpty() ? "" : " : " + shown);
   }
 
-  /** Les premiers exemples de la priorité demandée, puis ce qui n'est pas montré (le total vient de l'outil). */
-  private static String shown(List<CodeFinding> examples, boolean high, int total) {
-    List<CodeFinding> ofPriority = examples.stream().filter(finding -> finding.high() == high).toList();
+  /** Les premiers exemples d'une priorité, puis ce qui n'est pas montré (le total vient de l'outil). */
+  private static String shown(List<CodeFinding> ofPriority, int total) {
     if (ofPriority.isEmpty()) {
       return "";
     }

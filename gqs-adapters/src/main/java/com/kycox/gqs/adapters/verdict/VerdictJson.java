@@ -26,7 +26,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Écrit le verdict en JSON. Le format est numéroté : un lecteur (la file d'attente, le web) peut refuser un format
+ * Met en forme le verdict en JSON. Le format est numéroté : un lecteur (la file d'attente, le web) peut refuser un format
  * qu'il ne connaît pas. Une valeur absente s'écrit {@code null}, jamais zéro. La couverture d'un contrôle est arrondie
  * à une décimale (celle qui est comparée au seuil) ; {@code global.coverage} est la valeur de Sonar, non arrondie.
  */
@@ -44,7 +44,7 @@ public final class VerdictJson {
    * @param repository l'adresse du dépôt jugé
    * @param commit     le commit jugé
    */
-  public String write(String repository, String commit, Judgement judgement, QualityMeasures measures) {
+  public String render(String repository, String commit, Judgement judgement, QualityMeasures measures) {
     ObjectNode root = json.createObjectNode();
     root.put("format", FORMAT);
     root.put("repository", repository);

@@ -97,7 +97,7 @@ class JudgeRepositoryTest {
   }
 
   private Outcome run() {
-    return fixture.analysis().run(RepositoryUrl.parse("https://github.com/owner/repo"), new GitRef("main"),
+    return fixture.analysis().judge(RepositoryUrl.parse("https://github.com/owner/repo"), new GitRef("main"),
         Path.of("clone"), fixture);
   }
 }

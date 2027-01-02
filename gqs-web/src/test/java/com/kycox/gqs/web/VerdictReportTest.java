@@ -172,7 +172,7 @@ class VerdictReportTest {
   }
 
   private static String written(Judgement judgement, QualityMeasures measures) {
-    return new VerdictJson().write(REPOSITORY.toString(), COMMIT.value(), judgement, measures);
+    return new VerdictJson().render(REPOSITORY.toString(), COMMIT.value(), judgement, measures);
   }
 
   private static String compact(String report) {

@@ -85,7 +85,7 @@ public final class JudgeRepository {
   }
 
   /** @param directory un dossier vide où cloner ; l'appelant le supprime */
-  public Outcome run(RepositoryUrl url, GitRef ref, Path directory, AnalysisListener listener) {
+  public Outcome judge(RepositoryUrl url, GitRef ref, Path directory, AnalysisListener listener) {
     FetchedProject fetched =
         steps.during(AnalysisStep.CLONE, () -> analyseRepository.analyse(url, ref, directory));
     listener.projectFetched(fetched.repository(), fetched.project());
@@ -98,7 +98,7 @@ public final class JudgeRepository {
         BuildResult result = built.result();
         if (result.status() == BuildStatus.SUCCEEDED) {
           listener.buildSucceeded();
-          return judge(fetched, built, listener);
+          return judgeBuiltProject(fetched, built, listener);
         }
         if (stop.happened()) {
           return new Outcome.Interrupted();
@@ -116,7 +116,7 @@ public final class JudgeRepository {
   }
 
   /** Sonar, puis les contrôles de sécurité : le verdict se déduit de tous (D37). */
-  private Outcome judge(FetchedProject fetched, BuiltProject built, AnalysisListener listener) {
+  private Outcome judgeBuiltProject(FetchedProject fetched, BuiltProject built, AnalysisListener listener) {
     ClonedRepository repository = fetched.repository();
     QualityReport report = analyser.analyse(
         new AnalysisRequest(repository.url(), repository.commit(), repository.directory(), built.outputs(),
