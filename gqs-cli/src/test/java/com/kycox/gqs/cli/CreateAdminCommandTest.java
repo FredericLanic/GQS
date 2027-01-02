@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kycox.gqs.core.AccountRegistry;
 import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.UsernameTakenException;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayDeque;

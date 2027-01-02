@@ -16,9 +16,10 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.cli.AnalysisRun.Outcome;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.analysis.JudgeRepository;
+import com.kycox.gqs.core.analysis.JudgeRepository.Outcome;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.file.NoSuchFileException;
@@ -33,10 +34,10 @@ final class ConsoleAnalysis {
   private static final int DELETE_ATTEMPTS = 10;
   private static final Duration DELETE_PAUSE = Duration.ofMillis(300);
 
-  private final AnalysisRun analysis;
+  private final JudgeRepository analysis;
   private final WorkingDirectories directories;
 
-  ConsoleAnalysis(AnalysisRun analysis, WorkingDirectories directories) {
+  ConsoleAnalysis(JudgeRepository analysis, WorkingDirectories directories) {
     this.analysis = analysis;
     this.directories = directories;
   }

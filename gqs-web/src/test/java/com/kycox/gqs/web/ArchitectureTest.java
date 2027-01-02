@@ -94,6 +94,13 @@ class ArchitectureTest {
           .orShould().dependOnClassesThat().areAssignableTo(RequestRemoval.class)
           .orShould().dependOnClassesThat().areAssignableTo(StepJournal.class);
 
+  /** Le web ne lance aucune analyse (D52) : le cas d'usage qui juge un dépôt lui est fermé. */
+  @ArchTest
+  static final ArchRule THE_WEB_NEVER_JUDGES_A_REPOSITORY =
+      noClasses()
+          .that().resideInAPackage("com.kycox.gqs.web..")
+          .should().dependOnClassesThat().resideInAPackage("com.kycox.gqs.core.analysis..");
+
   @ArchTest
   static final ArchRule THE_WEB_NEVER_PROCESSES_A_REQUEST =
       noClasses()

@@ -17,6 +17,7 @@
 package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.AnalysisStep;
+import com.kycox.gqs.core.analysis.StepTracker;
 import java.io.PrintWriter;
 import java.time.Duration;
 import java.util.concurrent.Executors;

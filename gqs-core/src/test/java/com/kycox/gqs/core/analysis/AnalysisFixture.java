@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.AnalysisException;
@@ -65,8 +65,8 @@ final class AnalysisFixture implements AnalysisListener, StepTracker, StopSignal
   boolean sonarDown;
   boolean secretScannerDown;
 
-  AnalysisRun analysis() {
-    return new AnalysisRun(
+  JudgeRepository analysis() {
+    return new JudgeRepository(
         new AnalyseRepository((url, ref, directory) -> new ClonedRepository(url, COMMIT, directory),
             sources -> new ProjectDescription(JavaRuntime.JAVA_21, DetectionSource.POM, List.of())),
         new BuildProject((sources, java) -> new IdleSession(), (session, project) -> new BuildResult(build, "trace")),

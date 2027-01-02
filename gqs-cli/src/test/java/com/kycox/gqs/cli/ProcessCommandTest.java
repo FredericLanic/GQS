@@ -59,6 +59,7 @@ import com.kycox.gqs.core.StepProgress;
 import com.kycox.gqs.core.StepResult;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.UnsupportedProjectException;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
