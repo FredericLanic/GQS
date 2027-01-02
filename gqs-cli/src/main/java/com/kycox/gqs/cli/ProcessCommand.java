@@ -34,7 +34,7 @@ import picocli.CommandLine.Spec;
 @Command(name = "process", description = "Juge un par un les dépôts de la file d'attente, puis s'arrête (sauf avec --watch).")
 final class ProcessCommand implements Callable<Integer> {
 
-  private final QueuePass pass;
+  private final ConsoleQueuePass pass;
   private final QueueWatch watch;
   private final AnalysisLock lock;
 
@@ -45,7 +45,7 @@ final class ProcessCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  ProcessCommand(QueuePass pass, QueueWatch watch, AnalysisLock lock) {
+  ProcessCommand(ConsoleQueuePass pass, QueueWatch watch, AnalysisLock lock) {
     this.pass = pass;
     this.watch = watch;
     this.lock = lock;

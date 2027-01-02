@@ -15,7 +15,7 @@
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 /**
- * Le jugement d'un dépôt, du clone au verdict (D85). Ce que l'appelant affiche, suit ou interrompt passe par des
- * interfaces.
+ * Le jugement d'un dépôt, du clone au verdict, et le passage sur la file des demandes (D85). Ce que l'appelant affiche,
+ * suit ou interrompt passe par des interfaces.
  */
 package com.kycox.gqs.core.analysis;

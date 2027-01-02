@@ -47,6 +47,7 @@ import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.analysis.JudgeRepository;
+import com.kycox.gqs.core.analysis.ProcessQueue;
 import com.kycox.gqs.core.analysis.SecurityScanners;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.login.ResetAccount;
@@ -149,8 +150,9 @@ public final class GqsCommand {
         new AnalyseRepository(adapters.source(), adapters.detector()), buildProject, analyser,
         InterruptibleScanners.of(adapters.scanners()), new VerdictJson()::write, adapters.interruptions(), progress);
     ConsoleAnalysis analysis = new ConsoleAnalysis(judgeRepository, adapters.directories());
-    QueuePass pass = new QueuePass(analysis, analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers(),
-        notes);
+    ProcessQueue processQueue =
+        new ProcessQueue(analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers());
+    ConsoleQueuePass pass = new ConsoleQueuePass(processQueue, analysis, notes);
     QueueWatch watch = new QueueWatch(analyser, adapters.queue(), adapters.lock(), pass::run, adapters.interruptions(),
         adapters.pauses());
     line.set(new CommandLine(new GqsCommand())
