@@ -38,6 +38,7 @@ import com.kycox.gqs.adapters.spotbugs.SpotBugsCodeScanner;
 import com.kycox.gqs.adapters.spotbugs.SpotBugsSettings;
 import com.kycox.gqs.adapters.trivy.TrivyLibraryScanner;
 import com.kycox.gqs.adapters.trivy.TrivySettings;
+import com.kycox.gqs.adapters.verdict.VerdictJson;
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.BuildProject;
 import com.kycox.gqs.core.CodeAnalyser;
@@ -142,8 +143,9 @@ public final class GqsCommand {
     BuildProject buildProject = new BuildProject(
         new ProgressSandbox(new InterruptibleSandbox(adapters.sandbox()), progress), adapters.recipe());
     CodeAnalyser analyser = new ProgressAnalyser(new InterruptibleAnalyser(adapters.analyser()), progress);
-    AnalysisRun analysis = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
-        analyser, adapters.scanners(), adapters.directories(), adapters.interruptions(), progress);
+    AnalysisRun run = new AnalysisRun(new AnalyseRepository(adapters.source(), adapters.detector()), buildProject,
+        analyser, adapters.scanners().interruptible(), new VerdictJson()::write, adapters.interruptions(), progress);
+    ConsoleAnalysis analysis = new ConsoleAnalysis(run, adapters.directories());
     QueuePass pass = new QueuePass(analysis, analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers(),
         notes);
     QueueWatch watch = new QueueWatch(analyser, adapters.queue(), adapters.lock(), pass::run, adapters.interruptions(),

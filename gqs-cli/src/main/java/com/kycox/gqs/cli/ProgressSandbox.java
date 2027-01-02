@@ -45,7 +45,8 @@ final class ProgressSandbox implements Sandbox {
       @Override
       public StepResult run(BuildStep step) {
         steps++;
-        return progress.during(kind(step), "Étape " + steps + " du bac à sable : " + describe(step),
+        AnalysisStep kind = kind(step);
+        return progress.during(kind, "Étape " + steps + " du bac à sable : " + Progress.label(kind),
             () -> session.run(step));
       }
 
@@ -66,13 +67,6 @@ final class ProgressSandbox implements Sandbox {
     return switch (step.network()) {
       case DEPENDENCIES_ONLY -> AnalysisStep.DEPENDENCIES;
       case NONE -> AnalysisStep.BUILD;
-    };
-  }
-
-  private static String describe(BuildStep step) {
-    return switch (step.network()) {
-      case DEPENDENCIES_ONLY -> "téléchargement des dépendances (seuls les dépôts de dépendances sont joignables)";
-      case NONE -> "build et tests, sans réseau";
     };
   }
 }

@@ -40,9 +40,7 @@ final class ProgressAnalyser implements CodeAnalyser {
 
   @Override
   public QualityReport analyse(AnalysisRequest request) {
-    return progress.during(AnalysisStep.SONAR,
-        "Sonar : analyse dans un conteneur de confiance (copie des sources, scanner, calcul du rapport)",
-        () -> analyser.analyse(request));
+    return progress.during(AnalysisStep.SONAR, () -> analyser.analyse(request));
   }
 
   @Override

@@ -35,7 +35,7 @@ import picocli.CommandLine.Spec;
     description = "Clone un dépôt GitHub public, le construit et le teste dans un bac à sable, puis le fait analyser par Sonar.")
 final class AnalyseCommand implements Callable<Integer> {
 
-  private final AnalysisRun analysis;
+  private final ConsoleAnalysis analysis;
   private final CodeAnalyser analyser;
   private final AnalysisLock lock;
   private final Runnable leftovers;
@@ -53,7 +53,7 @@ final class AnalyseCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  AnalyseCommand(AnalysisRun analysis, CodeAnalyser analyser, AnalysisLock lock, Runnable leftovers) {
+  AnalyseCommand(ConsoleAnalysis analysis, CodeAnalyser analyser, AnalysisLock lock, Runnable leftovers) {
     this.analysis = analysis;
     this.analyser = analyser;
     this.lock = lock;
@@ -92,7 +92,7 @@ final class AnalyseCommand implements Callable<Integer> {
   /** Un fichier demandé et non écrit est un échec : un lecteur du JSON ne doit pas croire à un ancien fichier. */
   private boolean writeJson(Outcome.Judged judged) {
     try {
-      Files.writeString(jsonFile, judged.json() + System.lineSeparator(), StandardCharsets.UTF_8);
+      Files.writeString(jsonFile, judged.report() + System.lineSeparator(), StandardCharsets.UTF_8);
       spec.commandLine().getOut().println("Verdict JSON : " + jsonFile);
       return true;
     } catch (IOException e) {
