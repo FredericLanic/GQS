@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.CheckResult;
 import com.kycox.gqs.core.ClonedRepository;
@@ -23,7 +23,7 @@ import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.QualityReport;
 
 /** Ce qu'une analyse annonce, au fur et à mesure : chaque fait est dit dès qu'il est connu. */
-interface AnalysisListener {
+public interface AnalysisListener {
 
   void projectFetched(ClonedRepository repository, ProjectDescription project);
 

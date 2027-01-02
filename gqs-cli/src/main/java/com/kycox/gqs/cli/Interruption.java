@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.analysis.StopSignal;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;

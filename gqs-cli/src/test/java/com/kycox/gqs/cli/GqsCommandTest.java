@@ -63,6 +63,7 @@ import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.UnsupportedProjectException;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintWriter;

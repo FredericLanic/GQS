@@ -16,7 +16,6 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.cli.AnalysisRun.Outcome;
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.ProjectDetectionException;
 import com.kycox.gqs.core.ProjectQueue;
@@ -28,6 +27,7 @@ import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.Verdict;
+import com.kycox.gqs.core.analysis.JudgeRepository.Outcome;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;

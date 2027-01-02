@@ -16,11 +16,16 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.core.Judgement;
-import com.kycox.gqs.core.QualityMeasures;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 
-/** Écrit le verdict détaillé d'un dépôt jugé. */
-interface VerdictWriter {
+/** Les recherches de sécurité, arrêtées et nettoyées aussi quand la commande est interrompue (Ctrl+C). */
+final class InterruptibleScanners {
 
-  String write(String repository, String commit, Judgement judgement, QualityMeasures measures);
+  private InterruptibleScanners() {
+  }
+
+  static SecurityScanners of(SecurityScanners scanners) {
+    return new SecurityScanners(new InterruptibleSecretScanner(scanners.secrets()),
+        new InterruptibleLibraryScanner(scanners.libraries()), new InterruptibleCodeScanner(scanners.code()));
+  }
 }

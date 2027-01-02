@@ -14,23 +14,23 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.kycox.gqs.cli.AnalysisRun.Outcome;
 import com.kycox.gqs.core.AnalysisException;
 import com.kycox.gqs.core.BuildStatus;
 import com.kycox.gqs.core.CheckStatus;
 import com.kycox.gqs.core.GitRef;
 import com.kycox.gqs.core.RepositoryUrl;
+import com.kycox.gqs.core.analysis.JudgeRepository.Outcome;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-class AnalysisRunTest {
+class JudgeRepositoryTest {
 
   private final AnalysisFixture fixture = new AnalysisFixture();
 

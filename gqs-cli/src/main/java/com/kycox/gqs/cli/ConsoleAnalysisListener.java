@@ -22,6 +22,7 @@ import com.kycox.gqs.core.DetectionSource;
 import com.kycox.gqs.core.Judgement;
 import com.kycox.gqs.core.ProjectDescription;
 import com.kycox.gqs.core.QualityReport;
+import com.kycox.gqs.core.analysis.AnalysisListener;
 import java.io.PrintWriter;
 import java.util.List;
 import picocli.CommandLine;

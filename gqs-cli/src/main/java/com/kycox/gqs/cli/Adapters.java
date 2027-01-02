@@ -23,6 +23,7 @@ import com.kycox.gqs.core.ProjectQueue;
 import com.kycox.gqs.core.Sandbox;
 import com.kycox.gqs.core.SourceRepository;
 import com.kycox.gqs.core.StepJournal;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.util.function.Function;
 
 /**

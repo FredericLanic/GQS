@@ -18,6 +18,7 @@ package com.kycox.gqs.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import com.kycox.gqs.core.login.AttemptStore;
 import com.kycox.gqs.core.login.Attempts;
 import com.kycox.gqs.core.login.LoginThrottle;

@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.CodeSecurityScanner;
 import com.kycox.gqs.core.LibraryScanner;
@@ -28,11 +28,5 @@ import com.kycox.gqs.core.SecretScanner;
  * @param libraries la recherche de bibliothèques vulnérables (Trivy)
  * @param code la recherche de problèmes de sécurité dans le code Java compilé (SpotBugs)
  */
-record SecurityScanners(SecretScanner secrets, LibraryScanner libraries, CodeSecurityScanner code) {
-
-  /** Les mêmes recherches, arrêtées et nettoyées aussi quand la commande est interrompue (Ctrl+C). */
-  SecurityScanners interruptible() {
-    return new SecurityScanners(new InterruptibleSecretScanner(secrets), new InterruptibleLibraryScanner(libraries),
-        new InterruptibleCodeScanner(code));
-  }
+public record SecurityScanners(SecretScanner secrets, LibraryScanner libraries, CodeSecurityScanner code) {
 }

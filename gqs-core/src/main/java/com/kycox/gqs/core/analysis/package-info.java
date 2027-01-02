@@ -14,13 +14,8 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
-
-/** Dit si l'arrêt de l'analyse est demandé ; à fermer quand elle est finie. */
-interface StopSignal extends AutoCloseable {
-
-  boolean happened();
-
-  @Override
-  void close();
-}
+/**
+ * Le jugement d'un dépôt, du clone au verdict (D85). Ce que l'appelant affiche, suit ou interrompt passe par des
+ * interfaces.
+ */
+package com.kycox.gqs.core.analysis;

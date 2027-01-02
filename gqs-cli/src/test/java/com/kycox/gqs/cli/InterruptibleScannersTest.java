@@ -25,6 +25,7 @@ import com.kycox.gqs.core.LibraryFindings;
 import com.kycox.gqs.core.LibraryScanner;
 import com.kycox.gqs.core.SecretFindings;
 import com.kycox.gqs.core.SecretScanner;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,7 +35,7 @@ class InterruptibleScannersTest {
 
   private final List<String> calls = new ArrayList<>();
   private final SecurityScanners scanners =
-      new SecurityScanners(new Secrets(), new Libraries(), new Code()).interruptible();
+      InterruptibleScanners.of(new SecurityScanners(new Secrets(), new Libraries(), new Code()));
 
   @Test
   void stopsEachScannerOnceItsSearchIsOver() {

@@ -14,13 +14,13 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.AnalysisStep;
 import java.util.function.Supplier;
 
 /** Suit les étapes d'une analyse : fait le travail d'une étape, en disant qu'elle commence et qu'elle finit. */
-interface StepTracker {
+public interface StepTracker {
 
   <T> T during(AnalysisStep step, Supplier<T> work);
 }

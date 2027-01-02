@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.AnalyseRepository;
 import com.kycox.gqs.core.AnalysisException;
@@ -44,33 +44,34 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Le déroulement d'une analyse : clone, build dans le bac à sable, Sonar, contrôles de sécurité, puis verdict. Commun à
- * {@code gqs analyse} et {@code gqs process}, qui font chacun ce qu'ils veulent du résultat.
+ * Cas d'usage : juger un dépôt. Le déroulement d'une analyse : clone, build dans le bac à sable, Sonar, contrôles de
+ * sécurité, puis verdict. Commun à {@code gqs analyse} et {@code gqs process}, qui font chacun ce qu'ils veulent du
+ * résultat.
  */
-final class AnalysisRun {
+public final class JudgeRepository {
 
   private final AnalyseRepository analyseRepository;
   private final BuildProject buildProject;
   private final CodeAnalyser analyser;
   private final SecurityScanners scanners;
-  private final VerdictWriter verdictWriter;
+  private final VerdictRenderer verdictRenderer;
   private final Function<Runnable, ? extends StopSignal> stopSignals;
   private final StepTracker steps;
 
-  AnalysisRun(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
-      SecurityScanners scanners, VerdictWriter verdictWriter, Function<Runnable, ? extends StopSignal> stopSignals,
+  public JudgeRepository(AnalyseRepository analyseRepository, BuildProject buildProject, CodeAnalyser analyser,
+      SecurityScanners scanners, VerdictRenderer verdictRenderer, Function<Runnable, ? extends StopSignal> stopSignals,
       StepTracker steps) {
     this.analyseRepository = analyseRepository;
     this.buildProject = buildProject;
     this.analyser = analyser;
     this.scanners = scanners;
-    this.verdictWriter = verdictWriter;
+    this.verdictRenderer = verdictRenderer;
     this.stopSignals = stopSignals;
     this.steps = steps;
   }
 
   /** Comment une analyse s'est terminée ; une panne ou un dépôt refusé restent des exceptions. */
-  sealed interface Outcome {
+  public sealed interface Outcome {
 
     /** @param report le verdict détaillé, prêt à être écrit */
     record Judged(ClonedRepository repository, Judgement judgement, String report) implements Outcome {
@@ -84,7 +85,7 @@ final class AnalysisRun {
   }
 
   /** @param directory un dossier vide où cloner ; l'appelant le supprime */
-  Outcome run(RepositoryUrl url, GitRef ref, Path directory, AnalysisListener listener) {
+  public Outcome run(RepositoryUrl url, GitRef ref, Path directory, AnalysisListener listener) {
     FetchedProject fetched =
         steps.during(AnalysisStep.CLONE, () -> analyseRepository.analyse(url, ref, directory));
     listener.projectFetched(fetched.repository(), fetched.project());
@@ -133,7 +134,7 @@ final class AnalysisRun {
     checks.add(codeCheck);
     Judgement judgement = new Judgement(checks);
     listener.judged(judgement);
-    String verdict = verdictWriter.write(repository.url().toString(), repository.commit().value(), judgement,
+    String verdict = verdictRenderer.render(repository.url().toString(), repository.commit().value(), judgement,
         report.measures());
     return new Outcome.Judged(repository, judgement, verdict);
   }

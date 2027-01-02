@@ -27,6 +27,7 @@ import com.kycox.gqs.core.QueuedProject;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.Verdict;
+import com.kycox.gqs.core.analysis.SecurityScanners;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;

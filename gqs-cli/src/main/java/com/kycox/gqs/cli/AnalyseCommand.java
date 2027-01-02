@@ -16,8 +16,8 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.cli.AnalysisRun.Outcome;
 import com.kycox.gqs.core.CodeAnalyser;
+import com.kycox.gqs.core.analysis.JudgeRepository.Outcome;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
