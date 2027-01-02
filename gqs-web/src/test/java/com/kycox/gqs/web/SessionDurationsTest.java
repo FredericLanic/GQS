@@ -40,7 +40,7 @@ import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 class SessionDurationsTest {
 
   private static final Instant START = Instant.parse("2027-01-01T08:00:00Z");
-  private static final AccountIdentity ADMIN = new AccountIdentity(1, new Username("admin"), AccountRole.ADMIN);
+  private static final AccountIdentity ADMIN = new AccountIdentity(1, new Username("admin"), AccountRole.ADMIN, 1);
 
   @ParameterizedTest
   @CsvSource({"PT7H59M59S,false", "PT8H,true"})
@@ -65,6 +65,15 @@ class SessionDurationsTest {
     assertThat(loginSession(START.plus(later)).awaiting(request).isPresent()).isEqualTo(waiting);
   }
 
+  @ParameterizedTest
+  @CsvSource({"PT4M59S,true", "PT5M,false"})
+  void keepsAPhoneChangeForFiveMinutes(Duration later, boolean open) {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    loginSession(START).startPhoneChange(3, request);
+
+    assertThat(loginSession(START.plus(later)).phoneChange(request).isPresent()).isEqualTo(open);
+  }
+
   @Test
   void remembersWhenTheSessionWasSignedIn() {
     MockHttpServletRequest request = new MockHttpServletRequest();
@@ -74,6 +83,19 @@ class SessionDurationsTest {
 
     assertThat(request.getSession().getAttribute(LoginSession.SIGNED_IN_AT)).isEqualTo(START);
     assertThat(loginSession(START).awaiting(request)).isEmpty();
+  }
+
+  @Test
+  void keepsNothingOfASessionClosedMeanwhile() {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    MockHttpSession session = new MockHttpSession();
+    request.setSession(session);
+    session.invalidate();
+
+    loginSession(START).endPhoneChange(request);
+    loginSession(START).keep(ADMIN.id(), 2, request);
+
+    assertThat(request.getSession(false)).isNull();
   }
 
   private static LoginSession loginSession(Instant now) {

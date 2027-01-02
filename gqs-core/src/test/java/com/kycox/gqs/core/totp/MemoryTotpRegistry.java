@@ -19,6 +19,7 @@ package com.kycox.gqs.core.totp;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 
 /** Le registre d'un seul compte, en mémoire. */
@@ -28,6 +29,9 @@ final class MemoryTotpRegistry implements TotpRegistry {
 
   StoredTotp stored;
   long lastStep;
+  StoredTotp replacement;
+  long sessionVersion = 1;
+  private long replacements;
   final Set<String> unusedHashes = new HashSet<>();
   /** Ce qu'une autre demande fait juste avant l'activation. */
   Runnable beforeActivation = () -> { };
@@ -64,12 +68,49 @@ final class MemoryTotpRegistry implements TotpRegistry {
   }
 
   @Override
-  public boolean acceptStep(long accountId, long step) {
-    if (accountId != ACCOUNT || step <= lastStep) {
+  public boolean acceptStep(long accountId, long version, long step) {
+    if (accountId != ACCOUNT || stored != null && stored.version() != version || step <= lastStep) {
       return false;
     }
     lastStep = step;
     return true;
+  }
+
+  @Override
+  public OptionalLong saveReplacement(long accountId, TotpSecret secret) {
+    if (!isActive(accountId)) {
+      return OptionalLong.empty();
+    }
+    replacement = new StoredTotp(secret, false, ++replacements);
+    return OptionalLong.of(replacements);
+  }
+
+  @Override
+  public Optional<StoredTotp> findReplacement(long accountId) {
+    return accountId == ACCOUNT ? Optional.ofNullable(replacement) : Optional.empty();
+  }
+
+  @Override
+  public OptionalLong replace(long accountId, long version, long step, long expectedSessionVersion) {
+    if (accountId != ACCOUNT || replacement == null || replacement.version() != version
+        || expectedSessionVersion != sessionVersion) {
+      return OptionalLong.empty();
+    }
+    stored = new StoredTotp(replacement.secret(), true, stored.version() + 1);
+    replacement = null;
+    lastStep = step;
+    return OptionalLong.of(++sessionVersion);
+  }
+
+  @Override
+  public OptionalLong replaceRecoveryCodes(long accountId, long expectedSessionVersion,
+      List<String> recoveryCodeHashes) {
+    if (!isActive(accountId) || expectedSessionVersion != sessionVersion) {
+      return OptionalLong.empty();
+    }
+    unusedHashes.clear();
+    unusedHashes.addAll(recoveryCodeHashes);
+    return OptionalLong.of(++sessionVersion);
   }
 
   @Override

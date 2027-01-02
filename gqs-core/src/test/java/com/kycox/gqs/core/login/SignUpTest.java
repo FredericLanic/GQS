@@ -60,7 +60,7 @@ class SignUpTest {
   void createsAUserAndNeverAnAdministrator() {
     SignUp.Outcome outcome = register(ALICE);
 
-    assertThat(outcome).isEqualTo(new SignUp.Outcome.Created(new AccountIdentity(7, ALICE, AccountRole.USER)));
+    assertThat(outcome).isEqualTo(new SignUp.Outcome.Created(new AccountIdentity(7, ALICE, AccountRole.USER, 1)));
     assertThat(registered).containsExactly("alice USER");
   }
 

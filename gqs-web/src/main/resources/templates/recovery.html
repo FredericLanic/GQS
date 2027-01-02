@@ -24,7 +24,7 @@
 <header th:replace="~{layout :: header}"></header>
 <main>
   <h1>Vos codes de secours</h1>
-  <p>Le second facteur est actif. Notez ces codes et gardez-les à part de votre téléphone : chacun remplace une fois le
+  <p>Notez ces codes et gardez-les à part de votre téléphone : chacun remplace une fois le
     code de l'application. <strong>Ils ne seront plus jamais affichés.</strong></p>
   <ul>
     <li th:each="code : ${codes}"><code th:text="${code}"></code></li>

@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 
 /** Ce que toutes les pages montrent du compte connecté. */
 @ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class,
-    AccountsController.class})
+    AccountsController.class, MyAccountController.class})
 class SignedInAccount {
 
   @ModelAttribute("signedIn")

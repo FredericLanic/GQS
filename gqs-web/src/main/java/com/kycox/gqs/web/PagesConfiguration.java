@@ -53,7 +53,8 @@ class PagesConfiguration implements WebMvcConfigurer {
   public void addInterceptors(InterceptorRegistry registry) {
     String[] pages = {PagesController.LIST, PagesController.LIST + "/**",
         SecurityConfiguration.LOGIN, SecurityConfiguration.LOGIN + "/**", SecurityConfiguration.SIGN_UP,
-        AccountsController.LIST, AccountsController.LIST + "/**"};
+        AccountsController.LIST, AccountsController.LIST + "/**",
+        MyAccountController.PAGE, MyAccountController.PAGE + "/**"};
     registry.addInterceptor(new ProtectiveHeaders()).addPathPatterns(pages).addPathPatterns(STYLE);
     registry.addInterceptor(new FormsOfThisSiteOnly()).addPathPatterns(pages);
     registry.addInterceptor(new ClosedAccountSessions(access)).addPathPatterns(pages);

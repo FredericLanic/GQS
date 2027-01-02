@@ -23,16 +23,29 @@ import com.kycox.gqs.core.AccountRole;
 import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.login.AccountAdministration;
 import com.kycox.gqs.core.login.AccountLookup;
+import com.kycox.gqs.core.login.SecondFactorLogin;
 import com.kycox.gqs.core.login.StoredAccount;
 import com.kycox.gqs.core.totp.StoredTotp;
 import com.kycox.gqs.core.totp.TotpRegistry;
+import com.kycox.gqs.core.totp.TotpRenewal;
 import java.io.IOException;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -40,6 +53,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.web.servlet.ModelAndView;
 
 class LoginPagesTest {
 
@@ -47,6 +64,7 @@ class LoginPagesTest {
 
   private String userHome;
   private Path home;
+  private TestDatabase database;
   private ConfigurableApplicationContext application;
   private SiteVisitor visitor;
   private long account;
@@ -56,7 +74,7 @@ class LoginPagesTest {
     userHome = System.getProperty("user.home");
     home = Files.createTempDirectory(Path.of("target").toAbsolutePath(), "home");
     System.setProperty("user.home", home.toString());
-    TestDatabase database = TestDatabase.emptied();
+    database = TestDatabase.emptied();
     database.writePassword(home.resolve(".gqs").resolve("database.password"));
     System.setProperty("gqs.db.port", Integer.toString(database.port()));
     System.setProperty("gqs.db.name", database.name());
@@ -220,6 +238,8 @@ class LoginPagesTest {
     for (int attempt = 0; attempt < 12 && givePassword("un mot de passe faux").statusCode() != 429; attempt++) {
       assertThat(attempt).isLessThan(11);
     }
+    // La première attente ne dure qu'une seconde : prolongée, elle ne peut pas finir avant l'essai suivant.
+    lengthenTheWaitOnTheName();
 
     HttpResponse<String> reply = givePassword(SiteVisitor.PASSWORD);
 
@@ -381,6 +401,164 @@ class LoginPagesTest {
   }
 
   @Test
+  void changesThePasswordOnlyAfterANewIdentificationAndClosesTheOtherSessions() throws Exception {
+    activateTotp();
+    visitor.signIn();
+    try (SiteVisitor other = new SiteVisitor(port())) {
+      other.get("/login");
+      other.post("/login", SiteVisitor.form("username", SiteVisitor.NAME, "password", SiteVisitor.PASSWORD));
+      other.get("/login/code");
+      other.post("/login/code", SiteVisitor.form("code", SiteVisitor.OTHER_RECOVERY_CODE));
+      assertThat(visitor.get("/account").body()).contains("action=\"/account/password\"");
+
+      HttpResponse<String> different = changePassword(SiteVisitor.PASSWORD, "un nouveau mot de passe", "un autre");
+      HttpResponse<String> tooShort = changePassword(SiteVisitor.PASSWORD, "court", "court");
+      HttpResponse<String> wrong = changePassword("un mot de passe faux", "un nouveau mot de passe",
+          "un nouveau mot de passe");
+
+      assertThat(different.statusCode()).isEqualTo(400);
+      assertThat(tooShort.statusCode()).isEqualTo(400);
+      assertThat(wrong.statusCode()).isEqualTo(401);
+      assertThat(wrong.body()).contains("Mot de passe ou code refusé.").doesNotContain("faux");
+      assertThat(other.get("/analyses").statusCode()).isEqualTo(200);
+
+      // Les deux codes de secours ont servi aux connexions : le code vient de l'application.
+      String before = visitor.cookie("GQS_SESSION");
+      HttpResponse<String> changed = changePassword(SiteVisitor.PASSWORD, "un nouveau mot de passe",
+          "un nouveau mot de passe");
+
+      assertSentTo(changed, 303, "/account?done=password");
+      assertThat(visitor.cookie("GQS_SESSION")).isNotEqualTo(before);
+      assertThat(visitor.get("/account?done=password").body()).contains("Mot de passe changé.");
+      assertSentTo(other.get("/analyses"), 303, "/login?expired");
+    }
+  }
+
+  @Test
+  void keepsTheOldPhoneUntilTheNewOneIsConfirmed() throws Exception {
+    activateTotp();
+    visitor.signIn();
+    try (SiteVisitor other = new SiteVisitor(port())) {
+      confirmsTheNewPhone(other);
+    }
+  }
+
+  private void confirmsTheNewPhone(SiteVisitor other) throws Exception {
+    other.get("/login");
+    other.post("/login", SiteVisitor.form("username", SiteVisitor.NAME, "password", SiteVisitor.PASSWORD));
+    other.get("/login/code");
+    other.post("/login/code", SiteVisitor.form("code", SiteVisitor.currentCode(SiteVisitor.SECRET.bytes())));
+    visitor.get("/account");
+    assertSentTo(visitor.get("/account/phone/confirm"), 303, "/account?done=phone-over");
+
+    assertSentTo(visitor.post("/account/phone",
+        SiteVisitor.form("password", SiteVisitor.PASSWORD, "code", SiteVisitor.OTHER_RECOVERY_CODE)),
+        303, "/account/phone/confirm");
+    HttpResponse<String> shown = visitor.get("/account/phone/confirm");
+    String secret = secretOf(shown);
+    assertThat(shown.body()).contains("<svg");
+    HttpResponse<String> wrong = giveCode("/account/phone/confirm", "abcdef");
+    assertThat(wrong.statusCode()).isEqualTo(401);
+    assertThat(secretOf(wrong)).isEqualTo(secret);
+    TotpRegistry totps = application.getBean(TotpRegistry.class);
+    assertThat(totps.find(account).orElseThrow().secret().bytes()).isEqualTo(SiteVisitor.SECRET.bytes());
+
+    byte[] fresh = totps.findReplacement(account).orElseThrow().secret().bytes();
+    assertSentTo(giveCode("/account/phone/confirm", SiteVisitor.currentCode(fresh)), 303, "/account?done=phone");
+
+    assertThat(totps.find(account).orElseThrow().secret().bytes()).isEqualTo(fresh);
+    assertThat(visitor.get("/analyses").statusCode()).isEqualTo(200);
+    assertSentTo(other.get("/analyses"), 303, "/login?expired");
+  }
+
+  @Test
+  void showsTheSecretOfANewPhoneOnlyToTheSessionThatAskedForIt() throws Exception {
+    activateTotp();
+    visitor.signIn();
+    try (SiteVisitor other = new SiteVisitor(port())) {
+      other.get("/login");
+      other.post("/login", SiteVisitor.form("username", SiteVisitor.NAME, "password", SiteVisitor.PASSWORD));
+      other.get("/login/code");
+      other.post("/login/code", SiteVisitor.form("code", SiteVisitor.currentCode(SiteVisitor.SECRET.bytes())));
+      visitor.get("/account");
+      visitor.post("/account/phone",
+          SiteVisitor.form("password", SiteVisitor.PASSWORD, "code", SiteVisitor.OTHER_RECOVERY_CODE));
+
+      assertSentTo(other.get("/account/phone/confirm"), 303, "/account?done=phone-over");
+      secretOf(visitor.get("/account/phone/confirm"));
+    }
+    TotpRegistry totps = application.getBean(TotpRegistry.class);
+
+    // Une autre demande remplace le secret en attente.
+    totps.saveReplacement(account, SiteVisitor.SECRET);
+
+    assertSentTo(visitor.get("/account/phone/confirm"), 303, "/account?done=phone-over");
+    assertThat(visitor.get("/account?done=phone-over").body()).contains("recommencez");
+  }
+
+  @Test
+  void answersAPhoneConfirmationWhoseTimeEndsWhileItIsHandled() throws Exception {
+    activateTotp();
+    long replacement = application.getBean(TotpRenewal.class).start(account).orElseThrow();
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.getSession().setAttribute(LoginSession.SIGNED_IN_AS, new OpenAccount(account, 1));
+    Instant start = Instant.now();
+    loginSessionAt(start).startPhoneChange(replacement, request);
+    // La première lecture de l'heure tombe dans le délai, les suivantes après.
+    LoginSession session = loginSessionAt(start, start.plus(Duration.ofHours(1)));
+    MyAccountController controller = new MyAccountController(null, null, application.getBean(TotpRenewal.class),
+        application.getBean(SecondFactorLogin.class), session, application.getBean(LoginPages.class));
+
+    ModelAndView page = controller.confirmPhone("abcdef",
+        new AccountPrincipal(account, SiteVisitor.NAME, AccountRole.ADMIN), request);
+
+    assertThat(page.getViewName()).isEqualTo("phone");
+  }
+
+  private static LoginSession loginSessionAt(Instant... readings) {
+    Deque<Instant> remaining = new ArrayDeque<>(List.of(readings));
+    Clock clock = new Clock() {
+      @Override
+      public Instant instant() {
+        return remaining.size() > 1 ? remaining.pop() : remaining.peek();
+      }
+
+      @Override
+      public ZoneId getZone() {
+        return ZoneOffset.UTC;
+      }
+
+      @Override
+      public Clock withZone(ZoneId zone) {
+        return this;
+      }
+    };
+    return new LoginSession(new HttpSessionSecurityContextRepository(), new CookieCsrfTokenRepository(), clock,
+        id -> OptionalLong.of(1));
+  }
+
+  @Test
+  void showsNewRecoveryCodesOnce() throws Exception {
+    activateTotp();
+    visitor.signIn();
+    visitor.get("/account");
+
+    HttpResponse<String> codes = visitor.post("/account/recovery-codes",
+        SiteVisitor.form("password", SiteVisitor.PASSWORD, "code", SiteVisitor.OTHER_RECOVERY_CODE));
+
+    assertThat(codes.statusCode()).isEqualTo(200);
+    assertThat(codes.body().split("<li>")).hasSize(11);
+    assertThat(codes.headers().firstValue("Cache-Control")).hasValue("no-store");
+    assertThat(visitor.get("/analyses").statusCode()).isEqualTo(200);
+  }
+
+  @Test
+  void keepsMyAccountFromAStranger() throws Exception {
+    assertSentTo(visitor.get("/account"), 302, "/login");
+    assertSentTo(visitor.get("/account/phone/confirm"), 302, "/login");
+  }
+
+  @Test
   void signsOut() throws Exception {
     activateTotp();
     visitor.signIn();
@@ -430,6 +608,21 @@ class LoginPagesTest {
     assertThat(LoginPages.shown(Duration.ZERO)).isEqualTo("1 s");
     assertThat(LoginPages.shown(Duration.ofMillis(1200))).isEqualTo("2 s");
     assertThat(LoginPages.shown(Duration.ofSeconds(61))).isEqualTo("2 min");
+  }
+
+  private HttpResponse<String> changePassword(String current, String chosen, String confirmation) throws Exception {
+    String code = SiteVisitor.currentCode(SiteVisitor.SECRET.bytes());
+    return visitor.post("/account/password",
+        SiteVisitor.form("password", current, "code", code, "newPassword", chosen, "confirmation", confirmation));
+  }
+
+  private void lengthenTheWaitOnTheName() throws SQLException {
+    long tomorrow = Instant.now().plus(Duration.ofDays(1)).toEpochMilli();
+    try (Connection connection = database.connect(); Statement statement = connection.createStatement()) {
+      int lengthened = statement.executeUpdate(
+          "UPDATE login_attempt SET blocked_until = " + tomorrow + " WHERE name LIKE 'password:%'");
+      assertThat(lengthened).isOne();
+    }
   }
 
   private void activateTotp() throws Exception {

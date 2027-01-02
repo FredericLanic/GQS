@@ -26,6 +26,7 @@ import com.kycox.gqs.core.totp.SecondFactor;
 import com.kycox.gqs.core.totp.StoredTotp;
 import com.kycox.gqs.core.totp.TotpEnrolment;
 import com.kycox.gqs.core.totp.TotpRegistry;
+import com.kycox.gqs.core.totp.TotpRenewal;
 import com.kycox.gqs.core.totp.TotpSecret;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +34,7 @@ import java.security.GeneralSecurityException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.OptionalLong;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
@@ -40,7 +42,7 @@ import org.junit.jupiter.api.Test;
 class SecondFactorLoginTest {
 
   private static final AccountIdentity ALICE =
-      new AccountIdentity(7, new Username("alice"), AccountRole.ADMIN);
+      new AccountIdentity(7, new Username("alice"), AccountRole.ADMIN, 1);
   /** Un code de secours bien formé ; le registre dit s'il est juste. */
   private static final String CODE = "ABCD-EFGH-2345-67AB";
 
@@ -51,7 +53,7 @@ class SecondFactorLoginTest {
   private final LoginThrottle throttle = new LoginThrottle(store, clock);
   private final OneCodeRegistry registry = new OneCodeRegistry();
   private final SecondFactorLogin login = new SecondFactorLogin(throttle,
-      new SecondFactor(registry, clock), new TotpEnrolment(registry, clock));
+      new SecondFactor(registry, clock), new TotpEnrolment(registry, clock), new TotpRenewal(registry, clock));
 
   @Test
   void acceptsARightCodeAndCountsFromZeroAgain() {
@@ -77,6 +79,17 @@ class SecondFactorLoginTest {
 
     assertThat(login.verify(ALICE, CODE)).isInstanceOf(LoginAnswer.Delayed.class);
     assertThat(registry.checked).isEqualTo(checked);
+  }
+
+  @Test
+  void changesThePhoneWithACodeOfTheNewSecretAndLimitsTheAttempts() throws GeneralSecurityException {
+    registry.pending = SECRET;
+
+    assertThat(login.changePhone(ALICE, 1, currentCode())).isEqualTo(new LoginAnswer.Accepted<>(4L));
+    for (int attempt = 0; attempt < 6; attempt++) {
+      assertThat(login.changePhone(ALICE, 1, "000000")).isEqualTo(new LoginAnswer.Refused<>());
+    }
+    assertThat(login.changePhone(ALICE, 1, currentCode())).isInstanceOf(LoginAnswer.Delayed.class);
   }
 
   @Test
@@ -161,8 +174,28 @@ class SecondFactorLoginTest {
     }
 
     @Override
-    public boolean acceptStep(long accountId, long step) {
+    public boolean acceptStep(long accountId, long version, long step) {
       return false;
+    }
+
+    @Override
+    public OptionalLong saveReplacement(long accountId, TotpSecret secret) {
+      return OptionalLong.empty();
+    }
+
+    @Override
+    public Optional<StoredTotp> findReplacement(long accountId) {
+      return find(accountId);
+    }
+
+    @Override
+    public OptionalLong replace(long accountId, long version, long step, long expectedSessionVersion) {
+      return OptionalLong.of(4);
+    }
+
+    @Override
+    public OptionalLong replaceRecoveryCodes(long accountId, long expectedSessionVersion, List<String> hashes) {
+      return OptionalLong.empty();
     }
   }
 }

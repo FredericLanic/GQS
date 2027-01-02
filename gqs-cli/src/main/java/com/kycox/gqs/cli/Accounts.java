@@ -18,7 +18,8 @@ package com.kycox.gqs.cli;
 
 import com.kycox.gqs.core.CreateAccount;
 import com.kycox.gqs.core.login.LoginThrottle;
+import com.kycox.gqs.core.login.ResetAccount;
 
 /** Ce qu'il faut aux commandes des comptes du site. */
-record Accounts(CreateAccount creation, PasswordPrompt prompt, LoginThrottle throttle) {
+record Accounts(CreateAccount creation, PasswordPrompt prompt, LoginThrottle throttle, ResetAccount recovery) {
 }

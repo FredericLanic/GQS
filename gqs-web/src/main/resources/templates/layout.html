@@ -30,6 +30,7 @@
   <a th:if="${administrator}" href="/accounts">Comptes</a>
   <form class="logout" th:if="${signedIn}" method="post" th:action="@{/logout}">
     <span th:text="${signedIn}"></span>
+    <a href="/account">Mon compte</a>
     <button type="submit">Se déconnecter</button>
   </form>
 </header>

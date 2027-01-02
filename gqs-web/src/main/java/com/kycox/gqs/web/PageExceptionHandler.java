@@ -28,7 +28,8 @@ import org.springframework.web.servlet.ModelAndView;
  * un refus décidé avant le choix de la page (405, 406) ou une panne pendant son affichage ({@link ErrorEndpoint}).
  */
 @ControllerAdvice(assignableTypes = {PagesController.class, PageActionsController.class, LoginController.class,
-    SecondFactorController.class, SignUpController.class, AccountsController.class})
+    SecondFactorController.class, SignUpController.class, AccountsController.class,
+    MyAccountController.class})
 @Order(Ordered.HIGHEST_PRECEDENCE)
 class PageExceptionHandler {
 

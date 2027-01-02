@@ -140,17 +140,69 @@ class PostgresTotpRegistryTest {
   void acceptsOnlyAStepNewerThanTheLast() {
     activate(alice, "a");
 
-    assertThat(registry.acceptStep(alice, 100)).isFalse();
-    assertThat(registry.acceptStep(alice, 101)).isTrue();
-    assertThat(registry.acceptStep(alice, 101)).isFalse();
-    assertThat(registry.acceptStep(bob, 101)).isFalse();
+    assertThat(registry.acceptStep(alice, 1, 100)).isFalse();
+    assertThat(registry.acceptStep(alice, 1, 101)).isTrue();
+    assertThat(registry.acceptStep(alice, 1, 101)).isFalse();
+    assertThat(registry.acceptStep(bob, 1, 101)).isFalse();
   }
 
   @Test
   void acceptsNoStepOfAPendingSecret() {
     registry.savePending(alice, SECRET);
 
-    assertThat(registry.acceptStep(alice, 101)).isFalse();
+    assertThat(registry.acceptStep(alice, 1, 101)).isFalse();
+  }
+
+  @Test
+  void acceptsNoStepOfASecretThatWasReplaced() {
+    activate(alice, "a");
+    registry.saveReplacement(alice, OTHER);
+
+    assertThat(registry.replace(alice, registry.findReplacement(alice).orElseThrow().version(), 150, 1)).hasValue(2);
+
+    assertThat(registry.acceptStep(alice, 1, 200)).isFalse();
+    assertThat(registry.acceptStep(alice, 2, 200)).isTrue();
+  }
+
+  @Test
+  void keepsTheOldSecretUntilTheNewOneIsConfirmed() {
+    assertThat(registry.saveReplacement(alice, OTHER)).isEmpty();
+    activate(alice, "a");
+
+    long first = registry.saveReplacement(alice, OTHER).orElseThrow();
+    long second = registry.saveReplacement(alice, OTHER).orElseThrow();
+
+    assertThat(registry.find(alice).orElseThrow().secret().bytes()).isEqualTo(SECRET.bytes());
+    assertThat(registry.replace(alice, first, 150, 1)).isEmpty();
+    // Une session d'avant un changement du compte ne remplace rien.
+    assertThat(registry.replace(alice, second, 150, 9)).isEmpty();
+    assertThat(registry.replace(alice, second, 150, 1)).isPresent();
+    assertThat(registry.find(alice).orElseThrow().secret().bytes()).isEqualTo(OTHER.bytes());
+    assertThat(registry.findReplacement(alice)).isEmpty();
+    assertThat(registry.useRecoveryCode(alice, "a")).isTrue();
+  }
+
+  @Test
+  void replacesEveryRecoveryCodeOfAnActiveTotp() {
+    assertThat(registry.replaceRecoveryCodes(alice, 1, List.of("b"))).isEmpty();
+    activate(alice, "a");
+
+    assertThat(registry.replaceRecoveryCodes(alice, 9, List.of("c"))).isEmpty();
+    assertThat(registry.replaceRecoveryCodes(alice, 1, List.of("b"))).hasValue(2);
+
+    assertThat(registry.useRecoveryCode(alice, "a")).isFalse();
+    assertThat(registry.useRecoveryCode(alice, "b")).isTrue();
+  }
+
+  @Test
+  void changesNothingForADisabledAccount() {
+    activate(alice, "a");
+    long replacement = registry.saveReplacement(alice, OTHER).orElseThrow();
+    new PostgresAccountAdministration(database.settings(folder)).disable(alice);
+
+    assertThat(registry.replace(alice, replacement, 150, 2)).isEmpty();
+    assertThat(registry.replaceRecoveryCodes(alice, 2, List.of("b"))).isEmpty();
+    assertThat(registry.find(alice).orElseThrow().secret().bytes()).isEqualTo(SECRET.bytes());
   }
 
   @Test
@@ -167,7 +219,7 @@ class PostgresTotpRegistryTest {
   void letsOnlyOneOfTwoSimultaneousRequestsSucceed() throws Exception {
     activate(alice, "a");
 
-    assertThat(together(() -> registry.acceptStep(alice, 101))).containsExactlyInAnyOrder(true, false);
+    assertThat(together(() -> registry.acceptStep(alice, 1, 101))).containsExactlyInAnyOrder(true, false);
     assertThat(together(() -> registry.useRecoveryCode(alice, "a"))).containsExactlyInAnyOrder(true, false);
   }
 

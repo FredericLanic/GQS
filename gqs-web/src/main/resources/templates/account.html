@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--/*
+  Copyright (C) 2026  Frédéric Lanic
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as published
+  by the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+*/-->
+<html lang="fr" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{layout :: head('Mon compte', false)}">
+  <title>GQS</title>
+</head>
+<body>
+<header th:replace="~{layout :: header}"></header>
+<main>
+  <h1>Mon compte</h1>
+  <p><a href="/analyses">Retour aux demandes</a></p>
+  <p class="failure" role="alert" th:if="${error}" th:text="${error}"></p>
+  <p role="status" th:if="${done == 'password'}">Mot de passe changé. Vos autres sessions sont fermées.</p>
+  <p role="status" th:if="${done == 'phone'}">Nouveau téléphone enregistré. Vos autres sessions sont fermées.</p>
+  <p role="status" th:if="${done == 'phone-over'}">Le changement de téléphone n'est plus en cours : recommencez.
+    L'ancien téléphone reste valable.</p>
+  <p class="note">Chaque changement redemande votre mot de passe et un code, et ferme vos autres sessions. Un code ne
+    sert qu'une fois : après vous être connecté, attendez le suivant.</p>
+
+  <h2>Changer de mot de passe</h2>
+  <form class="sign-in" method="post" th:action="@{/account/password}">
+    <th:block th:replace="~{::proof}"></th:block>
+    <label>Nouveau mot de passe (12 caractères au moins)
+      <input type="password" name="newPassword" required maxlength="128" autocomplete="new-password"></label>
+    <label>Encore une fois
+      <input type="password" name="confirmation" required maxlength="128" autocomplete="new-password"></label>
+    <button type="submit">Changer le mot de passe</button>
+  </form>
+
+  <h2>Changer de téléphone</h2>
+  <p>L'ancien reste valable tant que le nouveau n'est pas confirmé.</p>
+  <form class="sign-in" method="post" th:action="@{/account/phone}">
+    <th:block th:replace="~{::proof}"></th:block>
+    <button type="submit">Changer de téléphone</button>
+  </form>
+
+  <h2>Nouveaux codes de secours</h2>
+  <p>Les anciens codes ne vaudront plus.</p>
+  <form class="sign-in" method="post" th:action="@{/account/recovery-codes}">
+    <th:block th:replace="~{::proof}"></th:block>
+    <button type="submit">Créer de nouveaux codes</button>
+  </form>
+  <th:block th:if="${false}">
+    <th:block th:fragment="proof">
+      <label>Mot de passe actuel
+        <input type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
+      <label>Code de votre application, ou code de secours
+        <input type="text" name="code" required maxlength="32" autocomplete="one-time-code" autocapitalize="characters"
+            spellcheck="false"></label>
+    </th:block>
+  </th:block>
+</main>
+<footer th:replace="~{layout :: footer}"></footer>
+</body>
+</html>
