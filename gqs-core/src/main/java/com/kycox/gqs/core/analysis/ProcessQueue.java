@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.ProjectDetectionException;
@@ -27,46 +27,52 @@ import com.kycox.gqs.core.RepositoryNotFoundException;
 import com.kycox.gqs.core.RepositoryTooLargeException;
 import com.kycox.gqs.core.UnknownRefException;
 import com.kycox.gqs.core.Verdict;
-import com.kycox.gqs.core.analysis.JudgeRepository.Outcome;
 import java.io.IOException;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Function;
-import picocli.CommandLine;
 
 /**
- * Un passage sur la file : juge les demandes une par une jusqu'à la dernière. Un dépôt fautif est noté en échec et le
- * suivant commence ; une panne (Docker, Sonar, réseau) arrête le passage par son exception, et le dépôt en cours est rendu
- * à la file (D47, D61). À lancer sous le verrou d'analyse.
+ * Cas d'usage : un passage sur la file. Juge les demandes une par une jusqu'à la dernière. Un dépôt fautif est noté en
+ * échec et le suivant commence ; une panne (Docker, Sonar, réseau) arrête le passage par son exception, et le dépôt en
+ * cours est rendu à la file (D47, D61). À lancer sous le verrou d'analyse.
  */
-final class QueuePass {
+public final class ProcessQueue {
 
-  private final ConsoleAnalysis analysis;
   private final CodeAnalyser analyser;
   private final ProjectQueue queue;
-  private final Function<Runnable, Interruption> interruptions;
+  private final Function<Runnable, ? extends StopSignal> stopSignals;
   private final Runnable leftovers;
-  private final StepNotes notes;
 
-  QueuePass(ConsoleAnalysis analysis, CodeAnalyser analyser, ProjectQueue queue,
-      Function<Runnable, Interruption> interruptions, Runnable leftovers, StepNotes notes) {
-    this.analysis = analysis;
+  /** @param leftovers supprime ce que les analyses précédentes ont laissé */
+  public ProcessQueue(CodeAnalyser analyser, ProjectQueue queue,
+      Function<Runnable, ? extends StopSignal> stopSignals, Runnable leftovers) {
     this.analyser = analyser;
     this.queue = queue;
-    this.interruptions = interruptions;
+    this.stopSignals = stopSignals;
     this.leftovers = leftovers;
-    this.notes = notes;
+  }
+
+  /** Comment une demande se termine : un résultat enregistré dans la file, ou une interruption. */
+  public sealed interface Conclusion {
+
+    record Judged(Verdict verdict) implements Conclusion {
+    }
+
+    record Failed(String reason) implements Conclusion {
+    }
+
+    record Interrupted() implements Conclusion {
+    }
   }
 
   /**
    * Commence par le ménage de ce que les analyses précédentes ont laissé.
    *
    * @param stopped dit si l'arrêt est demandé : plus aucune demande n'est alors prise
-   * @param results reçoit une ligne par demande terminée, dès que son résultat est enregistré
    * @return faux si l'utilisateur a interrompu
    */
-  boolean run(CommandLine console, BooleanSupplier stopped, Consumer<String> results) throws IOException {
+  public boolean run(RequestJudge judge, QueueListener listener, BooleanSupplier stopped) throws IOException {
     leftovers.run();
     while (hasNext()) {
       if (stopped.getAsBoolean()) {
@@ -77,13 +83,12 @@ final class QueuePass {
         return true;
       }
       QueuedProject project = taken.get();
-      console.getOut().println();
-      console.getOut().println("=== " + title(project));
-      Optional<String> conclusion = process(project, console);
+      listener.requestTaken(project);
+      Optional<Conclusion> conclusion = process(project, judge, listener);
       if (conclusion.isEmpty()) {
         return false;
       }
-      results.accept(title(project) + " : " + conclusion.get());
+      listener.requestConcluded(project, conclusion.get());
     }
     return true;
   }
@@ -97,30 +102,26 @@ final class QueuePass {
     return true;
   }
 
-  private static String title(QueuedProject project) {
-    return "n° " + project.id() + " : " + project.url() + " (" + RepositoryArguments.label(project.ref()) + ")";
-  }
-
   /** Juge un dépôt. Sans résultat, après une panne ou un Ctrl+C, sa demande est rendue à la file (D61). */
-  private Optional<String> process(QueuedProject project, CommandLine console) throws IOException {
-    Optional<String> conclusion = Optional.empty();
+  private Optional<Conclusion> process(QueuedProject project, RequestJudge judge, QueueListener listener)
+      throws IOException {
+    Optional<Conclusion> conclusion = Optional.empty();
     try {
-      conclusion = judge(project, console);
+      conclusion = judgeAndRecord(project, judge, listener);
       return conclusion;
     } finally {
       if (conclusion.isEmpty()) {
-        release(project, console);
+        release(project, listener);
       }
     }
   }
 
   /** Une file devenue inaccessible ne doit pas cacher la panne qui a arrêté l'analyse. */
-  private void release(QueuedProject project, CommandLine console) {
+  private void release(QueuedProject project, QueueListener listener) {
     try {
       queue.release(project.id());
     } catch (QueueException refusal) {
-      console.getErr().println(
-          "La demande n° " + project.id() + " n'a pas pu être rendue à la file. " + refusal.getMessage());
+      listener.requestNotReleased(project, refusal);
     }
   }
 
@@ -130,54 +131,56 @@ final class QueuePass {
    *
    * @return la conclusion, vide si l'utilisateur a interrompu
    */
-  private Optional<String> judge(QueuedProject project, CommandLine console) throws IOException {
-    try (Interruption interruption = interruptions.apply(() -> { })) {
-      Conclusion conclusion = conclude(project, console);
+  private Optional<Conclusion> judgeAndRecord(QueuedProject project, RequestJudge judge, QueueListener listener)
+      throws IOException {
+    try (StopSignal interruption = stopSignals.apply(() -> { })) {
+      PendingRecord pending = conclude(project, judge, listener);
       if (interruption.happened()) {
         return Optional.empty();
       }
-      return Optional.of(conclusion.record());
+      return Optional.of(pending.record());
     }
   }
 
-  /** Enregistre un résultat dans la file et le résume. */
-  private interface Conclusion {
-    String record();
+  /** Ce qui reste à faire d'une demande jugée, si rien n'a été interrompu. */
+  private interface PendingRecord {
+    Conclusion record();
   }
 
-  private Conclusion conclude(QueuedProject project, CommandLine console) throws IOException {
-    try (var _ = notes.follow(project.id())) {
-      return switch (analysis.run(project.url(), project.ref(), false, console)) {
-        case Outcome.Judged judged -> () -> verdict(project, judged);
-        case Outcome.BuildFailed failed ->
+  private PendingRecord conclude(QueuedProject project, RequestJudge judge, QueueListener listener)
+      throws IOException {
+    try {
+      return switch (judge.judge(project)) {
+        case JudgeRepository.Outcome.Judged judged -> () -> verdict(project, judged);
+        case JudgeRepository.Outcome.BuildFailed failed ->
             () -> suspectFailure(project, failed.reason() + " (commit " + failed.commit() + ")");
-        case Outcome.Interrupted _ -> () -> "interrompu";
+        case JudgeRepository.Outcome.Interrupted _ -> Conclusion.Interrupted::new;
       };
     } catch (RepositoryNotFoundException | RepositoryTooLargeException | RepositoryExtractionException
         | UnknownRefException | ProjectDetectionException refusal) {
       return () -> {
-        console.getErr().println(refusal.getMessage());
+        listener.repositoryRefused(refusal.getMessage());
         return failure(project, refusal.getMessage());
       };
     } catch (RepositoryAnalysisException refusal) {
       return () -> {
-        console.getErr().println(refusal.getMessage());
+        listener.repositoryRefused(refusal.getMessage());
         return suspectFailure(project, refusal.getMessage());
       };
     }
   }
 
-  private String verdict(QueuedProject project, Outcome.Judged judged) {
+  private Conclusion verdict(QueuedProject project, JudgeRepository.Outcome.Judged judged) {
     Verdict verdict = judged.judgement().verdict();
     if (verdict == Verdict.UNCERTAIN) {
       ensureNoOutage();
     }
     queue.recordVerdict(project.id(), judged.repository().commit(), verdict, judged.report());
-    return QualityReportPrinter.label(verdict);
+    return new Conclusion.Judged(verdict);
   }
 
   /** Un échec qu'une panne peut aussi expliquer. */
-  private String suspectFailure(QueuedProject project, String reason) {
+  private Conclusion suspectFailure(QueuedProject project, String reason) {
     ensureNoOutage();
     return failure(project, reason);
   }
@@ -190,8 +193,8 @@ final class QueuePass {
     analyser.checkReady();
   }
 
-  private String failure(QueuedProject project, String reason) {
+  private Conclusion failure(QueuedProject project, String reason) {
     queue.recordFailure(project.id(), reason);
-    return "échec, " + reason.lines().findFirst().orElse("sans explication");
+    return new Conclusion.Failed(reason);
   }
 }

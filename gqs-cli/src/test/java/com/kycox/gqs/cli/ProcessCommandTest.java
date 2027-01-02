@@ -392,6 +392,18 @@ class ProcessCommandTest {
   }
 
   @Test
+  void summarizesAFailureByTheFirstLineOfItsReason() {
+    atAnalysis.put(FIRST, () -> {
+      throw new RepositoryAnalysisException("Le scanner Sonar a échoué (code 1) :\ndétail");
+    });
+
+    assertThat(run("process")).isZero();
+    assertThat(out.toString().lines())
+        .contains("  n° 1 : owner/first (branche par défaut) : échec, Le scanner Sonar a échoué (code 1) :")
+        .doesNotContain("détail");
+  }
+
+  @Test
   void takesNothingWhenSonarIsAlreadyDown() throws SQLException {
     sonarDown = true;
 
