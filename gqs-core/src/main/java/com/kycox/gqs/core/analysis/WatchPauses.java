@@ -14,7 +14,7 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import java.time.Duration;
 
@@ -26,9 +26,9 @@ import java.time.Duration;
  * @param outage  après une première panne
  * @param longest l'attente la plus longue après une panne
  */
-record WatchPauses(Duration idle, Duration outage, Duration longest) {
+public record WatchPauses(Duration idle, Duration outage, Duration longest) {
 
-  static final WatchPauses DEFAULTS =
+  public static final WatchPauses DEFAULTS =
       new WatchPauses(Duration.ofSeconds(10), Duration.ofMinutes(1), Duration.ofMinutes(15));
 
   /** @param previous le nombre de pannes de suite avant celle-ci */

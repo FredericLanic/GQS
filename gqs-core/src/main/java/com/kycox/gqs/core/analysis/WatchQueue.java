@@ -14,46 +14,37 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
 import com.kycox.gqs.core.CodeAnalyser;
 import com.kycox.gqs.core.ProjectQueue;
 import java.time.Duration;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.function.Function;
-import picocli.CommandLine;
+import java.util.function.Predicate;
 
 /**
- * Le worker, {@code gqs process --watch} : un passage sur la file dès qu'une demande attend, jusqu'à un Ctrl+C. Après une
- * panne, il attend puis recommence. Le verrou d'analyse n'est pris que pendant un passage : un worker inactif n'empêche pas
- * {@code gqs analyse} (D62).
+ * Cas d'usage : le worker. Un passage sur la file dès qu'une demande attend, jusqu'à un Ctrl+C. Après une panne, il
+ * attend puis recommence. Le verrou d'analyse n'est pris que pendant un passage : un worker inactif n'empêche pas une
+ * autre analyse (D62).
  */
-final class QueueWatch {
-
-  static final String IDLE = "La file d'attente est vide : le worker attend des demandes (Ctrl+C pour l'arrêter).";
-  static final String BUSY = "Une autre analyse GQS est en cours sur ce poste : le worker attend son tour.";
-
-  /** Un passage sur la file ; rend faux si l'utilisateur a interrompu. */
-  interface Pass {
-    boolean run(CommandLine console, BooleanSupplier stopped, Consumer<String> results) throws Exception;
-  }
+public final class WatchQueue {
 
   private final CodeAnalyser analyser;
   private final ProjectQueue queue;
-  private final AnalysisLock lock;
-  private final Pass pass;
-  private final Function<Runnable, Interruption> interruptions;
+  private final AnalysisSlot slot;
+  private final Function<Runnable, ? extends WorkerStop> stopSignals;
+  private final Predicate<RuntimeException> isOutage;
   private final WatchPauses pauses;
 
-  QueueWatch(CodeAnalyser analyser, ProjectQueue queue, AnalysisLock lock, Pass pass,
-      Function<Runnable, Interruption> interruptions, WatchPauses pauses) {
+  /** @param isOutage distingue une panne, après laquelle réessayer, d'un défaut de GQS */
+  public WatchQueue(CodeAnalyser analyser, ProjectQueue queue, AnalysisSlot slot,
+      Function<Runnable, ? extends WorkerStop> stopSignals, Predicate<RuntimeException> isOutage, WatchPauses pauses) {
     this.analyser = analyser;
     this.queue = queue;
-    this.lock = lock;
-    this.pass = pass;
-    this.interruptions = interruptions;
+    this.slot = slot;
+    this.stopSignals = stopSignals;
+    this.isOutage = isOutage;
     this.pauses = pauses;
   }
 
@@ -61,28 +52,34 @@ final class QueueWatch {
    * Ne finit que par un Ctrl+C ou une erreur imprévue. Sonar est vérifié au lancement, quand l'utilisateur est là pour
    * lire le message : un jeton absent n'est pas une panne qui passe.
    */
-  int run(CommandLine console) throws Exception {
+  public void watch(QueuePass pass, WatchListener listener) throws Exception {
     analyser.checkReady();
-    try (Interruption stop = interruptions.apply(() -> console.getErr().println("Arrêt du worker."))) {
-      Rounds rounds = new Rounds(console, stop);
+    try (WorkerStop stop = stopSignals.apply(listener::stopping)) {
+      Rounds rounds = new Rounds(pass, listener, stop);
       Optional<Duration> pause = rounds.next();
       while (pause.isPresent() && !stop.happensWithin(pause.get())) {
         pause = rounds.next();
       }
-      return CommandLine.ExitCode.SOFTWARE;
     }
+  }
+
+  /** Pourquoi le worker n'a rien à faire. */
+  private enum Idle {
+    EMPTY_QUEUE, BUSY_SLOT
   }
 
   /** Les tours d'un worker lancé, et ce qu'il en retient : ce qu'il vient de dire et ses pannes de suite. */
   private final class Rounds {
 
-    private final CommandLine console;
-    private final Interruption stop;
-    private String said = "";
+    private final QueuePass pass;
+    private final WatchListener listener;
+    private final WorkerStop stop;
+    private Optional<Idle> said = Optional.empty();
     private int outages;
 
-    private Rounds(CommandLine console, Interruption stop) {
-      this.console = console;
+    private Rounds(QueuePass pass, WatchListener listener, WorkerStop stop) {
+      this.pass = pass;
+      this.listener = listener;
       this.stop = stop;
     }
 
@@ -91,11 +88,11 @@ final class QueueWatch {
       try {
         if (!queue.hasWaiting()) {
           outages = 0;
-          return idle(IDLE);
+          return idle(Idle.EMPTY_QUEUE);
         }
-        Optional<Boolean> finished = lock.ifFree(() -> pass.run(console, stop::requested, this::succeed));
+        Optional<Boolean> finished = slot.ifFree(() -> pass.run(stop::requested, this::succeed));
         if (finished.isEmpty()) {
-          return idle(BUSY);
+          return idle(Idle.BUSY_SLOT);
         }
         return finished.get() ? Optional.of(Duration.ZERO) : Optional.empty();
       } catch (RuntimeException outage) {
@@ -103,34 +100,39 @@ final class QueueWatch {
         if (stop.happened()) {
           return Optional.empty();
         }
-        if (!ExpectedFailures.include(outage)) {
+        if (!isOutage.test(outage)) {
           throw outage;
         }
         return Optional.of(afterOutage(outage));
       }
     }
 
-    private void succeed(String result) {
+    private void succeed() {
       outages = 0;
-      said = "";
-      console.getOut().println("Résultat enregistré : " + result);
+      said = Optional.empty();
     }
 
     /** Dit une seule fois pourquoi il attend, pas à chaque regard. */
-    private Optional<Duration> idle(String reason) {
-      if (!reason.equals(said)) {
-        console.getOut().println(reason);
-        said = reason;
+    private Optional<Duration> idle(Idle reason) {
+      if (!said.equals(Optional.of(reason))) {
+        tell(reason);
+        said = Optional.of(reason);
       }
       return Optional.of(pauses.idle());
+    }
+
+    private void tell(Idle reason) {
+      switch (reason) {
+        case EMPTY_QUEUE -> listener.queueEmpty();
+        case BUSY_SLOT -> listener.analysisBusy();
+      }
     }
 
     private Duration afterOutage(RuntimeException outage) {
       Duration pause = pauses.afterOutage(outages);
       outages++;
-      said = "";
-      ExpectedFailures.print(outage, console.getErr());
-      console.getErr().println("Panne : nouvel essai dans " + Progress.format(pause) + ".");
+      said = Optional.empty();
+      listener.outage(outage, pause);
       return pause;
     }
   }

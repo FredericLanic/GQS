@@ -31,6 +31,8 @@ import com.kycox.gqs.core.RepositoryFetchException;
 import com.kycox.gqs.core.RepositoryUrl;
 import com.kycox.gqs.core.Requester;
 import com.kycox.gqs.core.SandboxException;
+import com.kycox.gqs.core.analysis.WatchPauses;
+import com.kycox.gqs.core.analysis.WatchQueue;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
@@ -49,7 +51,7 @@ import picocli.CommandLine.Command;
 
 /** La boucle du worker, avec des passages écrits d'avance et des attentes très courtes. */
 @Timeout(60)
-class QueueWatchTest {
+class ConsoleQueueWatchTest {
 
   private static final Requester HERE = new Requester.ThisComputer();
 
@@ -63,7 +65,7 @@ class QueueWatchTest {
   private final StringWriter out = new StringWriter();
   private final StringWriter err = new StringWriter();
   /** Ce que fait chaque passage, dans l'ordre. */
-  private final Deque<QueueWatch.Pass> passes = new ArrayDeque<>();
+  private final Deque<ConsoleQueueWatch.Pass> passes = new ArrayDeque<>();
   private Runnable sonar = () -> { };
   private WatchPauses pauses = SHORT;
   private PostgresProjectQueue queue;
@@ -82,7 +84,7 @@ class QueueWatchTest {
     passes.add(this::judgeEverything);
     passes.add(this::interrupt);
     Thread visitor = Thread.ofVirtual().start(() -> {
-      awaitOutput(QueueWatch.IDLE);
+      awaitOutput(ConsoleQueueWatch.IDLE);
       assertThatTheLockIsFree();
       queue.add(REPOSITORY, new GitRef("main"), HERE);
     });
@@ -91,7 +93,7 @@ class QueueWatchTest {
     visitor.join();
 
     assertThat(passes).isEmpty();
-    assertThat(out.toString().lines()).containsExactly("Résultat enregistré : n° 1", QueueWatch.IDLE);
+    assertThat(out.toString().lines()).containsExactly("Résultat enregistré : n° 1", ConsoleQueueWatch.IDLE);
     assertThat(err.toString()).isEqualToIgnoringNewLines("Arrêt du worker.");
   }
 
@@ -113,7 +115,7 @@ class QueueWatchTest {
   @Test
   void waitsLongerAfterEachOutageUntilAResultIsRecorded() throws Exception {
     pauses = new WatchPauses(Duration.ofMillis(1), Duration.ofSeconds(1), Duration.ofSeconds(2));
-    QueueWatch.Pass outage = failing(new AnalysisException("Sonar est injoignable"));
+    ConsoleQueueWatch.Pass outage = failing(new AnalysisException("Sonar est injoignable"));
     passes.add(outage);
     passes.add(outage);
     passes.add((console, stopped, results) -> {
@@ -133,7 +135,7 @@ class QueueWatchTest {
     passes.add(this::interrupt);
     Thread watching = lockedWhile(() -> {
       Thread thread = Thread.ofVirtual().start(this::watch);
-      awaitOutput(QueueWatch.BUSY);
+      awaitOutput(ConsoleQueueWatch.BUSY);
       assertThat(passes).as("aucun passage pendant l'autre analyse").hasSize(1);
       return thread;
     });
@@ -141,7 +143,7 @@ class QueueWatchTest {
     watching.join();
 
     assertThat(passes).isEmpty();
-    assertThat(out.toString()).containsOnlyOnce(QueueWatch.BUSY);
+    assertThat(out.toString()).containsOnlyOnce(ConsoleQueueWatch.BUSY);
   }
 
   @Test
@@ -150,7 +152,7 @@ class QueueWatchTest {
       stop.hook().run();
       throw new RepositoryFetchException("Clone impossible", null);
     });
-    passes.add(QueueWatchTest::unexpectedPass);
+    passes.add(ConsoleQueueWatchTest::unexpectedPass);
 
     watch();
 
@@ -177,7 +179,7 @@ class QueueWatchTest {
   void stopsAtOnceWhenInterruptedDuringAPause() {
     pauses = new WatchPauses(Duration.ofDays(1), Duration.ofDays(1), Duration.ofDays(1));
     passes.add(failing(new AnalysisException("Sonar est injoignable")));
-    passes.add(QueueWatchTest::unexpectedPass);
+    passes.add(ConsoleQueueWatchTest::unexpectedPass);
     Thread.ofVirtual().start(() -> {
       awaitError("Panne");
       stop.hook().run();
@@ -202,7 +204,7 @@ class QueueWatchTest {
     sonar = () -> {
       throw new AnalysisException("Jeton Sonar absent");
     };
-    passes.add(QueueWatchTest::unexpectedPass);
+    passes.add(ConsoleQueueWatchTest::unexpectedPass);
 
     assertThatThrownBy(this::watchOrFail).hasMessage("Jeton Sonar absent");
 
@@ -220,11 +222,12 @@ class QueueWatchTest {
   private int watchOrFail() throws Exception {
     CommandLine console = new CommandLine(new Silent()).setOut(new PrintWriter(out, true))
         .setErr(new PrintWriter(err, true));
-    return new QueueWatch(new CheckedSonar(), queue, lock,
-        (line, stopped, results) -> passes.remove().run(line, stopped, results), notice -> {
-          stop = Interruption.watch(notice);
-          return stop;
-        }, pauses).run(console);
+    WatchQueue watchQueue = new WatchQueue(new CheckedSonar(), queue, lock, notice -> {
+      stop = Interruption.watch(notice);
+      return stop;
+    }, ExpectedFailures::include, pauses);
+    return new ConsoleQueueWatch(watchQueue,
+        (line, stopped, results) -> passes.remove().run(line, stopped, results)).run(console);
   }
 
   private boolean judgeEverything(CommandLine console, BooleanSupplier stopped, Consumer<String> results) {
@@ -240,7 +243,7 @@ class QueueWatchTest {
     return false;
   }
 
-  private static QueueWatch.Pass failing(RuntimeException error) {
+  private static ConsoleQueueWatch.Pass failing(RuntimeException error) {
     return (console, stopped, results) -> {
       throw error;
     };

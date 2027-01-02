@@ -35,7 +35,7 @@ import picocli.CommandLine.Spec;
 final class ProcessCommand implements Callable<Integer> {
 
   private final ConsoleQueuePass pass;
-  private final QueueWatch watch;
+  private final ConsoleQueueWatch watch;
   private final AnalysisLock lock;
 
   @Option(names = "--watch",
@@ -45,7 +45,7 @@ final class ProcessCommand implements Callable<Integer> {
   @Spec
   private CommandSpec spec;
 
-  ProcessCommand(ConsoleQueuePass pass, QueueWatch watch, AnalysisLock lock) {
+  ProcessCommand(ConsoleQueuePass pass, ConsoleQueueWatch watch, AnalysisLock lock) {
     this.pass = pass;
     this.watch = watch;
     this.lock = lock;
