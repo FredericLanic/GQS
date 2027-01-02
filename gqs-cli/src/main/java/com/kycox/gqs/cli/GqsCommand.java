@@ -49,6 +49,8 @@ import com.kycox.gqs.core.Username;
 import com.kycox.gqs.core.analysis.JudgeRepository;
 import com.kycox.gqs.core.analysis.ProcessQueue;
 import com.kycox.gqs.core.analysis.SecurityScanners;
+import com.kycox.gqs.core.analysis.WatchPauses;
+import com.kycox.gqs.core.analysis.WatchQueue;
 import com.kycox.gqs.core.login.LoginThrottle;
 import com.kycox.gqs.core.login.ResetAccount;
 import java.io.OutputStream;
@@ -153,8 +155,9 @@ public final class GqsCommand {
     ProcessQueue processQueue =
         new ProcessQueue(analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers());
     ConsoleQueuePass pass = new ConsoleQueuePass(processQueue, analysis, notes);
-    QueueWatch watch = new QueueWatch(analyser, adapters.queue(), adapters.lock(), pass::run, adapters.interruptions(),
-        adapters.pauses());
+    WatchQueue watchQueue = new WatchQueue(analyser, adapters.queue(), adapters.lock(), adapters.interruptions(),
+        ExpectedFailures::include, adapters.pauses());
+    ConsoleQueueWatch watch = new ConsoleQueueWatch(watchQueue, pass::run);
     line.set(new CommandLine(new GqsCommand())
         .addSubcommand(new AnalyseCommand(analysis, analyser, adapters.lock(), adapters.leftovers()))
         .addSubcommand(new AddCommand(adapters.queue()))

@@ -14,19 +14,18 @@
   You should have received a copy of the GNU Affero General Public License
   along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-package com.kycox.gqs.cli;
+package com.kycox.gqs.core.analysis;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import java.util.Optional;
+import java.util.concurrent.Callable;
 
-import java.time.Duration;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
+/** La place d'analyse de ce poste : une seule analyse à la fois. */
+public interface AnalysisSlot {
 
-class WatchPausesTest {
-
-  @ParameterizedTest
-  @CsvSource({"0, 1", "1, 2", "2, 4", "3, 8", "4, 15", "5, 15", "2000000000, 15"})
-  void doublesThePauseAfterEachOutageUpToALimit(int previous, int minutes) {
-    assertThat(WatchPauses.DEFAULTS.afterOutage(previous)).isEqualTo(Duration.ofMinutes(minutes));
-  }
+  /**
+   * Fait le travail, sauf si une autre analyse tourne.
+   *
+   * @return le résultat du travail, vide si la place était prise
+   */
+  <T> Optional<T> ifFree(Callable<T> work) throws Exception;
 }

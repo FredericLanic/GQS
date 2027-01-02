@@ -16,6 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
+import com.kycox.gqs.core.analysis.AnalysisSlot;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.channels.FileChannel;
@@ -31,7 +32,7 @@ import picocli.CommandLine;
  * Une seule analyse à la fois sur ce poste : elles partagent la base de Trivy et se suivent dans Sonar. Le verrou est
  * celui du système sur un fichier : il disparaît avec le programme, même s'il s'arrête brutalement.
  */
-final class AnalysisLock {
+final class AnalysisLock implements AnalysisSlot {
 
   static final String BUSY = "Une autre analyse GQS est en cours sur ce poste : attendez qu'elle finisse.";
 
@@ -50,12 +51,8 @@ final class AnalysisLock {
     return exitCode.orElse(CommandLine.ExitCode.SOFTWARE);
   }
 
-  /**
-   * Fait le travail, sauf si une autre analyse tourne.
-   *
-   * @return le résultat du travail, vide si le verrou était pris
-   */
-  <T> Optional<T> ifFree(Callable<T> work) throws Exception {
+  @Override
+  public <T> Optional<T> ifFree(Callable<T> work) throws Exception {
     Files.createDirectories(file.toAbsolutePath().getParent());
     try (FileChannel channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)) {
       return isAcquiredOn(channel) ? Optional.of(work.call()) : Optional.empty();

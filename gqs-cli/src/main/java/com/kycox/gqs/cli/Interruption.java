@@ -16,7 +16,7 @@
  */
 package com.kycox.gqs.cli;
 
-import com.kycox.gqs.core.analysis.StopSignal;
+import com.kycox.gqs.core.analysis.WorkerStop;
 import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Guette l'arrêt du programme (Ctrl+C) pendant une analyse, ou entre deux : ce qui échoue alors ne dit rien du code jugé.
  */
-final class Interruption implements StopSignal {
+final class Interruption implements WorkerStop {
 
   /** La commande docker peut s'arrêter un instant avant que Java ne signale l'arrêt. */
   private static final Duration GRACE = Duration.ofMillis(500);
@@ -56,13 +56,13 @@ final class Interruption implements StopSignal {
     return happensWithin(GRACE);
   }
 
-  /** Sans attendre : l'arrêt est-il déjà connu ? */
-  boolean requested() {
+  @Override
+  public boolean requested() {
     return raised.getCount() == 0;
   }
 
-  /** Attend au plus cette durée ; rend vrai dès que le programme s'arrête. */
-  boolean happensWithin(Duration pause) {
+  @Override
+  public boolean happensWithin(Duration pause) {
     try {
       return raised.await(pause.toMillis(), TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
