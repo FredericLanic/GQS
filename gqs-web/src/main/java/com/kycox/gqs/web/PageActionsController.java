@@ -49,12 +49,12 @@ class PageActionsController {
     this.requests = requests;
   }
 
-  @PostMapping(PagesController.LIST)
+  @PostMapping(PagesController.PAGE)
   ModelAndView add(@RequestParam(defaultValue = "") String url, @RequestParam(defaultValue = "") String ref,
       @AuthenticationPrincipal AccountPrincipal account) {
     try {
       Submission submission = Submission.ofForm(url, ref);
-      return seeOther(PagesController.LIST + "/" + queue.add(submission.url(), submission.ref(), account.requester()).id());
+      return seeOther(PagesController.PAGE + "/" + queue.add(submission.url(), submission.ref(), account.requester()).id());
     } catch (InvalidRepositoryUrlException | InvalidGitRefException | QueueFullException
         | QuotaExceededException | ApiException refusal) {
       return formAgain(FailureCodes.logAndTranslate(refusal), account.requester());
@@ -65,7 +65,7 @@ class PageActionsController {
   @PostMapping(PagesController.DELETION)
   ModelAndView delete(@PathVariable String id, @AuthenticationPrincipal AccountPrincipal account) {
     RemovalRefusal.throwUnlessRemoved(removals.remove(RequestNumber.read(id), account.requester()));
-    return seeOther(PagesController.LIST);
+    return seeOther(PagesController.PAGE);
   }
 
   private static ModelAndView seeOther(String path) {

@@ -27,10 +27,10 @@ public record GitleaksSettings(String image) {
    * Image officielle de Gitleaks 8.30.1, fixée par empreinte. Pas suivie par Dependabot : elle se met à jour à la main,
    * avec un essai sur un dépôt qui contient un faux secret.
    */
-  static final String IMAGE = "zricethezav/gitleaks@sha256:"
+  static final String DEFAULT_IMAGE = "zricethezav/gitleaks@sha256:"
       + "c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f";
 
   public static GitleaksSettings defaults() {
-    return new GitleaksSettings(IMAGE);
+    return new GitleaksSettings(DEFAULT_IMAGE);
   }
 }

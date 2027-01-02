@@ -17,6 +17,7 @@
 package com.kycox.gqs.adapters.sonar;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
@@ -140,7 +141,7 @@ class SonarClientTest {
         "200 {\"queue\":[{\"status\":\"IN_PROGRESS\"}],\"current\":{\"id\":\"ancienne\",\"status\":\"SUCCESS\"}}",
         "200 " + task("nouvelle", "SUCCESS"));
 
-    client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10));
+    assertThatCode(() -> client.awaitAnalysis(KEY, "ancienne", Duration.ofSeconds(10))).doesNotThrowAnyException();
   }
 
   @Test

@@ -28,10 +28,10 @@ public record TrivySettings(String image, String cacheVolume) {
    * Image officielle de Trivy 0.77.0, fixée par empreinte. Pas suivie par Dependabot : elle se met à jour à la main,
    * avec un essai sur un dépôt qui contient une bibliothèque connue pour sa faille.
    */
-  static final String IMAGE = "aquasec/trivy@sha256:"
+  static final String DEFAULT_IMAGE = "aquasec/trivy@sha256:"
       + "6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36";
 
   public static TrivySettings defaults() {
-    return new TrivySettings(IMAGE, "gqs-trivy-cache");
+    return new TrivySettings(DEFAULT_IMAGE, "gqs-trivy-cache");
   }
 }
