@@ -28,9 +28,9 @@ public record SpotBugsSettings(String image) {
    * dit comment la construire. Ses versions se mettent à jour à la main, avec un essai sur un code connu pour ses
    * problèmes.
    */
-  static final String IMAGE = "gqs-spotbugs:4.10.5-1.14.0";
+  static final String DEFAULT_IMAGE = "gqs-spotbugs:4.10.5-1.14.0";
 
   public static SpotBugsSettings defaults() {
-    return new SpotBugsSettings(IMAGE);
+    return new SpotBugsSettings(DEFAULT_IMAGE);
   }
 }

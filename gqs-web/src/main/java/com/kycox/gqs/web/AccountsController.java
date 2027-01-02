@@ -29,7 +29,7 @@ import org.springframework.web.servlet.ModelAndView;
 @Controller
 class AccountsController {
 
-  static final String LIST = "/accounts";
+  static final String PAGE = "/accounts";
   private static final String VIEW = "accounts";
 
   private final AccountAdministration accounts;
@@ -38,24 +38,24 @@ class AccountsController {
     this.accounts = accounts;
   }
 
-  @GetMapping(path = LIST, produces = MediaType.TEXT_HTML_VALUE)
+  @GetMapping(path = PAGE, produces = MediaType.TEXT_HTML_VALUE)
   ModelAndView list() {
     return new ModelAndView(VIEW, "accounts", accounts.list().stream().map(AccountView::of).toList());
   }
 
-  @PostMapping(LIST + "/{id}/disable")
+  @PostMapping(PAGE + "/{id}/disable")
   ModelAndView disable(@PathVariable String id) {
     return after(accounts.disable(RequestNumber.read(id)));
   }
 
-  @PostMapping(LIST + "/{id}/enable")
+  @PostMapping(PAGE + "/{id}/enable")
   ModelAndView enable(@PathVariable String id) {
     return after(accounts.enable(RequestNumber.read(id)));
   }
 
   private ModelAndView after(AccountAdministration.Outcome outcome) {
     return switch (outcome) {
-      case DONE -> LoginPages.seeOther(LIST);
+      case DONE -> LoginPages.seeOther(PAGE);
       case UNKNOWN -> LoginPages.refused(list(), HttpStatus.NOT_FOUND, "Ce compte n'existe pas.");
       case LAST_ADMINISTRATOR ->
           LoginPages.refused(list(), HttpStatus.CONFLICT, "Le dernier administrateur actif reste actif.");

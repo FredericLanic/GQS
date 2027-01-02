@@ -48,7 +48,7 @@ class SecurityConfiguration {
   private static final String STYLE = "/style.css";
   /** Les adresses des pages. Toute autre adresse, même inconnue, demande le jeton. */
   private static final String[] PAGES = {
-      "/", PagesController.LIST, PagesController.LIST + "/**", AccountsController.LIST, AccountsController.LIST + "/**",
+      "/", PagesController.PAGE, PagesController.PAGE + "/**", AccountsController.PAGE, AccountsController.PAGE + "/**",
       MyAccountController.PAGE, MyAccountController.PAGE + "/**", LOGIN, LOGIN + "/**", SIGN_UP, "/logout", STYLE};
   private static final String CSRF_COOKIE = "GQS_CSRF";
 
@@ -59,7 +59,7 @@ class SecurityConfiguration {
     http.securityMatcher(PAGES)
         .authorizeHttpRequests(rules -> rules
             .requestMatchers(LOGIN, LOGIN + "/**", SIGN_UP, STYLE).permitAll()
-            .requestMatchers(AccountsController.LIST, AccountsController.LIST + "/**").hasRole(AccountRole.ADMIN.name())
+            .requestMatchers(AccountsController.PAGE, AccountsController.PAGE + "/**").hasRole(AccountRole.ADMIN.name())
             .anyRequest().authenticated())
         .csrf(csrf -> csrf.csrfTokenRepository(csrfTokens))
         // Les en-têtes des pages sont posés par PagesConfiguration.

@@ -66,7 +66,7 @@ class SecondFactorController {
     LoginAnswer<AccountIdentity> answer = secondFactor.verify(account.get(), code);
     if (answer instanceof LoginAnswer.Accepted) {
       session.signIn(account.get(), request, response);
-      return LoginPages.seeOther(PagesController.LIST);
+      return LoginPages.seeOther(PagesController.PAGE);
     }
     return pages.again(new ModelAndView("code"), answer, REFUSED);
   }

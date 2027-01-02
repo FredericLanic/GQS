@@ -39,9 +39,9 @@ import tools.jackson.databind.json.JsonMapper;
 @Controller
 class PagesController {
 
-  static final String LIST = "/analyses";
+  static final String PAGE = "/analyses";
   /** À lire, la confirmation ; en envoyant son formulaire, la suppression. */
-  static final String DELETION = LIST + "/{id}/delete";
+  static final String DELETION = PAGE + "/{id}/delete";
 
   private final RequestLookup requests;
   private final JsonMapper mapper;
@@ -53,10 +53,10 @@ class PagesController {
 
   @GetMapping("/")
   String home() {
-    return "redirect:" + LIST;
+    return "redirect:" + PAGE;
   }
 
-  @GetMapping(path = LIST, produces = MediaType.TEXT_HTML_VALUE)
+  @GetMapping(path = PAGE, produces = MediaType.TEXT_HTML_VALUE)
   String list(@RequestParam(defaultValue = PageQuery.DEFAULT_PAGE) String page,
       @AuthenticationPrincipal AccountPrincipal account, Model model) {
     PageQuery query = PageQuery.read(page, PageQuery.DEFAULT_SIZE);
@@ -64,7 +64,7 @@ class PagesController {
     return "requests";
   }
 
-  @GetMapping(path = LIST + "/{id}", produces = MediaType.TEXT_HTML_VALUE)
+  @GetMapping(path = PAGE + "/{id}", produces = MediaType.TEXT_HTML_VALUE)
   String follow(@PathVariable String id, @AuthenticationPrincipal AccountPrincipal account, Model model) {
     TrackedRequest request = find(RequestNumber.read(id), account.requester());
     model.addAttribute("request", RequestView.of(request));

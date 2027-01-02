@@ -37,6 +37,6 @@ final class ExpiredForm implements AccessDeniedHandler {
     response.setStatus(HttpStatus.SEE_OTHER.value());
     response.setHeader(HttpHeaders.LOCATION,
         SecurityContextHolder.getContext().getAuthentication() == null
-            ? SecurityConfiguration.EXPIRED : PagesController.LIST);
+            ? SecurityConfiguration.EXPIRED : PagesController.PAGE);
   }
 }
