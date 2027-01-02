@@ -29,4 +29,10 @@ import com.kycox.gqs.core.SecretScanner;
  * @param code la recherche de problèmes de sécurité dans le code Java compilé (SpotBugs)
  */
 record SecurityScanners(SecretScanner secrets, LibraryScanner libraries, CodeSecurityScanner code) {
+
+  /** Les mêmes recherches, arrêtées et nettoyées aussi quand la commande est interrompue (Ctrl+C). */
+  SecurityScanners interruptible() {
+    return new SecurityScanners(new InterruptibleSecretScanner(secrets), new InterruptibleLibraryScanner(libraries),
+        new InterruptibleCodeScanner(code));
+  }
 }

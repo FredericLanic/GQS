@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * Guette l'arrêt du programme (Ctrl+C) pendant une analyse, ou entre deux : ce qui échoue alors ne dit rien du code jugé.
  */
-final class Interruption implements AutoCloseable {
+final class Interruption implements StopSignal {
 
   /** La commande docker peut s'arrêter un instant avant que Java ne signale l'arrêt. */
   private static final Duration GRACE = Duration.ofMillis(500);
@@ -50,7 +50,8 @@ final class Interruption implements AutoCloseable {
     return hook;
   }
 
-  boolean happened() {
+  @Override
+  public boolean happened() {
     return happensWithin(GRACE);
   }
 

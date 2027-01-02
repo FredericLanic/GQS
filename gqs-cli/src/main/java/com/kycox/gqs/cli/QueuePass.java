@@ -42,14 +42,14 @@ import picocli.CommandLine;
  */
 final class QueuePass {
 
-  private final AnalysisRun analysis;
+  private final ConsoleAnalysis analysis;
   private final CodeAnalyser analyser;
   private final ProjectQueue queue;
   private final Function<Runnable, Interruption> interruptions;
   private final Runnable leftovers;
   private final StepNotes notes;
 
-  QueuePass(AnalysisRun analysis, CodeAnalyser analyser, ProjectQueue queue,
+  QueuePass(ConsoleAnalysis analysis, CodeAnalyser analyser, ProjectQueue queue,
       Function<Runnable, Interruption> interruptions, Runnable leftovers, StepNotes notes) {
     this.analysis = analysis;
     this.analyser = analyser;
@@ -172,7 +172,7 @@ final class QueuePass {
     if (verdict == Verdict.UNCERTAIN) {
       ensureNoOutage();
     }
-    queue.recordVerdict(project.id(), judged.repository().commit(), verdict, judged.json());
+    queue.recordVerdict(project.id(), judged.repository().commit(), verdict, judged.report());
     return QualityReportPrinter.label(verdict);
   }
 

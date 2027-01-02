@@ -29,7 +29,7 @@ import java.util.function.Supplier;
  * durée. Tout part sur la sortie d'erreur, pour que le rapport sur la sortie standard reste net. Chaque étape est aussi
  * notée dans la file, si l'analyse vient d'une demande.
  */
-final class Progress {
+final class Progress implements StepTracker {
 
   /** Un signe de vie toutes les 30 secondes : assez rare pour ne pas noyer le terminal. */
   static final Duration HEARTBEAT = Duration.ofSeconds(30);
@@ -48,6 +48,27 @@ final class Progress {
   /** Une information brève, sans durée. */
   void say(String message) {
     err.get().println(message);
+  }
+
+  @Override
+  public <T> T during(AnalysisStep step, Supplier<T> work) {
+    return during(step, label(step), work);
+  }
+
+  /**
+   * Ce que le terminal dit d'une étape. Pour {@code DEPENDENCIES} et {@code BUILD}, c'est la suite de « Étape n du bac à
+   * sable : », que {@link ProgressSandbox} écrit devant.
+   */
+  static String label(AnalysisStep step) {
+    return switch (step) {
+      case CLONE -> "Clone : téléchargement du dépôt et détection du projet";
+      case DEPENDENCIES -> "téléchargement des dépendances (seuls les dépôts de dépendances sont joignables)";
+      case BUILD -> "build et tests, sans réseau";
+      case SONAR -> "Sonar : analyse dans un conteneur de confiance (copie des sources, scanner, calcul du rapport)";
+      case SECRETS -> "Gitleaks : recherche de secrets dans un conteneur de confiance";
+      case LIBRARIES -> "Trivy : recherche de bibliothèques vulnérables dans un conteneur de confiance";
+      case CODE_SECURITY -> "SpotBugs : recherche de problèmes de sécurité dans un conteneur de confiance";
+    };
   }
 
   /** Lance le travail d'une étape en le racontant. Dans la file, l'étape finit même si une exception la traverse. */

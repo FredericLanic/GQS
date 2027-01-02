@@ -55,7 +55,8 @@ class ResetLoginAttemptsCommandTest {
   private int run(AttemptStore store) {
     Accounts accounts = new Accounts(null, null, new LoginThrottle(store, Clock.systemUTC()), null);
     CommandLine command = GqsCommand.commandLine(
-        new Adapters(null, null, null, null, null, null, null, null, null, null, null, null, null, accounts));
+        new Adapters(null, null, null, null, null, new SecurityScanners(null, null, null), null, null,
+            null, null, null, null, null, accounts));
     command.setOut(new PrintWriter(out, true)).setErr(new PrintWriter(err, true));
     return command.execute("reset-login-attempts");
   }
