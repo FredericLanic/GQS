@@ -41,7 +41,7 @@ class VerdictJsonTest {
   }
 
   private static JsonNode written(Judgement judgement, QualityMeasures measures) {
-    return PARSER.readTree(new VerdictJson().write("https://github.com/a/b", "abc123", judgement, measures));
+    return PARSER.readTree(new VerdictJson().render("https://github.com/a/b", "abc123", judgement, measures));
   }
 
   @Test

@@ -20,4 +20,4 @@ Corriger les 6 remarques ouvertes de SonarCloud sur `develop`, sans aucune excep
 ## Limites
 - SonarCloud ne dira qu'après l'analyse de la PR si les 6 remarques sont fermées.
 - `MyAccountController` a lui aussi une constante `PAGE` et une méthode `page()`. SonarCloud ne l'avait pas signalé ; à
-  regarder dans l'analyse de la PR.
+  regarder dans l'analyse de la PR. Elle l'a été ensuite : corrigé dans `doc/etapes/nettoyage-dette.md`.

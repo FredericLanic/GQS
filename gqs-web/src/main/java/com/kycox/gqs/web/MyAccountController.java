@@ -70,7 +70,7 @@ class MyAccountController {
   }
 
   @GetMapping(path = PAGE, produces = MediaType.TEXT_HTML_VALUE)
-  ModelAndView page(@RequestParam(required = false) String done) {
+  ModelAndView showAccount(@RequestParam(required = false) String done) {
     ModelAndView page = new ModelAndView(VIEW);
     page.addObject("done", done);
     return page;

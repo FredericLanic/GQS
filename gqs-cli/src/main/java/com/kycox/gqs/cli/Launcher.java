@@ -26,7 +26,7 @@ import java.io.PrintStream;
  */
 public final class Launcher {
 
-  /** Version de Java demandée par GQS ; à garder égale à {@code maven.compiler.release} du pom parent. */
+  /** Version de Java demandée par GQS ; égale à {@code maven.compiler.release} du pom parent, un test le vérifie. */
   static final int REQUIRED_JAVA = 25;
 
   private Launcher() {

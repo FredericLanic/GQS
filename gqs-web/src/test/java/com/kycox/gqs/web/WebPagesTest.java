@@ -647,7 +647,7 @@ class WebPagesTest {
         new CheckResult("global", "coverage", CheckStatus.PASSED, OptionalDouble.of(96.8), OptionalDouble.of(80), ""),
         new CheckResult("java", "security", CheckStatus.WARNING, OptionalDouble.empty(), OptionalDouble.empty(), warning)));
     QualityMeasures measures = new QualityMeasures(Optional.of(96.8), 0.4, 4844, 0, 0, 0, Rating.A, Rating.A, Rating.A);
-    String report = new VerdictJson().write("owner/repo", reported.value(), judgement, measures);
+    String report = new VerdictJson().render("owner/repo", reported.value(), judgement, measures);
     queue().recordVerdict(1, COMMIT, judgement.verdict(), report);
   }
 

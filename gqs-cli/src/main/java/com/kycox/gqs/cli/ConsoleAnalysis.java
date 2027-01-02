@@ -49,7 +49,7 @@ final class ConsoleAnalysis {
   Outcome run(RepositoryUrl url, GitRef ref, boolean keep, CommandLine console) throws IOException {
     Path directory = keep ? directories.createKept() : directories.createTemporary();
     try (var _ = Cleanup.onExit(() -> release(directory, keep, console))) {
-      return analysis.run(url, ref, directory, new ConsoleAnalysisListener(console));
+      return analysis.judge(url, ref, directory, new ConsoleAnalysisListener(console));
     }
   }
 

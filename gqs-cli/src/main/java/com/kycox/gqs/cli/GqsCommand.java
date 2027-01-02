@@ -150,7 +150,7 @@ public final class GqsCommand {
     CodeAnalyser analyser = new ProgressAnalyser(new InterruptibleAnalyser(adapters.analyser()), progress);
     JudgeRepository judgeRepository = new JudgeRepository(
         new AnalyseRepository(adapters.source(), adapters.detector()), buildProject, analyser,
-        InterruptibleScanners.of(adapters.scanners()), new VerdictJson()::write, adapters.interruptions(), progress);
+        InterruptibleScanners.of(adapters.scanners()), new VerdictJson()::render, adapters.interruptions(), progress);
     ConsoleAnalysis analysis = new ConsoleAnalysis(judgeRepository, adapters.directories());
     ProcessQueue processQueue =
         new ProcessQueue(analyser, adapters.queue(), adapters.interruptions(), adapters.leftovers());

@@ -52,10 +52,21 @@ class LauncherTest {
   /** Garde-fou du pom : si Launcher n'est plus compilée pour Java 8, le message ne s'affichera jamais. */
   @Test
   void launcherIsCompiledForJava8() throws IOException {
-    try (InputStream classFile = Launcher.class.getResourceAsStream("Launcher.class");
+    assertThat(compiledJavaVersion(Launcher.class)).isEqualTo(8);
+  }
+
+  /** GqsCommand est compilée avec {@code maven.compiler.release} : la version exigée doit être la même. */
+  @Test
+  void requiresTheJavaThatGqsIsCompiledFor() throws IOException {
+    assertThat(Launcher.REQUIRED_JAVA).isEqualTo(compiledJavaVersion(GqsCommand.class));
+  }
+
+  /** La version de Java visée par une classe : le numéro de son format, moins 44 (Java 8 donne 52). */
+  private static int compiledJavaVersion(Class<?> type) throws IOException {
+    try (InputStream classFile = type.getResourceAsStream(type.getSimpleName() + ".class");
         DataInputStream in = new DataInputStream(classFile)) {
       in.skipBytes(6);
-      assertThat(in.readUnsignedShort()).isEqualTo(52);
+      return in.readUnsignedShort() - 44;
     }
   }
 
